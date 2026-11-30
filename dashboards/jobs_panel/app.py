@@ -157,8 +157,11 @@ async def _(intermediaries, json, mo, pathlib):
             for source in sources.values()
             for job in source["jobs"]
         ),
-        key=lambda job: job["updated"],
-        reverse=True,
+        key=lambda job: (
+            job["title"].casefold(),
+            job["employer"].casefold(),
+            job["location"].casefold(),
+        ),
     )
     return jobs, sources
 
@@ -199,7 +202,12 @@ def _(boards, datetime, mo, sources, timedelta):
           <thead><tr><th scope="col">Source</th><th scope="col">Matches</th>
             <th scope="col">Status</th></tr></thead>
           <tbody>
-            {"".join(source_status(name, board) for name, board in boards.items())}
+            {
+        "".join(
+            source_status(name, boards[name])
+            for name in sorted(boards, key=str.casefold)
+        )
+    }
           </tbody>
         </table>
       </details>

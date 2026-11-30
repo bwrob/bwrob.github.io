@@ -250,6 +250,12 @@ class DescriptionText(HTMLParser):
         """Collect text from the current node."""
         self.parts.append(data)
 
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        """Keep duties and qualifications in separate text blocks."""
+        if tag in {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6"}:
+            self.parts.append(".")
+
 
 def _description_category(title: str, description: str, *, engineering: bool) -> str:
     risk = _FINANCIAL_RISK_TITLE.search(title) or (
