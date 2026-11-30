@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
 from html.parser import HTMLParser
@@ -158,7 +158,8 @@ _CATEGORIES = {
 
 _ENGINEERING_TITLE = re.compile(
     # Model developers retain their modelling category.
-    r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering)\b|"
+    r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering|"
+    r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
     r"backend|back-end|full[- ]stack|systems?|product|platform|data)|\.net)"
     r"\s+engineer\b|"
@@ -167,7 +168,7 @@ _ENGINEERING_TITLE = re.compile(
 )
 _ENGINEERING_DOMAIN = (
     r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research|finance)|"
-    r"market (?:microstructure|data|making|risk)|financial risk|"
+    r"market (?:microstructure|data|making|risk)|capital markets risk|financial risk|"
     r"counterparty (?:credit )?risk|"
     r"(?:algorithmic|systematic|quantitative|electronic|high[- ]frequency|live|"
     r"active and ongoing) trading|"
@@ -1010,6 +1011,232 @@ def _itds() -> list[Job]:
         offset += len(rows)
 
 
+def _wordpress_jobs(endpoint: str, fields: str) -> Iterator[dict[str, object]]:
+    page_size = 100
+    offset = 0
+    while True:
+        query = urlencode({"per_page": page_size, "offset": offset, "_fields": fields})
+        rows = cast(
+            "list[dict[str, object]]",
+            json.loads(_get(f"{endpoint}?{query}", {"User-Agent": "Mozilla/5.0"})),
+        )
+        yield from rows
+        if len(rows) < page_size:
+            return
+        offset += len(rows)
+
+
+def _verita_description(url: str) -> str:
+    try:
+        html = _get(url)
+        markup = re.search(
+            r'<script[^>]+class="vhr-jobposting"[^>]*>(.*?)</script>', html, re.DOTALL
+        )
+        return cast("str", json.loads(markup[1])["description"]) if markup else ""
+    except SOURCE_ERRORS as error:
+        LOGGER.warning("Could not check Verita HR listing %s: %s", url, error)
+        return ""
+
+
+def _verita() -> list[Job]:
+    root = "https://veritahr.com"
+    today = datetime.now(UTC).strftime("%Y%m%d")
+    jobs: dict[str, Job] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending: list[tuple[str, str, str, str, Future[str]]] = []
+        for row in _wordpress_jobs(
+            f"{root}/wp-json/wp/v2/jobs",
+            "link,title,date,acf.city,acf.country,acf.valid_until",
+        ):
+            url = cast("str", row["link"])
+            place = cast("dict[str, str]", row["acf"])
+            if (
+                not url.startswith(f"{root}/job/")
+                or not _polish_cities(place["country"])
+                or (place["valid_until"] and place["valid_until"] < today)
+            ):
+                continue
+            title = unescape(cast("dict[str, str]", row["title"])["rendered"])
+            date = cast("str", row["date"])[:10]
+            city = _polish_cities(place["city"]) or "Poland"
+            if not _category(title) and _ENGINEERING_TITLE.search(title):
+                pending.append(
+                    (title, city, url, date, pool.submit(_verita_description, url))
+                )
+            else:
+                _add_job(jobs, "Verita HR", title, city, url, updated=date)
+        for title, city, url, date, detail in pending:
+            _add_job(
+                jobs,
+                "Verita HR",
+                title,
+                city,
+                url,
+                updated=date,
+                description=detail.result(),
+            )
+    return list(jobs.values())
+
+
+def _sni() -> list[Job]:
+    root = "https://www.sniconsulting.net"
+    jobs: dict[str, Job] = {}
+    for row in _wordpress_jobs(
+        f"{root}/wp-json/wp/v2/job", "link,title,date,class_list,content"
+    ):
+        url = cast("str", row["link"])
+        classes = cast("list[str]", row["class_list"])
+        if not url.startswith(f"{root}/job/") or "job-locations-poland" not in classes:
+            continue
+        city = " ".join(
+            field.removeprefix("job-locations-").replace("-", " ")
+            for field in classes
+            if field.startswith("job-locations-")
+        )
+        _add_job(
+            jobs,
+            "SNI Consulting",
+            cast("dict[str, str]", row["title"])["rendered"],
+            _polish_cities(city) or "Poland",
+            url,
+            updated=cast("str", row["date"])[:10],
+            description=cast("dict[str, str]", row["content"])["rendered"],
+        )
+    return list(jobs.values())
+
+
+def _mindbox_description(url: str) -> str:
+    try:
+        html = _get(url)
+        main = re.search(r"<main\b[^>]*>(.*?)</main>", html, re.DOTALL)
+        return main[1] if main else ""
+    except SOURCE_ERRORS as error:
+        LOGGER.warning("Could not check Mindbox Group listing %s: %s", url, error)
+        return ""
+
+
+def _mindbox() -> list[Job]:
+    root = "https://mindboxgroup.com"
+    jobs: dict[str, Job] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending: list[tuple[str, str, str, Future[str]]] = []
+        page = 1
+        while True:
+            query = urlencode(
+                {
+                    "view": "job-offer",
+                    "featuredView": "null",
+                    "page": page,
+                    "show": 50,
+                    "scope": "job-offer",
+                    "sort": "date_desc",
+                    "exclude": "",
+                    "urlParamsPrefix": "list_",
+                    "lang": "en",
+                }
+            )
+            data = json.loads(_get(f"{root}/wp-json/ws-theme/posts-list?{query}"))
+            cards = re.findall(
+                r"<article\b[^>]*>(.*?)</article>", data["list"], re.DOTALL
+            )
+            if not cards and data["found_posts"]:
+                msg = f"Mindbox Group returned no job cards on page {page}"
+                raise ValueError(msg)
+            for card in cards:
+                link = re.search(r'href="([^"]+)"', card)
+                heading = re.search(r"<h2\b[^>]*>([^<]+)</h2>", card)
+                location = re.search(r"<p>([^<]+)</p>", card)
+                if not (
+                    link and heading and location and link[1].startswith(f"{root}/")
+                ):
+                    continue
+                title = unescape(heading[1]).strip()
+                city = _polish_cities(location[1])
+                if city and not _category(title) and _ENGINEERING_TITLE.search(title):
+                    pending.append(
+                        (
+                            title,
+                            city,
+                            link[1],
+                            pool.submit(_mindbox_description, link[1]),
+                        )
+                    )
+                else:
+                    _add_job(jobs, "Mindbox Group", title, city, link[1])
+            if page >= data["max_num_pages"]:
+                break
+            page += 1
+        for title, city, url, detail in pending:
+            _add_job(
+                jobs, "Mindbox Group", title, city, url, description=detail.result()
+            )
+    return list(jobs.values())
+
+
+def _grafton() -> list[Job]:
+    root = "https://pl.grafton.com"
+    try:
+        browser_api = import_module("playwright.sync_api")
+    except ImportError as error:
+        msg = "Grafton public search requires Playwright"
+        raise OSError(msg) from error
+
+    def collect(data: dict[str, object]) -> tuple[int, int]:
+        hits = cast("dict[str, object]", data["hits"])
+        count = cast("dict[str, int]", hits["total"])["value"]
+        rows = cast("list[dict[str, dict[str, list[str | int]]]]", hits["hits"])
+        for item in rows:
+            row = item["_source"]
+            place = _polish_cities(", ".join(map(str, row.get("city_name", []))))
+            job_id = int(row["nid"][0])
+            _add_job(
+                jobs,
+                "Grafton Recruitment",
+                str(row["title"][0]),
+                place,
+                f"{root}/pl/node/{job_id}",
+                updated=datetime.fromtimestamp(int(row["changed"][0]), UTC)
+                .date()
+                .isoformat(),
+                description=str((row.get("position_description") or [""])[0]),
+            )
+        return count, len(rows)
+
+    jobs: dict[str, Job] = {}
+    endpoint = (
+        f"{root}/elasticsearchengine/elasticsearch_index_grafton_pl_grafton/_search"
+    )
+    try:
+        with browser_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            with page.expect_response(
+                lambda response: response.url == endpoint and response.ok,  # pyrefly: ignore [implicit-any-lambda]
+                timeout=15000,
+            ) as first:
+                page.goto(f"{root}/pl/job-search", wait_until="domcontentloaded")
+            total, loaded = collect(first.value.json())
+            next_page = page.locator(".jobs-listing-footer").get_by_text(
+                "Next", exact=True
+            )
+            while loaded < total:
+                with page.expect_response(
+                    lambda response: response.url == endpoint and response.ok,  # pyrefly: ignore [implicit-any-lambda]
+                    timeout=15000,
+                ) as following:
+                    next_page.dispatch_event("click", timeout=10000)
+                response = following.value
+                _, returned = collect(response.json())
+                if not returned or response.request.post_data_json["from"] != loaded:
+                    msg = "Grafton public search returned incomplete results"
+                    raise ValueError(msg)
+                loaded += returned
+    except browser_api.Error as error:
+        msg = "Grafton public search did not return results"
+        raise OSError(msg) from error
+    return list(jobs.values())
+
+
 def _hays() -> list[Job]:
     # The public search page obtains its anonymous session through its own client.
     try:
@@ -1329,6 +1556,41 @@ def _engie() -> list[Job]:
                 row["unifiedStandardTitle"],
                 location,
                 f"{root}/job/{path}/{row['id']}-en_US/",
+            )
+    return list(jobs.values())
+
+
+def _capgemini() -> list[Job]:
+    root = "https://careers.capgemini.com"
+    sitemap = ET.fromstring(_get(f"{root}/sitemap.xml"))  # noqa: S314
+    jobs: dict[str, Job] = {}
+    seen: set[str] = set()
+    topic = re.compile(
+        r"\b(?:quant\w*|valuation|wycen\w*|murex|capital markets|trading|"
+        r"market risk|financial risk|credit risk|model valida\w*|model risk|"
+        r"risk model\w*|walidacj\w* model\w*|derivative\w*)\b",
+        re.IGNORECASE,
+    )
+    for link in sitemap.findall(".//{*}loc"):
+        url = link.text or ""
+        if not url.startswith(f"{root}/job/"):
+            continue
+        path, job_id = urlsplit(url).path.strip("/").split("/")[1:3]
+        city, _, slug = unquote(path).partition("-")
+        title_hint = slug.replace("-", " ")
+        if not _polish_cities(city) or not topic.search(title_hint) or job_id in seen:
+            continue
+        seen.add(job_id)
+        html = _get(url)
+        heading = re.search(r"<h1\b[^>]*>\s*([^<]+)", html)
+        if heading:
+            _add_job(
+                jobs,
+                "Capgemini",
+                heading[1],
+                _polish_cities(city),
+                url,
+                description=html,
             )
     return list(jobs.values())
 
@@ -1742,6 +2004,11 @@ def main(
         "Squarepoint Capital": _squarepoint,
         "XTB": _xtb,
         "ENGIE": _engie,
+        "Verita HR": _verita,
+        "Grafton Recruitment": _grafton,
+        "Capgemini": _capgemini,
+        "Mindbox Group": _mindbox,
+        "SNI Consulting": _sni,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

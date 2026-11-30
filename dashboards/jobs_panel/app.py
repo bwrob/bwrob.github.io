@@ -72,16 +72,26 @@ def _():
         "Squarepoint Capital": "https://www.squarepoint-capital.com/open-opportunities",
         "XTB": "https://www.xtb.com/careers",
         "ENGIE": "https://jobs.engie.com/search/?q=&locationsearch=Poland",
+        "Verita HR": "https://veritahr.com/jobs/",
+        "Grafton Recruitment": "https://pl.grafton.com/pl/job-search",
+        "Capgemini": "https://careers.capgemini.com/search/?q=&locationsearch=Poland",
+        "Mindbox Group": "https://mindboxgroup.com/career/job-offers/",
+        "SNI Consulting": "https://www.sniconsulting.net/jobs-list/",
     }
     intermediaries = {
         "ALTEN",
         "Belvedere Recruitment",
+        "Capgemini",
         "CompatibL",
         "Crisil",
+        "Grafton Recruitment",
         "Hays",
         "ITDS",
         "KPMG",
         "Luxoft",
+        "Mindbox Group",
+        "SNI Consulting",
+        "Verita HR",
         "Yard Corporate",
     }
     return boards, intermediaries
