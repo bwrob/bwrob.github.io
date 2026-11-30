@@ -69,6 +69,9 @@ def _():
         "Yard Corporate": "https://www.yardcorporate.com/oferty-pracy",
         "ITDS": "https://itds.pl/it-jobs/",
         "Hays": "https://www.hays.com/en-PL/job-search",
+        "Squarepoint Capital": "https://www.squarepoint-capital.com/open-opportunities",
+        "XTB": "https://www.xtb.com/careers",
+        "ENGIE": "https://jobs.engie.com/search/?q=&locationsearch=Poland",
     }
     intermediaries = {
         "ALTEN",
@@ -217,7 +220,18 @@ def _(location_filter, mo, role_filter, search, source_filter):
         f"<div>{control.text}</div>"
         for control in (search, source_filter, role_filter, location_filter)
     )
-    mo.Html(f'<div class="quant-filters">{fields}</div>')
+    mo.Html(f"""
+      <div class="quant-filters">{fields}</div>
+      <nav class="quant-discovery" aria-label="External job searches">
+        Search more boards
+        <a href="https://nofluffjobs.com/pl?criteria=keyword%3D%27quant%27"
+           target="_blank" rel="noopener noreferrer">No Fluff Jobs (quant)</a>
+        <a href="https://nofluffjobs.com/pl?criteria=keyword%3D%27market%20risk%27"
+           target="_blank" rel="noopener noreferrer">No Fluff Jobs (market risk)</a>
+        <a href="https://justjoin.it/job-offers/all-locations"
+           target="_blank" rel="noopener noreferrer">Just Join IT</a>
+      </nav>
+    """)
     return
 
 

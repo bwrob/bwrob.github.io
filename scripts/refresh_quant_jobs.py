@@ -138,7 +138,7 @@ _CATEGORIES = {
         r"\bmodel\w*\b.*\brisk\b|\brisk\b.*\bmodel\w*\b|stress test|"
         r"credit scenario|transaction monitoring model|"
         r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
-        r"modele kredytow\w*|test\w*\s+warunków\s+skrajnych|"
+        r"model\w*\s+(?:kredytow|scoringow)\w*|test\w*\s+warunków\s+skrajnych|"
         r"data scientist.*ryzyk\w*|market risk analyst|"
         r"analiz\w* ryzyka (?:rynkowego|finansowego)",
         re.IGNORECASE,
@@ -169,21 +169,36 @@ _ENGINEERING_DOMAIN = (
     r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research|finance)|"
     r"market (?:microstructure|data|making|risk)|financial risk|"
     r"counterparty (?:credit )?risk|"
-    r"(?:algorithmic|systematic|electronic|high[- ]frequency) trading|"
-    r"trading (?:systems?|platforms?|technology|infrastructure|tools?|analytics)|"
-    r"(?:trade|order) execution|order book|"
+    r"(?:algorithmic|systematic|quantitative|electronic|high[- ]frequency|live|"
+    r"active and ongoing) trading|"
+    r"trading (?:and compliance )?(?:systems?|platforms?|technology|"
+    r"infrastructure|tools?|analytics)|"
+    r"trade execution|order (?:execution|routing|gateways?|book)|"
     r"portfolio (?:analytics|analysis|construction|optimization|optimisation)|"
     r"derivatives? (?:pricing|analytics|operations|trading)|"
     r"otc (?:derivatives?|product)|"
     r"(?:pricing|valuation) (?:engines?|libraries)|"
     r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
-    r"dane rynkowe|danych rynkowych|wycen\w* instrument\w*|"
+    r"dane rynkowe|danych rynkowych|wycen\w* instrument\w*|aplikacj\w* tradingow\w*|"
     r"model\w* ryzyka|analit\w* portfel\w*)\b"
 )
 _ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
 _ENGINEERING_RESPONSIBILITIES = re.compile(
-    r"\b(?:build\w*|develop\w*|design\w*|implement\w*|maintain\w*|"
-    r"evolv\w*|work on|work within)\b[^.!?]{0,120}" + _ENGINEERING_DOMAIN,
+    r"\b(?:build\w*|develop(?:s|ed|ing)?|design\w*|implement\w*|maintain\w*|"
+    r"evolv\w*|work on|work within|budow\w*|tworz\w*)\b[^.!?]{0,120}"
+    + _ENGINEERING_DOMAIN,
+    re.IGNORECASE,
+)
+_INVESTMENT_ENGINEERING = re.compile(
+    r"\b(?:design\w*|build\w*|develop(?:s|ed|ing)?)\b[^.!?]{0,100}"
+    r"\b(?:research products|proprietary research|investment research|"
+    r"investment professionals)\b",
+    re.IGNORECASE,
+)
+_FINANCIAL_RISK_TITLE = re.compile(r"financial risk|capital adequacy", re.IGNORECASE)
+_FINANCIAL_RISK_WORK = re.compile(
+    r"\b(?:develop|oversee|validate|challenge)\w*\b[^.!?]{0,100}"
+    r"\b(?:stress testing|valuation models?|risk models?)\b",
     re.IGNORECASE,
 )
 
@@ -203,19 +218,32 @@ class DescriptionText(HTMLParser):
 
 
 def _category(title: str, *, description: str = "") -> str:
-    if _ENGINEERING_TITLE.search(title):
-        if _ENGINEERING_DOMAIN_IN_TITLE.search(title):
+    engineering = _ENGINEERING_TITLE.search(title)
+    if engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title):
+        return "Quant engineering"
+    risk = _FINANCIAL_RISK_TITLE.search(title)
+    text = ""
+    if description and (engineering or risk):
+        parser = DescriptionText()
+        parser.feed(unescape(description))
+        text = " ".join(" ".join(parser.parts).split())
+        if engineering and (
+            _ENGINEERING_RESPONSIBILITIES.search(text)
+            or (
+                _INVESTMENT_ENGINEERING.search(text)
+                and re.search(
+                    r"\b(?:alternative data|trading|quantitative research)\b",
+                    text,
+                    re.IGNORECASE,
+                )
+            )
+        ):
             return "Quant engineering"
-        if description:
-            parser = DescriptionText()
-            parser.feed(unescape(description))
-            if _ENGINEERING_RESPONSIBILITIES.search(
-                " ".join(" ".join(parser.parts).split())
-            ):
-                return "Quant engineering"
     for category, pattern in _CATEGORIES.items():
         if pattern.search(title):
             return category
+    if risk and _FINANCIAL_RISK_WORK.search(text):
+        return "Risk modelling"
     return ""
 
 
@@ -317,6 +345,7 @@ def _greenhouse(employer: str, api: str) -> list[Job]:
                 "job-boards.greenhouse.io",
                 "job-boards.eu.greenhouse.io",
                 "careers.point72.com",
+                "www.squarepoint-capital.com",
             }
         ):
             jobs.append(
@@ -344,6 +373,40 @@ def _qube() -> list[Job]:
 
 def _arini() -> list[Job]:
     return _greenhouse("Arini", f"{GREENHOUSE}/arinicapitalmanagement/jobs")
+
+
+def _squarepoint() -> list[Job]:
+    return _greenhouse("Squarepoint Capital", f"{GREENHOUSE}/squarepointcapital/jobs")
+
+
+def _xtb() -> list[Job]:
+    rows = json.loads(_get("https://api.eu.lever.co/v0/postings/xtb?mode=json"))
+    jobs: dict[str, Job] = {}
+    for row in rows:
+        url = row["hostedUrl"]
+        if row["country"] != "PL" or not url.startswith(
+            "https://jobs.eu.lever.co/xtb/"
+        ):
+            continue
+        location = ", ".join(row["categories"].get("allLocations") or [])
+        description = " ".join(
+            [
+                row["descriptionPlain"],
+                *(part["content"] for part in row.get("lists", [])),
+            ]
+        )
+        _add_job(
+            jobs,
+            "XTB",
+            row["text"],
+            _polish_cities(location or row["categories"]["location"]) or "Poland",
+            url,
+            updated=datetime.fromtimestamp(row["createdAt"] / 1000, UTC)
+            .date()
+            .isoformat(),
+            description=description,
+        )
+    return list(jobs.values())
 
 
 def _pages[T](read: Callable[[int], tuple[int, list[T]]]) -> Iterator[T]:
@@ -1206,17 +1269,18 @@ def _pko() -> list[Job]:
     return _successfactors("PKO Bank Polski", "https://kariera.pkobp.pl", "q=")
 
 
-def _standard_page(
+def _sap_search_page(
+    root: str,
+    locale: str,
     offset: int,
 ) -> tuple[int, list[dict[str, dict[str, str | list[str]]]]]:
-    root = "https://jobs.standardchartered.com"
     empty_facets: dict[str, str] = {}
     empty_skills: list[str] = []
     data = json.loads(
         _post_json(
             f"{root}/services/recruiting/v1/jobs",
             {
-                "locale": "en_GB",
+                "locale": locale,
                 "pageNumber": offset // 10,
                 "sortBy": "",
                 "keywords": "",
@@ -1236,7 +1300,7 @@ def _standard_page(
 def _standard_chartered() -> list[Job]:
     root = "https://jobs.standardchartered.com"
     jobs: dict[str, Job] = {}
-    for value in _pages(_standard_page):
+    for value in _pages(lambda offset: _sap_search_page(root, "en_GB", offset)):
         row = cast("dict[str, str]", value["response"])
         locations = value["response"]["jobLocationShort"]
         countries = value["response"]["jobLocationCountry"]
@@ -1245,6 +1309,27 @@ def _standard_chartered() -> list[Job]:
         city = _polish_cities(", ".join(locations)) or "Poland"
         link = f"{root}/job/{row['unifiedUrlTitle']}/{row['id']}-en_GB/"
         _add_job(jobs, "Standard Chartered", row["unifiedStandardTitle"], city, link)
+    return list(jobs.values())
+
+
+def _engie() -> list[Job]:
+    root = "https://jobs.engie.com"
+    jobs: dict[str, Job] = {}
+    for item in _pages(lambda offset: _sap_search_page(root, "en_US", offset)):
+        row = cast("dict[str, str]", item["response"])
+        locations = cast("list[str]", item["response"]["jobLocationShort"])
+        location = _polish_cities(
+            ", ".join(place for place in locations if ", poland," in place.casefold())
+        )
+        path = quote(row["unifiedUrlTitle"], safe="%")
+        if row["id"].isdecimal():
+            _add_job(
+                jobs,
+                "ENGIE",
+                row["unifiedStandardTitle"],
+                location,
+                f"{root}/job/{path}/{row['id']}-en_US/",
+            )
     return list(jobs.values())
 
 
@@ -1654,6 +1739,9 @@ def main(
         "Yard Corporate": _yard,
         "ITDS": _itds,
         "Hays": _hays,
+        "Squarepoint Capital": _squarepoint,
+        "XTB": _xtb,
+        "ENGIE": _engie,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
