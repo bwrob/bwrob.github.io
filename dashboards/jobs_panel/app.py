@@ -135,12 +135,11 @@ def _(jobs, mo):
 
 @app.cell
 def _(employer_filter, location_filter, mo, role_filter, search):
-    mo.hstack(
-        [search, employer_filter, role_filter, location_filter],
-        gap=0.75,
-        wrap=True,
-        widths="equal",
+    fields = "".join(
+        f"<div>{control.text}</div>"
+        for control in (search, employer_filter, role_filter, location_filter)
     )
+    mo.Html(f'<div class="quant-filters">{fields}</div>')
     return
 
 
