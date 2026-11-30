@@ -173,7 +173,8 @@ _ENGINEERING_TITLE = re.compile(
     r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering|"
     r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
-    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops)|\.net)"
+    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops|"
+    r"machine learning)|\.net)"
     r"\s+engineer\b|\b(?:it analyst|engineer, (?:execution|trading)|"
     r"c\+\+(?:\s+\d+)? specialist)\b|"
     r"\binżynier\w*\s+oprogramowania\b",
@@ -184,11 +185,12 @@ _ENGINEERING_DOMAIN = (
     r"(?:developer|development|engineer\w*|research|finance)|"
     r"market (?:microstructure|data|making|risk)|capital markets risk|financial risk|"
     r"counterparty (?:credit )?risk|"
-    r"(?:algorithmic|systematic|quantitative|electronic|high[- ]frequency|live|"
+    r"(?:algo(?:rithmic)?|systematic|quantitative|electronic|high[- ]frequency|live|"
     r"active and ongoing) trading|"
     r"trading (?:and compliance )?(?:systems?|platforms?|technology|"
     r"infrastructure|tools?|analytics)|"
-    r"trade execution|execution technology|order (?:execution|routing|gateways?|book)|"
+    r"trade execution|execution technology|"
+    r"order (?:execution|routing|gateways?|book|management systems?)|"
     r"portfolio (?:analytics|analysis|construction|optimization|optimisation)|"
     r"derivatives? (?:pricing|analytics|operations|trading)|"
     r"otc (?:derivatives?|product)|"
@@ -226,7 +228,7 @@ _TRADING_PLATFORM_DEVELOPER = re.compile(
     r"\b(?:developer|programist\w*|software engineer)\b", re.IGNORECASE
 )
 _TRADING_PLATFORM_WORK = re.compile(
-    r"\bmarket data and order entry systems\b|"
+    r"\bmarket data and order entry systems\b|\benhanc\w* (?:\w+ )?trading platforms\b|"
     r"\b(?:development|enhancement|maintenance|moderni[sz]ation)\b[^.!?]{0,130}"
     r"\bcharles river (?:development (?:modules|components)|"
     r"investment management suite)\b",
@@ -240,7 +242,7 @@ _COMMODITY_MARKET_RESEARCH = re.compile(
 _FINANCIAL_RISK_TITLE = re.compile(
     r"\b(?:financial risk|market risk|credit risk|counterparty risk|traded risk|"
     r"investment risk|fund risk|risk management\s*\(fund governance|"
-    r"risk (?:analytics|measurement)|"
+    r"risk (?:analytics|measurement)|risk (?:and|&) capital management|"
     r"capital adequacy|ifrs[ -]?9|irrbb|scoring|metodyk\w* kredytow\w*|"
     r"ryzyk\w* (?:kredytow\w*|rynkow\w*|finansow\w*))\b",
     re.IGNORECASE,
@@ -248,13 +250,17 @@ _FINANCIAL_RISK_TITLE = re.compile(
 _MODEL_VALIDATION_WORK = re.compile(
     r"\b(?:independent validation of [^.!?]{0,40}(?:risk|pricing|valuation) models?|"
     r"validat(?:e|es|ing) [^.!?]{0,30}(?:risk|pricing|valuation) models?|"
+    r"(?:projects|work) related to model validation|"
     r"walidacj\w*\s+(?:\w+\s+)?model\w*\s+ryzyka)\b",
     re.IGNORECASE,
 )
 _FINANCIAL_RISK_WORK = re.compile(
     r"\b(?:develop|oversee|validate|challenge|perform|manage)\w*\b[^.!?]{0,100}"
-    r"\b(?:stress testing|valuation models?|risk models?|credit loss models?)\b|"
+    r"\b(?:stress testing|valuation models?|risk models?|credit loss models?|"
+    r"credit risk scorecards?)\b|"
     r"\bperform\w* impact analys\w* on rwa\b[^.!?]{0,100}\bloan loss provisions\b|"
+    r"\bdevelop\w* tools for risk model[ll]?ing\b|"
+    r"\b(?:creat|develop|build)\w*[^.!?]{0,100}\brisk-weighted asset calculations\b|"
     r"\bmanag\w*[^.!?]{0,40}\brisk measures\b[^.!?]{0,125}\bstress testing\b|"
     r"\bparametryzacj\w* wskaźnik\w* ostrożnościow\w*[^.!?]{0,150}"
     r"\bsilniku decyzyjnym\b|"
@@ -461,7 +467,10 @@ def _ubs() -> list[Job]:
                 or "poland" not in fields["formtext23"].casefold()
             ):
                 continue
-            category = _category(unescape(fields["jobtitle"]))
+            category = _category(
+                unescape(fields["jobtitle"]),
+                description=fields.get("jobdescription", ""),
+            )
             if category:
                 candidates[request_id] = (fields, category)
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -584,10 +593,8 @@ def _hsbc_page(offset: int) -> tuple[int, list[HsbcPosition]]:
 
 
 def _hsbc() -> list[Job]:
-    jobs: dict[int, Job] = {}
+    postings: list[Job] = []
     for row in _pages(_hsbc_page):
-        title = unescape(row["name"]).strip()
-        category = _category(title)
         cities = sorted(
             {
                 _city(location)
@@ -595,20 +602,34 @@ def _hsbc() -> list[Job]:
                 if location.rsplit(",", 1)[-1].strip().casefold() == "poland"
             }
         )
-        if not category or not cities:
+        if not cities:
             continue
         updated = row["t_update"]
-        jobs[row["id"]] = Job(
-            title=title,
-            employer="HSBC",
-            location=", ".join(cities),
-            category=category,
-            updated=datetime.fromtimestamp(updated, UTC).date().isoformat()
-            if updated
-            else "",
-            url=f"{HSBC_PORTAL}/careers/job/{row['id']}?domain=hsbc.com",
+        postings.append(
+            Job(
+                title=row["name"],
+                employer="HSBC",
+                location=", ".join(cities),
+                category="",
+                updated=datetime.fromtimestamp(updated, UTC).date().isoformat()
+                if updated
+                else "",
+                url=f"{HSBC_PORTAL}/careers/job/{row['id']}?domain=hsbc.com",
+            )
         )
-    return list(jobs.values())
+    return list(_classify_postings(postings, _hsbc_description).values())
+
+
+def _hsbc_description(url: str) -> str:
+    endpoint = url.replace("/careers/job/", "/api/apply/v2/jobs/", 1)
+    try:
+        data = json.loads(_get(endpoint, {"User-Agent": "Mozilla/5.0"}))
+        return cast("str", data["job_description"])
+    except SOURCE_ERRORS as error:
+        LOGGER.warning(
+            "Could not check HSBC listing description for %s: %s", url, error
+        )
+        return ""
 
 
 def _oracle_page(portal: str, site: str, offset: int) -> tuple[int, list[BnyPosition]]:
@@ -900,22 +921,41 @@ def _workday_request(url: str, *, payload: str = "") -> str:
     return result.stdout
 
 
-def _workday_page(
-    board: str, facet: str, offset: int
-) -> tuple[int, list[dict[str, str]]]:
-    # The Poland option in Workday's Location Country facet.
-    facets: dict[str, list[str]] = (
-        {facet: ["131d5ac7e3ee4d7b962bdc96e498e412"]} if facet else {}
-    )
+class WorkdayFacet(TypedDict):
+    """A location filter, nested filter group, or individual filter value."""
+
+    facetParameter: str
+    descriptor: str
+    id: str
+    values: list["WorkdayFacet"]
+
+
+class WorkdaySearch(TypedDict):
+    """The search results and available filters from a Workday careers site."""
+
+    total: int
+    jobPostings: list[dict[str, str]]
+    facets: list[WorkdayFacet]
+
+
+def _workday_search(
+    board: str, facets: dict[str, list[str]], offset: int
+) -> WorkdaySearch:
     payload = {
         "appliedFacets": facets,
         "limit": 20,
         "offset": offset,
         "searchText": "",
     }
-    data = json.loads(
+    return json.loads(
         _workday_request(board, payload=json.dumps(payload, separators=(",", ":")))
     )
+
+
+def _workday_page(
+    board: str, facets: dict[str, list[str]], offset: int
+) -> tuple[int, list[dict[str, str]]]:
+    data = _workday_search(board, facets, offset)
     return data["total"], data["jobPostings"]
 
 
@@ -938,9 +978,27 @@ def _workday_locations(url: str) -> str:
 def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     portal, site = root.rsplit("/", 1)
     api = f"{portal}/wday/cxs/{tenant}/{site}"
+    if facet == "locations":
+        search = _workday_search(f"{api}/jobs", {}, 0)
+        locations = [
+            item["id"]
+            for group in search["facets"]
+            if group["facetParameter"] == "locationMainGroup"
+            for section in group["values"]
+            if section["facetParameter"] == "locations"
+            for item in section["values"]
+            if _polish_cities(item["descriptor"])
+        ]
+        if not locations:
+            msg = f"{employer} Workday feed did not provide its Polish location filters"
+            raise ValueError(msg)
+    else:
+        # The Poland option in Workday's Location Country facet.
+        locations = ["131d5ac7e3ee4d7b962bdc96e498e412"]
+    filters: dict[str, list[str]] = {facet: locations} if facet else {}
     postings: list[Job] = []
     multiple_locations: dict[str, str] = {}
-    for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset)):
+    for row in _pages(lambda offset: _workday_page(f"{api}/jobs", filters, offset)):
         path = row["externalPath"]
         if not path.startswith("/job/"):
             continue
@@ -1008,6 +1066,21 @@ def _sp_global() -> list[Job]:
         "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
         "spgi",
         "Location_Country",
+    )
+
+
+def _pwc() -> list[Job]:
+    return _workday(
+        "PwC",
+        "https://pwc.wd3.myworkdayjobs.com/Global_Experienced_Careers",
+        "pwc",
+        "locations",
+    )
+
+
+def _ig_group() -> list[Job]:
+    return _workday(
+        "IG Group", "https://ig.wd103.myworkdayjobs.com/EXT_IG", "ig", "locations"
     )
 
 
@@ -1538,7 +1611,16 @@ def _commerzbank() -> list[Job]:
                 url=url.geturl(),
                 updated=row["published_date"][:10],
             )
-    return list(_classify_postings(jobs.values(), _html_description).values())
+    description = cache(_html_description)
+    selected = _classify_postings(jobs.values(), description)
+    for job in selected.values():
+        parser = DescriptionText()
+        parser.feed(description(job["url"]))
+        text = " ".join(" ".join(parser.parts).split())
+        work_location = re.search(r"\bhybrid in ([^.!?]{1,60})", text, re.IGNORECASE)
+        if work_location:
+            job["location"] = _polish_cities(f"{job['location']}, {work_location[1]}")
+    return list(selected.values())
 
 
 def _balyasny() -> list[Job]:
@@ -2281,15 +2363,15 @@ def _allianz() -> list[Job]:
     return list(jobs.values())
 
 
-def _axa_page(offset: int) -> tuple[int, list[dict[str, dict[str, str]]]]:
+def _jibe_page(root: str, offset: int) -> tuple[int, list[dict[str, dict[str, str]]]]:
     query = urlencode({"location": "Poland", "page": offset // 10 + 1})
-    data = json.loads(_get(f"https://careers.axa.com/api/jobs?{query}"))
+    data = json.loads(_get(f"{root}/api/jobs?{query}"))
     return data["totalCount"], data["jobs"]
 
 
 def _axa() -> list[Job]:
     jobs: dict[str, Job] = {}
-    for item in _pages(_axa_page):
+    for item in _pages(lambda offset: _jibe_page("https://careers.axa.com", offset)):
         row = item["data"]
         if row["country_code"] != "PL":
             continue
@@ -2299,6 +2381,25 @@ def _axa() -> list[Job]:
             row["title"],
             _polish_cities(row["city"]) or "Poland",
             f"https://careers.axa.com/careers-home/jobs/{row['slug']}",
+        )
+    return list(jobs.values())
+
+
+def _aon() -> list[Job]:
+    root = "https://jobs.aon.com"
+    jobs: dict[str, Job] = {}
+    for item in _pages(lambda offset: _jibe_page(root, offset)):
+        row = item["data"]
+        if row["country_code"] != "PL":
+            continue
+        _add_job(
+            jobs,
+            "Aon",
+            row["title"],
+            _polish_cities(row["city"]) or "Poland",
+            f"{root}/jobs/{row['slug']}",
+            updated=row["posted_date"][:10],
+            description=row["description"],
         )
     return list(jobs.values())
 
@@ -2385,6 +2486,9 @@ def main(
         "Nest Bank": _nest_bank,
         "ERGO Technology & Services": _ergo_technology_services,
         "S&P Global": _sp_global,
+        "Aon": _aon,
+        "IG Group": _ig_group,
+        "PwC": _pwc,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

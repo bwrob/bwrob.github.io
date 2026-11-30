@@ -3,6 +3,7 @@
 # ruff: noqa: INP001
 
 import json
+import re
 from collections import Counter
 from datetime import datetime, timedelta
 from html import escape
@@ -83,9 +84,13 @@ BOARDS = {
     "Nest Bank": "https://nestbank.pl/oferty-pracy",
     "ERGO Technology & Services": "https://ets-career.com/",
     "S&P Global": "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
+    "Aon": "https://jobs.aon.com/jobs?location=Poland",
+    "IG Group": "https://ig.wd103.myworkdayjobs.com/EXT_IG",
+    "PwC": "https://jobs-cee.pwc.com/ce/en/",
 }
 INTERMEDIARIES = {
     "ALTEN",
+    "Aon",
     "Belvedere Recruitment",
     "Capgemini",
     "CompatibL",
@@ -97,6 +102,7 @@ INTERMEDIARIES = {
     "KPMG",
     "Luxoft",
     "Mindbox Group",
+    "PwC",
     "SNI Consulting",
     "Verita HR",
     "Yard Corporate",
@@ -107,6 +113,12 @@ SOURCE_TYPES = {
     "employers": "Direct employers",
     "agencies": "Agencies and consultancies",
 }
+EARLY_CAREERS = re.compile(
+    r"\b(?:intern(?:s|ship\w*)?|(?:new |recent )?grad(?:s|uate\w*)?|trainee\w*|"
+    r"work(?:ing)? student|summer analyst|spring week|"
+    r"sta[żz]\w*|praktyk(?:a|i|ant\w*|ę|ach)|absolwen\w*)\b",
+    re.IGNORECASE,
+)
 
 
 def source_type(job: Job) -> str:
@@ -127,6 +139,9 @@ def job_row(job: Job) -> str:
     employer = escape(job["employer"])
     group = source_type(job)
     source_label = " · Agency or consultancy" if group == "agencies" else ""
+    early_career = bool(EARLY_CAREERS.search(job["title"]))
+    career_label = " · Early careers" if early_career else ""
+    career = " data-early-career" if early_career else ""
     category = escape(job["category"])
     location = escape(job["location"])
     title = escape(job["title"])
@@ -141,10 +156,12 @@ def job_row(job: Job) -> str:
         )
     return (
         f'<li class="quant-job" data-employer="{employer}" data-group="{group}" '
-        f'data-category="{category}" data-location="{location}" data-title="{title}">'
+        f'data-category="{category}" data-location="{location}" data-title="{title}"'
+        f"{career}>"
         f'<span class="quant-employer">{employer}</span>'
         f'<div class="quant-job-main">{link}'
-        f'<div class="quant-job-meta">{location} · {category}{source_label}</div>'
+        f'<div class="quant-job-meta">{location} · {category}'
+        f"{source_label}{career_label}</div>"
         f"</div>{date}</li>\n"
     )
 
@@ -236,11 +253,12 @@ def main(
         Path("dashboards/jobs_panel/index.html").read_text(encoding="utf-8")
     )
     source_names = sorted(BOARDS, key=str.casefold)
+    employers = sorted({job["employer"] for job in jobs}, key=str.casefold)
     page = template.substitute(
         count=len(jobs),
         empty=empty,
         empty_hidden=" hidden" if jobs else "",
-        source_options=options(SOURCE_TYPES | {name: name for name in source_names}),
+        source_options=options(SOURCE_TYPES | {name: name for name in employers}),
         role_options=options(
             {role: role for role in sorted({job["category"] for job in jobs})}
         ),

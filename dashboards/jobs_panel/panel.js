@@ -2,6 +2,7 @@ const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 const panels = tabs.map((tab) =>
   document.getElementById(tab.getAttribute("aria-controls")),
 );
+const url = new URL(window.location.href);
 
 function selectTab(selected) {
   tabs.forEach((tab, index) => {
@@ -12,8 +13,25 @@ function selectTab(selected) {
   });
 }
 
+function updateParameter(name, value) {
+  if (value) {
+    url.searchParams.set(name, value);
+  } else {
+    url.searchParams.delete(name);
+  }
+  if (url.href !== window.location.href) {
+    window.history.replaceState(null, "", url);
+  }
+}
+
+function openTab(tab) {
+  selectTab(tab);
+  const panel = tab.getAttribute("aria-controls");
+  updateParameter("tab", panel === "jobs" ? "" : panel);
+}
+
 for (const tab of tabs) {
-  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("click", () => openTab(tab));
   tab.addEventListener("keydown", (event) => {
     const index = tabs.indexOf(tab);
     const next = {
@@ -24,35 +42,58 @@ for (const tab of tabs) {
     }[event.key];
     if (next) {
       event.preventDefault();
-      selectTab(next);
+      openTab(next);
       next.focus();
     }
   });
 }
-selectTab(tabs[0]);
+selectTab(
+  tabs.find(
+    (tab) => tab.getAttribute("aria-controls") === url.searchParams.get("tab"),
+  ) ?? tabs[0],
+);
 document.querySelector(".quant-tabs").hidden = false;
 
 const search = document.querySelector("#job-search");
 const source = document.querySelector("#job-source");
 const role = document.querySelector("#job-role");
 const location = document.querySelector("#job-location");
+const career = document.querySelector("#job-career");
 const count = document.querySelector("#job-count");
 const empty = document.querySelector("#jobs-empty");
 const jobs = Array.from(document.querySelectorAll(".quant-job"), (row) => {
   const { employer, group, category, location, title } = row.dataset;
   const text = [title, employer, category, location].join(" ").toLowerCase();
-  return { row, employer, group, category, cities: location.split(", "), text };
+  const earlyCareer = row.hasAttribute("data-early-career");
+  return {
+    row,
+    employer,
+    group,
+    category,
+    cities: location.split(", "),
+    text,
+    earlyCareer,
+  };
 });
 
 function filterJobs() {
   const words = search.value.toLowerCase().trim().split(/\s+/);
   const chosenSource = source.value;
   let visible = 0;
-  for (const { row, employer, group, category, cities, text } of jobs) {
+  for (const {
+    row,
+    employer,
+    group,
+    category,
+    cities,
+    text,
+    earlyCareer,
+  } of jobs) {
     const matches =
       (!chosenSource || chosenSource === group || chosenSource === employer) &&
       (!role.value || role.value === category) &&
       (!location.value || cities.includes(location.value)) &&
+      (!career.value || earlyCareer) &&
       words.every((word) => text.includes(word));
     row.hidden = !matches;
     visible += Number(matches);
@@ -61,18 +102,45 @@ function filterJobs() {
   empty.hidden = visible > 0;
 }
 
-for (const control of [search, source, role, location]) {
-  control.addEventListener("input", filterJobs);
+for (const [name, control] of Object.entries({
+  q: search,
+  source,
+  role,
+  location,
+  career,
+})) {
+  const value = url.searchParams.get(name) ?? "";
+  if (
+    control === search ||
+    Array.from(control.options).some((option) => option.value === value)
+  ) {
+    control.value = value;
+  }
+  control.addEventListener("input", () => {
+    filterJobs();
+    updateParameter(name, control.value.trim());
+  });
 }
 filterJobs();
 document.querySelector(".quant-filters").hidden = false;
 
 const graphFilter = document.querySelector(".quant-graph-filter");
 const charts = document.querySelectorAll("[data-graph-group]");
-graphFilter.addEventListener("change", (event) => {
+function filterCharts(group) {
   for (const chart of charts) {
-    chart.hidden = chart.dataset.graphGroup !== event.target.value;
+    chart.hidden = chart.dataset.graphGroup !== group;
   }
+}
+const graphGroup = Array.from(graphFilter.querySelectorAll("input")).find(
+  (radio) => radio.value === url.searchParams.get("graph-source"),
+);
+if (graphGroup) {
+  graphGroup.checked = true;
+  filterCharts(graphGroup.value);
+}
+graphFilter.addEventListener("change", (event) => {
+  filterCharts(event.target.value);
+  updateParameter("graph-source", event.target.value);
 });
 graphFilter.hidden = false;
 
