@@ -5,6 +5,8 @@
 import json
 import logging
 import re
+import shutil
+import subprocess
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -12,7 +14,7 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, TypedDict, cast, override
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 import typer
@@ -20,10 +22,17 @@ import typer
 LOGGER = logging.getLogger(__name__)
 UBS_BOARD = "https://jobs.ubs.com/TGnewUI/Search/home/HomeWithPreLoad"
 UBS_PARAMS = {"partnerid": "25008", "siteid": "5012"}
-POINT72_API = "https://boards-api.greenhouse.io/v1/boards/point72/jobs"
+GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards"
+POINT72_API = f"{GREENHOUSE}/point72/jobs"
 HSBC_PORTAL = "https://portal.careers.hsbc.com"
 BNY_PORTAL = "https://eofe.fa.us2.oraclecloud.com"
 BNY_SITE = "BNY-Careers"
+JPM_PORTAL = "https://jpmc.fa.oraclecloud.com"
+ING_PORTAL = "https://careers.ing.com"
+CITI_PORTAL = "https://jobs.citi.com"
+STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
+COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
+BAM_PORTAL = "https://bambusdev.my.site.com"
 SOURCE_ERRORS = (AttributeError, IndexError, KeyError, OSError, TypeError, ValueError)
 
 
@@ -93,8 +102,10 @@ class Preload(HTMLParser):
             self.data = attributes.get("value")
 
 
-def _get(url: str, headers: dict[str, str] | None = None) -> str:
-    request = Request(url, headers=headers or {})  # noqa: S310  # Fixed HTTPS boards.
+def _get(
+    url: str, headers: dict[str, str] | None = None, *, data: bytes | None = None
+) -> str:
+    request = Request(url, data=data, headers=headers or {})  # noqa: S310  # Fixed HTTPS boards.
     with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
         return response.read().decode("utf-8-sig")
 
@@ -214,43 +225,57 @@ def _ubs() -> list[Job]:
         return [job for future in futures if (job := future.result()) is not None]
 
 
-def _point72() -> list[Job]:
-    payload = cast("dict[str, list[GreenhouseJob]]", json.loads(_get(POINT72_API)))
+def _greenhouse(employer: str, api: str) -> list[Job]:
+    payload = cast("dict[str, list[GreenhouseJob]]", json.loads(_get(api)))
     jobs: list[Job] = []
     for source in payload["jobs"]:
-        location = source["location"]["name"]
-        if not re.search(r"\b(?:warsaw|warszawa|poland)\b", location, re.IGNORECASE):
-            continue
+        locations = _polish_cities(source["location"]["name"])
         title = unescape(source["title"]).strip()
         category = _category(title)
-        if not category:
-            continue
         url = urlsplit(source["absolute_url"])
-        if url.scheme != "https" or url.hostname not in {
-            "boards.greenhouse.io",
-            "job-boards.greenhouse.io",
-            "careers.point72.com",
-        }:
-            continue
-        jobs.append(
-            Job(
-                title=title,
-                employer="Point72",
-                location="Warsaw"
-                if re.search(r"warsaw|warszawa", location, re.IGNORECASE)
-                else "Poland",
-                category=category,
-                updated=source["updated_at"][:10],
-                url=url.geturl(),
+        if (
+            locations
+            and category
+            and url.scheme == "https"
+            and url.hostname
+            in {
+                "boards.greenhouse.io",
+                "job-boards.greenhouse.io",
+                "job-boards.eu.greenhouse.io",
+                "careers.point72.com",
+            }
+        ):
+            jobs.append(
+                Job(
+                    title=title,
+                    employer=employer,
+                    location=locations,
+                    category=category,
+                    updated=source["updated_at"][:10],
+                    url=url.geturl(),
+                )
             )
-        )
     return jobs
 
 
+def _point72() -> list[Job]:
+    return _greenhouse("Point72", POINT72_API)
+
+
+def _qube() -> list[Job]:
+    return _greenhouse(
+        "Qube Research", f"{GREENHOUSE}/quberesearchandtechnologies/jobs"
+    )
+
+
+def _arini() -> list[Job]:
+    return _greenhouse("Arini", f"{GREENHOUSE}/arinicapitalmanagement/jobs")
+
+
 def _pages[T](read: Callable[[int], tuple[int, list[T]]]) -> Iterator[T]:
+    total, rows = read(0)
     offset = 0
     while True:
-        total, rows = read(offset)
         yield from rows
         offset += len(rows)
         if offset >= total:
@@ -258,11 +283,12 @@ def _pages[T](read: Callable[[int], tuple[int, list[T]]]) -> Iterator[T]:
         if not rows:
             msg = f"Job board returned an empty page at offset {offset} of {total}"
             raise ValueError(msg)
+        _, rows = read(offset)
 
 
 def _city(location: str) -> str:
     city = location.partition(",")[0].strip()
-    return {"krakow": "Kraków", "wroclaw": "Wrocław"}.get(city.casefold(), city)
+    return _polish_cities(city) or city
 
 
 def _hsbc_page(offset: int) -> tuple[int, list[HsbcPosition]]:
@@ -301,8 +327,8 @@ def _hsbc() -> list[Job]:
     return list(jobs.values())
 
 
-def _bny_page(offset: int) -> tuple[int, list[BnyPosition]]:
-    finder = f"findReqs;siteNumber={BNY_SITE},location=Poland,limit=25,offset={offset}"
+def _oracle_page(portal: str, site: str, offset: int) -> tuple[int, list[BnyPosition]]:
+    finder = f"findReqs;siteNumber={site},location=Poland,limit=25,offset={offset}"
     query = urlencode(
         {
             "finder": finder,
@@ -311,15 +337,15 @@ def _bny_page(offset: int) -> tuple[int, list[BnyPosition]]:
     )
     path = "/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
     payload = json.loads(
-        _get(f"{BNY_PORTAL}{path}?{query}", {"REST-Framework-Version": "4"})
+        _get(f"{portal}{path}?{query}", {"REST-Framework-Version": "4"})
     )
     page = payload["items"][0]
     return page["TotalJobsCount"], page["requisitionList"]["items"]
 
 
-def _bny() -> list[Job]:
+def _oracle(employer: str, portal: str, site: str) -> list[Job]:
     jobs: dict[str, Job] = {}
-    for row in _pages(_bny_page):
+    for row in _pages(lambda offset: _oracle_page(portal, site, offset)):
         title = unescape(row["Title"]).strip()
         category = _category(title)
         if not category or row["PrimaryLocationCountry"] != "PL":
@@ -327,11 +353,387 @@ def _bny() -> list[Job]:
         job_id = row["Id"]
         jobs[job_id] = Job(
             title=title,
-            employer="BNY",
+            employer=employer,
             location=_city(row["PrimaryLocation"]),
             category=category,
             updated=row["PostedDate"],
-            url=f"{BNY_PORTAL}/hcmUI/CandidateExperience/en/sites/{BNY_SITE}/job/{job_id}",
+            url=f"{portal}/hcmUI/CandidateExperience/en/sites/{site}/job/{job_id}",
+        )
+    return list(jobs.values())
+
+
+def _bny() -> list[Job]:
+    return _oracle("BNY", BNY_PORTAL, BNY_SITE)
+
+
+def _jpmorgan() -> list[Job]:
+    return _oracle("JPMorgan", JPM_PORTAL, "CX_1001")
+
+
+def _polish_cities(location: str) -> str:
+    names = {
+        "warsaw": "Warsaw",
+        "warszawa": "Warsaw",
+        "krakow": "Kraków",
+        "kraków": "Kraków",
+        "wroclaw": "Wrocław",
+        "wrocław": "Wrocław",
+        "katowice": "Katowice",
+        "gdansk": "Gdańsk",
+        "gdańsk": "Gdańsk",
+        "lodz": "Łódź",
+        "łódź": "Łódź",
+        "olsztyn": "Olsztyn",
+        "poznan": "Poznań",
+        "poznań": "Poznań",
+    }
+    words = re.findall(r"[^\W_]+", location.casefold())
+    cities = dict.fromkeys(names[word] for word in words if word in names)
+    return ", ".join(cities) or ("Poland" if "poland" in words else "")
+
+
+def _add_job(  # noqa: PLR0913
+    jobs: dict[str, Job],
+    employer: str,
+    title: str,
+    location: str,
+    url: str,
+    *,
+    updated: str = "",
+) -> None:
+    title = unescape(title).strip()
+    category = _category(title)
+    if category and location:
+        jobs[url] = Job(
+            title=title,
+            employer=employer,
+            location=location,
+            category=category,
+            updated=updated,
+            url=url,
+        )
+
+
+class TalentBrew(HTMLParser):
+    """Read job links and pagination from a public TalentBrew results page."""
+
+    def __init__(self) -> None:
+        """Initialize the result and anchor state."""
+        super().__init__()
+        self.page: int | None = None
+        self.pages: int = 0
+        self.links: dict[str, str] = {}
+        self._url = ""
+        self._title: list[str] = []
+        self._heading_done = False
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Read the job anchor or the results section's paging metadata."""
+        values = dict(attrs)
+        if values.get("id") == "search-results":
+            self.page = int(values.get("data-current-page") or "0")
+            self.pages = int(values.get("data-total-pages") or "0")
+        href = values.get("href") or ""
+        if (
+            tag == "a"
+            and values.get("data-job-id")
+            and re.match(r"^/(?:en/)?job/", href)
+        ):
+            self._url = href
+            self._title.clear()
+            self._heading_done = False
+
+    @override
+    def handle_data(self, data: str) -> None:
+        """Collect the title text before any extra card markup."""
+        if self._url and not self._heading_done and data.strip():
+            self._title.append(data.strip())
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        """Save the title once the anchor closes."""
+        if tag == "h2":
+            self._heading_done = True
+        if tag == "a" and self._url:
+            if self._title:
+                self.links.setdefault(self._url, " ".join(self._title))
+            self._url = ""
+
+
+def _talentbrew(
+    employer: str, portal: str, page_url: Callable[[int], str]
+) -> list[Job]:
+    jobs: dict[str, Job] = {}
+    page = 1
+    while True:
+        board = TalentBrew()
+        board.feed(_get(page_url(page)))
+        if board.page != page:
+            msg = f"{employer} jobs page {page} missing or returned the wrong page"
+            raise ValueError(msg)
+        for link, title in board.links.items():
+            city = unquote(link.split("/job/")[1].split("/")[0]).replace("-", " ")
+            location = _polish_cities(city) or "Poland"
+            _add_job(jobs, employer, title, location, urljoin(portal, link))
+        if page >= board.pages:
+            return list(jobs.values())
+        page += 1
+
+
+def _ing() -> list[Job]:
+    query = urlencode(
+        {
+            "acm": "ALL",
+            "alrpm": "798544",
+            "ascf": json.dumps([{"key": "custom_fields.IsHubs", "value": "ING Hubs"}]),
+        }
+    )
+    return _talentbrew(
+        "ING Hubs",
+        ING_PORTAL,
+        lambda page: f"{ING_PORTAL}/en/search-jobs?{query}&p={page}",
+    )
+
+
+def _citi() -> list[Job]:
+    return _talentbrew(
+        "Citi",
+        CITI_PORTAL,
+        lambda page: f"{CITI_PORTAL}/location/poland-jobs/287/798544/2/{page}",
+    )
+
+
+def _post_json(url: str, payload: dict[str, object]) -> str:
+    return _get(
+        url,
+        {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0",
+        },
+        data=json.dumps(payload, separators=(",", ":")).encode(),
+    )
+
+
+def _goldman_page(offset: int) -> tuple[int, list[dict[str, object]]]:
+    empty_subfilters: list[object] = []
+    payload: dict[str, object] = {
+        "query": """query GetRoles($searchQueryInput: RoleSearchQueryInput!) {
+          roleSearch(searchQueryInput: $searchQueryInput) {
+            totalCount
+            items { jobTitle externalSource { sourceId } locations { country city } }
+          }
+        }""",
+        "operationName": "GetRoles",
+        "variables": {
+            "searchQueryInput": {
+                "page": {"pageSize": 20, "pageNumber": offset // 20},
+                "sort": {"sortStrategy": "RELEVANCE", "sortOrder": "DESC"},
+                "filters": [
+                    {
+                        "filterCategoryType": "LOCATION",
+                        "filters": [
+                            {"filter": "Poland", "subFilters": empty_subfilters}
+                        ],
+                    }
+                ],
+                "experiences": ["EARLY_CAREER", "PROFESSIONAL"],
+                "searchTerm": "",
+            }
+        },
+    }
+    data = json.loads(
+        _post_json("https://api-higher.gs.com/gateway/api/v1/graphql", payload)
+    )
+    rows = data["data"]["roleSearch"]
+    return rows["totalCount"], rows["items"]
+
+
+class GoldmanPosition(TypedDict):
+    """The public role fields returned by Goldman Sachs."""
+
+    jobTitle: str
+    externalSource: dict[str, str]
+    locations: list[dict[str, str]]
+
+
+def _goldman() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for value in _pages(_goldman_page):
+        row = cast("GoldmanPosition", value)
+        locations = sorted(
+            {
+                place["city"]
+                for place in row["locations"]
+                if place["country"] == "Poland" and place["city"]
+            }
+        )
+        job_id = row["externalSource"]["sourceId"]
+        _add_job(
+            jobs,
+            "Goldman Sachs",
+            row["jobTitle"],
+            ", ".join(locations),
+            f"https://higher.gs.com/roles/{job_id}",
+        )
+    return list(jobs.values())
+
+
+def _state_page(offset: int) -> tuple[int, list[dict[str, str]]]:
+    curl = shutil.which("curl")
+    if not curl:
+        msg = "State Street's Workday feed requires curl"
+        raise OSError(msg)
+    payload = {
+        # The Poland option in Workday's Location Country facet.
+        "appliedFacets": {"Location_Country": ["131d5ac7e3ee4d7b962bdc96e498e412"]},
+        "limit": 20,
+        "offset": offset,
+        "searchText": "",
+    }
+    # The Workday endpoint can rate-limit the Python HTTP client.
+    result = subprocess.run(  # noqa: S603  # Fixed command and public host.
+        [
+            curl,
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "15",
+            "--header",
+            "Content-Type: application/json",
+            "--data",
+            json.dumps(payload, separators=(",", ":")),
+            f"{STATE_PORTAL}/wday/cxs/statestreet/Global/jobs",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise OSError(result.stderr.strip())
+    data = json.loads(result.stdout)
+    return data["total"], data["jobPostings"]
+
+
+def _state_street() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for row in _pages(_state_page):
+        path = row["externalPath"]
+        if not path.startswith("/job/"):
+            continue
+        location = path.split("/")[2].replace("-", " ")
+        _add_job(
+            jobs,
+            "State Street",
+            row["title"],
+            _polish_cities(location) or "Poland",
+            f"{STATE_PORTAL}/Global{path}",
+        )
+    return list(jobs.values())
+
+
+def _commerzbank() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for row in json.loads(_get(f"{COMMERZ_PORTAL}/json")):
+        cities = sorted(
+            {
+                place.get("city") or "Poland"
+                for place in row["locations"]
+                if place["country"]["id"] == "PL"
+            }
+        )
+        url = urlsplit(row["url"])
+        if url.scheme == "https" and url.hostname == "commerzbank-poland.breezy.hr":
+            _add_job(
+                jobs,
+                "Commerzbank",
+                row["name"],
+                ", ".join(cities),
+                url.geturl(),
+                updated=row["published_date"][:10],
+            )
+    return list(jobs.values())
+
+
+def _balyasny() -> list[Job]:
+    html = unquote(_get(f"{BAM_PORTAL}/s/"))
+    # Salesforce includes the active public Aura version in its page bootstrap.
+    context = re.search(r'\{"ac":.*?"fwuid":.*?"loaded":\{[^}]+\}', html)
+    if context is None:
+        msg = "Balyasny careers bootstrap missing"
+        raise ValueError(msg)
+    app = re.search(r'"fwuid":"([^"]+)".*?"loaded":(\{[^}]+\})', context[0])
+    if app is None:
+        msg = "Balyasny careers version missing"
+        raise ValueError(msg)
+    empty_filters: list[str] = []
+    message = {
+        "actions": [
+            {
+                "id": "1;a",
+                "descriptor": "aura://ApexActionController/ACTION$execute",
+                "callingDescriptor": "UNKNOWN",
+                "params": {
+                    "namespace": "",
+                    "classname": "BamJobRequisitionInfoDataService",
+                    "method": "searchJobRequisitions",
+                    "cacheable": True,
+                    "isContinuation": False,
+                    "params": {
+                        "isVendorPortal": False,
+                        "site": "BAM Website",
+                        "searchKey": "",
+                        "locationFilters": empty_filters,
+                        "departmentFilter": empty_filters,
+                        "availableLocations": empty_filters,
+                        "experienceLevelFilter": empty_filters,
+                    },
+                },
+            }
+        ]
+    }
+    body = urlencode(
+        {
+            "message": json.dumps(message),
+            "aura.context": json.dumps(
+                {
+                    "mode": "PROD",
+                    "fwuid": app[1],
+                    "app": "siteforce:communityApp",
+                    "loaded": json.loads(app[2]),
+                    "dn": [],
+                    "globals": {},
+                    "uad": True,
+                }
+            ),
+            "aura.pageURI": "/s/",
+            "aura.token": "null",
+        }
+    ).encode()
+    endpoint = f"{BAM_PORTAL}/s/sfsites/aura?r=2&aura.ApexAction.execute=1"
+    result = json.loads(
+        _get(endpoint, {"Content-Type": "application/x-www-form-urlencoded"}, data=body)
+    )
+    jobs: dict[str, Job] = {}
+    for row in result["actions"][0]["returnValue"]["returnValue"]:
+        locations = _polish_cities(
+            ", ".join(
+                position["Location__r"]["External_Name__c"]
+                for position in row.get("Job_Requisition_Positions__r", [])
+                if position.get("Location__r")
+            )
+        )
+        slug = quote(
+            f"{row['Job_Req_Title_in_URL__c']}_{row['Requisition_Number__c']}", safe=""
+        )
+        _add_job(
+            jobs,
+            "Balyasny",
+            row["Publish_Title__c"],
+            locations,
+            f"{BAM_PORTAL}/s/details?jobReq={slug}",
         )
     return list(jobs.values())
 
@@ -365,8 +767,22 @@ def main(
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
-    adapters = {"UBS": _ubs, "Point72": _point72, "HSBC": _hsbc, "BNY": _bny}
-    with ThreadPoolExecutor(max_workers=len(adapters)) as pool:
+    adapters = {
+        "UBS": _ubs,
+        "Point72": _point72,
+        "HSBC": _hsbc,
+        "BNY": _bny,
+        "ING Hubs": _ing,
+        "Citi": _citi,
+        "JPMorgan": _jpmorgan,
+        "Goldman Sachs": _goldman,
+        "Qube Research": _qube,
+        "State Street": _state_street,
+        "Commerzbank": _commerzbank,
+        "Arini": _arini,
+        "Balyasny": _balyasny,
+    }
+    with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
             name: pool.submit(_refresh, name, adapter, last.get(name))
             for name, adapter in adapters.items()

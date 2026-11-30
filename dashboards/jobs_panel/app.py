@@ -27,6 +27,19 @@ def _():
         "Point72": "https://careers.point72.com/",
         "HSBC": "https://portal.careers.hsbc.com/careers?domain=hsbc.com&location=Poland",
         "BNY": "https://www.bny.com/corporate/pl/en.html",
+        "ING Hubs": "https://careers.ing.com/en/poland-hubs-jobs",
+        "Citi": "https://jobs.citi.com/location/poland-jobs/287/798544/2",
+        "JPMorgan": (
+            "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience"
+            "/en/sites/CX_1001/jobs"
+        ),
+        "Goldman Sachs": "https://higher.gs.com/results?LOCATION=Warsaw",
+        "Qube Research": "https://job-boards.greenhouse.io/quberesearchandtechnologies",
+        "State Street": "https://careers.statestreet.com/poland",
+        "Revolut": "https://www.revolut.com/en-PL/careers/",
+        "Commerzbank": "https://recruitment-pl.commerzsystems.com/",
+        "Arini": "https://job-boards.eu.greenhouse.io/arinicapitalmanagement",
+        "Balyasny": "https://bambusdev.my.site.com/s/",
     }
     return (boards,)
 
