@@ -544,15 +544,20 @@ def _squarepoint() -> list[Job]:
 
 
 def _xtb() -> list[Job]:
-    rows = json.loads(_get("https://api.eu.lever.co/v0/postings/xtb?mode=json"))
+    return _lever("XTB", "xtb")
+
+
+def _lever(employer: str, board: str) -> list[Job]:
+    rows = json.loads(_get(f"https://api.eu.lever.co/v0/postings/{board}?mode=json"))
     jobs: dict[str, Job] = {}
     for row in rows:
         url = row["hostedUrl"]
-        if row["country"] != "PL" or not url.startswith(
-            "https://jobs.eu.lever.co/xtb/"
+        location = ", ".join(row["categories"].get("allLocations") or [])
+        location = _polish_cities(location or row["categories"]["location"])
+        if not (row.get("country") == "PL" or location) or not url.startswith(
+            f"https://jobs.eu.lever.co/{board}/"
         ):
             continue
-        location = ", ".join(row["categories"].get("allLocations") or [])
         description = " ".join(
             [
                 row["descriptionPlain"],
@@ -561,9 +566,9 @@ def _xtb() -> list[Job]:
         )
         _add_job(
             jobs,
-            "XTB",
+            employer,
             row["text"],
-            _polish_cities(location or row["categories"]["location"]) or "Poland",
+            location or "Poland",
             url,
             updated=datetime.fromtimestamp(row["createdAt"] / 1000, UTC)
             .date()
@@ -2762,6 +2767,7 @@ def main(
         "Bream Trading": _bream_trading,
         "Vistulo": _vistulo,
         "Capco": _capco,
+        "SEB": lambda: _lever("SEB", "seb"),
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

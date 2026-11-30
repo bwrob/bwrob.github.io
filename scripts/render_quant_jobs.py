@@ -100,6 +100,7 @@ BOARDS = {
     "Bream Trading": "https://breamtrading.com/#careers",
     "Vistulo": "https://vistulo.com/roles/",
     "Capco": "https://job-boards.greenhouse.io/capco",
+    "SEB": "https://jobs.eu.lever.co/seb/",
 }
 INTERMEDIARIES = {
     "ALTEN",
