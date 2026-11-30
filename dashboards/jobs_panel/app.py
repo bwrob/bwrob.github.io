@@ -21,12 +21,23 @@ def _():
 
 
 @app.cell
-def _(mo):
+def _():
+    boards = {
+        "UBS": "https://www.ubs.com/global/en/careers/about-us/locations/poland.html",
+        "Point72": "https://careers.point72.com/",
+        "HSBC": "https://portal.careers.hsbc.com/careers?domain=hsbc.com&location=Poland",
+        "BNY": "https://www.bny.com/corporate/pl/en.html",
+    }
+    return (boards,)
+
+
+@app.cell
+def _(boards, mo):
     search = mo.ui.text(
         placeholder="e.g. credit risk", label="Search", debounce=250, full_width=True
     )
     employer_filter = mo.ui.dropdown(
-        ["All employers", "UBS", "Point72"],
+        ["All employers", *boards],
         value="All employers",
         label="Employer",
         full_width=True,
@@ -41,7 +52,7 @@ def _(mo):
         <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Quant jobs
       </nav>
       <header class="quant-hero">
-        <div class="quant-kicker"><span></span> POLAND · UBS + POINT72</div>
+        <div class="quant-kicker"><span></span> POLAND · EMPLOYER CAREER BOARDS</div>
         <h1>Quant Jobs in Poland</h1>
         <p>Browse jobs in quantitative finance, risk modelling, model validation,
           and valuation. Listings are checked daily against employer boards.</p>
@@ -80,15 +91,14 @@ async def _(json, mo, pathlib):
 
 
 @app.cell
-def _(datetime, mo, sources, timedelta):
-    ubs_board = "https://www.ubs.com/global/en/careers/about-us/locations/poland.html"
-    point72_board = "https://careers.point72.com/"
+def _(boards, datetime, mo, sources, timedelta):
+    from html import escape as _escape
 
     def source_status(name: str, board: str) -> str:
         source = sources.get(name)
         if not source or not source["checked"]:
             return (
-                f'<span class="quant-source"><a href="{board}">{name}</a>'
+                f'<span class="quant-source"><a href="{_escape(board)}">{name}</a>'
                 ' <span class="quant-unavailable">Unavailable</span></span>'
             )
         checked = datetime.fromisoformat(source["checked"])
@@ -100,15 +110,14 @@ def _(datetime, mo, sources, timedelta):
         count = len(source["jobs"])
         count_label = f"{count} {'match' if count == 1 else 'matches'}"
         return (
-            f'<span class="quant-source"><a href="{board}">{name}</a>'
+            f'<span class="quant-source"><a href="{_escape(board)}">{name}</a>'
             f" <span>{count_label} · {status}</span>"
             "</span>"
         )
 
     mo.Html(f"""
       <aside class="quant-sources" aria-label="Source status">
-        {source_status("UBS", ubs_board)}
-        {source_status("Point72", point72_board)}
+        {"".join(source_status(name, board) for name, board in boards.items())}
       </aside>
     """)
     return
@@ -171,7 +180,7 @@ def _(employer_filter, jobs, location_filter, role_filter, search):
 @app.cell
 def _(escape, jobs, matching, mo, sources):
     def job_row(job: dict) -> str:
-        badge_class = "quant-ubs" if job["employer"] == "UBS" else "quant-point72"
+        badge_class = " quant-point72" if job["employer"] == "Point72" else ""
         employer = escape(job["employer"])
         date = (
             f"<time datetime='{escape(job['updated'])}'>{escape(job['updated'])}</time>"
@@ -180,7 +189,7 @@ def _(escape, jobs, matching, mo, sources):
         )
         return (
             '<li class="quant-job">'
-            f'<span class="quant-employer {badge_class}">{employer}</span>'
+            f'<span class="quant-employer{badge_class}">{employer}</span>'
             '<div class="quant-job-main">'
             f'<a href="{escape(job["url"])}" target="_blank" rel="noopener noreferrer">'
             f'{escape(job["title"])} <span aria-hidden="true">↗</span></a>'

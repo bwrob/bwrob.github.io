@@ -5,7 +5,7 @@
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, TypedDict, cast, override
 from urllib.parse import urlencode, urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import typer
 
@@ -21,7 +21,10 @@ LOGGER = logging.getLogger(__name__)
 UBS_BOARD = "https://jobs.ubs.com/TGnewUI/Search/home/HomeWithPreLoad"
 UBS_PARAMS = {"partnerid": "25008", "siteid": "5012"}
 POINT72_API = "https://boards-api.greenhouse.io/v1/boards/point72/jobs"
-SOURCE_ERRORS = (KeyError, OSError, TypeError, ValueError, AttributeError)
+HSBC_PORTAL = "https://portal.careers.hsbc.com"
+BNY_PORTAL = "https://eofe.fa.us2.oraclecloud.com"
+BNY_SITE = "BNY-Careers"
+SOURCE_ERRORS = (AttributeError, IndexError, KeyError, OSError, TypeError, ValueError)
 
 
 class Job(TypedDict):
@@ -58,6 +61,25 @@ class GreenhouseJob(TypedDict):
     absolute_url: str
 
 
+class HsbcPosition(TypedDict):
+    """The fields used from HSBC's careers search."""
+
+    id: int
+    name: str
+    locations: list[str]
+    t_update: int | None
+
+
+class BnyPosition(TypedDict):
+    """The fields used from BNY's Oracle careers search."""
+
+    Id: str
+    Title: str
+    PrimaryLocation: str
+    PrimaryLocationCountry: str
+    PostedDate: str
+
+
 class Preload(HTMLParser):
     """Read the job data from the UBS job board's hidden preload input."""
 
@@ -71,8 +93,9 @@ class Preload(HTMLParser):
             self.data = attributes.get("value")
 
 
-def _get(url: str) -> str:
-    with urlopen(url, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
+def _get(url: str, headers: dict[str, str] | None = None) -> str:
+    request = Request(url, headers=headers or {})  # noqa: S310  # Fixed HTTPS boards.
+    with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
         return response.read().decode("utf-8-sig")
 
 
@@ -224,6 +247,95 @@ def _point72() -> list[Job]:
     return jobs
 
 
+def _pages[T](read: Callable[[int], tuple[int, list[T]]]) -> Iterator[T]:
+    offset = 0
+    while True:
+        total, rows = read(offset)
+        yield from rows
+        offset += len(rows)
+        if offset >= total:
+            return
+        if not rows:
+            msg = f"Job board returned an empty page at offset {offset} of {total}"
+            raise ValueError(msg)
+
+
+def _city(location: str) -> str:
+    city = location.partition(",")[0].strip()
+    return {"krakow": "Kraków", "wroclaw": "Wrocław"}.get(city.casefold(), city)
+
+
+def _hsbc_page(offset: int) -> tuple[int, list[HsbcPosition]]:
+    query = urlencode({"domain": "hsbc.com", "location": "Poland", "start": offset})
+    payload = json.loads(
+        _get(f"{HSBC_PORTAL}/api/apply/v2/jobs?{query}", {"User-Agent": "Mozilla/5.0"})
+    )
+    return payload["count"], payload["positions"]
+
+
+def _hsbc() -> list[Job]:
+    jobs: dict[int, Job] = {}
+    for row in _pages(_hsbc_page):
+        title = unescape(row["name"]).strip()
+        category = _category(title)
+        cities = sorted(
+            {
+                _city(location)
+                for location in row["locations"]
+                if location.rsplit(",", 1)[-1].strip().casefold() == "poland"
+            }
+        )
+        if not category or not cities:
+            continue
+        updated = row["t_update"]
+        jobs[row["id"]] = Job(
+            title=title,
+            employer="HSBC",
+            location=", ".join(cities),
+            category=category,
+            updated=datetime.fromtimestamp(updated, UTC).date().isoformat()
+            if updated
+            else "",
+            url=f"{HSBC_PORTAL}/careers/job/{row['id']}?domain=hsbc.com",
+        )
+    return list(jobs.values())
+
+
+def _bny_page(offset: int) -> tuple[int, list[BnyPosition]]:
+    finder = f"findReqs;siteNumber={BNY_SITE},location=Poland,limit=25,offset={offset}"
+    query = urlencode(
+        {
+            "finder": finder,
+            "expand": "requisitionList",
+        }
+    )
+    path = "/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+    payload = json.loads(
+        _get(f"{BNY_PORTAL}{path}?{query}", {"REST-Framework-Version": "4"})
+    )
+    page = payload["items"][0]
+    return page["TotalJobsCount"], page["requisitionList"]["items"]
+
+
+def _bny() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for row in _pages(_bny_page):
+        title = unescape(row["Title"]).strip()
+        category = _category(title)
+        if not category or row["PrimaryLocationCountry"] != "PL":
+            continue
+        job_id = row["Id"]
+        jobs[job_id] = Job(
+            title=title,
+            employer="BNY",
+            location=_city(row["PrimaryLocation"]),
+            category=category,
+            updated=row["PostedDate"],
+            url=f"{BNY_PORTAL}/hcmUI/CandidateExperience/en/sites/{BNY_SITE}/job/{job_id}",
+        )
+    return list(jobs.values())
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -253,8 +365,8 @@ def main(
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        adapters = {"UBS": _ubs, "Point72": _point72}
+    adapters = {"UBS": _ubs, "Point72": _point72, "HSBC": _hsbc, "BNY": _bny}
+    with ThreadPoolExecutor(max_workers=len(adapters)) as pool:
         pending = {
             name: pool.submit(_refresh, name, adapter, last.get(name))
             for name, adapter in adapters.items()
