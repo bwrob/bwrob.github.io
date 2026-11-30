@@ -6,6 +6,7 @@ import json
 import re
 from collections import Counter
 from datetime import datetime, timedelta
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from string import Template
@@ -87,6 +88,15 @@ BOARDS = {
     "Aon": "https://jobs.aon.com/jobs?location=Poland",
     "IG Group": "https://ig.wd103.myworkdayjobs.com/EXT_IG",
     "PwC": "https://jobs-cee.pwc.com/ce/en/",
+    "OANDA": "https://oanda.wd10.myworkdayjobs.com/External",
+    "Innocap": "https://www.innocap.com/en/careers/",
+    "StoneX": "https://join.stonex.com/jobs?location=Poland",
+    "Respect Energy": "https://respect.energy/o-nas/kariera/",
+    "Management Solutions": "https://recruiting.managementsolutions.com/Default.aspx",
+    "MKM Consulting": "https://www.mkmconsulting.pl/careers",
+    "MET Group": "https://careers.smartrecruiters.com/METGroup",
+    "CMC Markets": "https://cmcmarkets.wd3.myworkdayjobs.com/CMC_Markets_Careers",
+    "Deloitte": "https://apply.deloittece.com/en_US/careers/SearchJobs",
 }
 INTERMEDIARIES = {
     "ALTEN",
@@ -95,12 +105,14 @@ INTERMEDIARIES = {
     "Capgemini",
     "CompatibL",
     "Crisil",
+    "Deloitte",
     "EY",
     "Grafton Recruitment",
     "Hays",
     "ITDS",
     "KPMG",
     "Luxoft",
+    "Management Solutions",
     "Mindbox Group",
     "PwC",
     "SNI Consulting",
@@ -119,11 +131,25 @@ EARLY_CAREERS = re.compile(
     r"sta[żz]\w*|praktyk(?:a|i|ant\w*|ę|ach)|absolwen\w*)\b",
     re.IGNORECASE,
 )
+SENIOR_CAREERS = re.compile(
+    r"\b(?:senior|sr\.?|lead|principal|staff|head|director|vice president|"
+    r"vp|avp|starsz\w*|ekspert\w*|dyrektor\w*|kierownik\w*|menedżer\w*)\b",
+    re.IGNORECASE,
+)
+CAREER_STAGES = {"early": "Early careers", "regular": "Regular", "senior": "Senior"}
 
 
 def source_type(job: Job) -> str:
     """Return the group used by the jobs and graph filters."""
     return "agencies" if job["employer"] in INTERMEDIARIES else "employers"
+
+
+def career_stage(job: Job) -> str:
+    """Classify seniority using job titles and employers' graduate labels."""
+    title = job["title"]
+    if job.get("early_career") or EARLY_CAREERS.search(title):
+        return "early"
+    return "senior" if SENIOR_CAREERS.search(title) else "regular"
 
 
 def options(values: dict[str, str]) -> str:
@@ -139,9 +165,8 @@ def job_row(job: Job) -> str:
     employer = escape(job["employer"])
     group = source_type(job)
     source_label = " · Agency or consultancy" if group == "agencies" else ""
-    early_career = bool(EARLY_CAREERS.search(job["title"]))
-    career_label = " · Early careers" if early_career else ""
-    career = " data-early-career" if early_career else ""
+    stage = career_stage(job)
+    career_label = CAREER_STAGES[stage]
     category = escape(job["category"])
     location = escape(job["location"])
     title = escape(job["title"])
@@ -157,11 +182,11 @@ def job_row(job: Job) -> str:
     return (
         f'<li class="quant-job" data-employer="{employer}" data-group="{group}" '
         f'data-category="{category}" data-location="{location}" data-title="{title}"'
-        f"{career}>"
+        f' data-career-stage="{stage}">'
         f'<span class="quant-employer">{employer}</span>'
         f'<div class="quant-job-main">{link}'
         f'<div class="quant-job-meta">{location} · {category}'
-        f"{source_label}{career_label}</div>"
+        f"{source_label} · {career_label}</div>"
         f"</div>{date}</li>\n"
     )
 
@@ -200,7 +225,7 @@ def bar_chart(title: str, counts: Counter[str]) -> str:
 
 
 def graph_panel(group: str, jobs: list[Job]) -> str:
-    """Render the two charts for one source group."""
+    """Render charts for one source group."""
     selected = [job for job in jobs if not group or source_type(job) == group]
     hidden = " hidden" if group else ""
     if not selected:
@@ -212,11 +237,14 @@ def graph_panel(group: str, jobs: list[Job]) -> str:
     cities = Counter(
         city for job in selected for city in set(job["location"].split(", "))
     )
+    stages = Counter(dict.fromkeys(CAREER_STAGES.values(), 0))
+    stages.update(CAREER_STAGES[career_stage(job)] for job in selected)
     return (
         f'<div data-graph-group="{group}"{hidden}>'
         f'<p class="quant-graph-count"><strong>{len(selected)}</strong> '
         'listings in this snapshot</p><div class="quant-charts">'
-        f"{bar_chart('By role family', roles)}{bar_chart('By location', cities)}</div>"
+        f"{bar_chart('By role family', roles)}{bar_chart('By location', cities)}"
+        f"{bar_chart('By career stage', stages)}</div>"
         '<p class="quant-chart-note">Listings with several locations count once '
         "in each location shown.</p></div>"
     )
@@ -249,16 +277,20 @@ def main(
         empty = "No listings match these filters."
     elif not checked_times:
         empty = "The job boards could not be loaded. Check the Fetch status tab."
-    template = Template(
-        Path("dashboards/jobs_panel/index.html").read_text(encoding="utf-8")
-    )
+    panel_dir = Path("dashboards/jobs_panel")
+    template = Template((panel_dir / "index.html").read_text(encoding="utf-8"))
+    assets = (panel_dir / "panel.js").read_bytes() + (
+        panel_dir / "panel.css"
+    ).read_bytes()
     source_names = sorted(BOARDS, key=str.casefold)
     employers = sorted({job["employer"] for job in jobs}, key=str.casefold)
     page = template.substitute(
+        assets_version=sha256(assets).hexdigest()[:12],
         count=len(jobs),
         empty=empty,
         empty_hidden=" hidden" if jobs else "",
         source_options=options(SOURCE_TYPES | {name: name for name in employers}),
+        career_options=options({"": "All stages"} | CAREER_STAGES),
         role_options=options(
             {role: role for role in sorted({job["category"] for job in jobs})}
         ),

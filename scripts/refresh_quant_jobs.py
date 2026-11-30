@@ -56,6 +56,7 @@ class Job(TypedDict):
     category: str
     updated: str
     url: str
+    early_career: NotRequired[bool]
 
 
 class Source(TypedDict):
@@ -157,6 +158,8 @@ _CATEGORIES = {
     ),
     "Quant research & analysis": re.compile(
         r"\bquant\b|\bquantitative\b|systematic research|systematic strategist|"
+        r"algorithmic trading.*\b(?:analyst|researcher|trader)\b|"
+        r"\b(?:analyst|researcher|trader)\b.*algorithmic trading|"
         r"microstructure researcher|kwantytatywn\w*|ilościow\w*.*ryzyk\w*",
         re.IGNORECASE,
     ),
@@ -234,7 +237,10 @@ _TRADING_PLATFORM_WORK = re.compile(
     r"investment management suite)\b",
     re.IGNORECASE,
 )
-_RESEARCH_TITLE = re.compile(r"\bresearch (?:analyst|specialist)\b", re.IGNORECASE)
+_RESEARCH_TITLE = re.compile(
+    r"\b(?:research (?:analyst|specialist)|(?:power|gas|energy) trader)\b",
+    re.IGNORECASE,
+)
 _COMMODITY_MARKET_RESEARCH = re.compile(
     r"\b(?:develop|build|maintain)\w*\b[^.!?]{0,90}\bforecast(?:ing models|s)\b",
     re.IGNORECASE,
@@ -318,7 +324,9 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
         research
         and _COMMODITY_MARKET_RESEARCH.search(text)
         and re.search(
-            r"\b(?:energy|commodity|commodities) markets\b", text, re.IGNORECASE
+            r"\b(?:power|gas|energy|commodity|commodities) markets\b",
+            text,
+            re.IGNORECASE,
         )
     ):
         return "Quant research & analysis"
@@ -980,18 +988,24 @@ def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     api = f"{portal}/wday/cxs/{tenant}/{site}"
     if facet == "locations":
         search = _workday_search(f"{api}/jobs", {}, 0)
-        locations = [
-            item["id"]
+        filters_found = [
+            section
             for group in search["facets"]
             if group["facetParameter"] == "locationMainGroup"
             for section in group["values"]
             if section["facetParameter"] == "locations"
+        ]
+        if search["total"] and not filters_found:
+            msg = f"{employer} Workday feed did not provide its location filters"
+            raise ValueError(msg)
+        locations = [
+            item["id"]
+            for section in filters_found
             for item in section["values"]
             if _polish_cities(item["descriptor"])
         ]
         if not locations:
-            msg = f"{employer} Workday feed did not provide its Polish location filters"
-            raise ValueError(msg)
+            return []
     else:
         # The Poland option in Workday's Location Country facet.
         locations = ["131d5ac7e3ee4d7b962bdc96e498e412"]
@@ -1081,6 +1095,30 @@ def _pwc() -> list[Job]:
 def _ig_group() -> list[Job]:
     return _workday(
         "IG Group", "https://ig.wd103.myworkdayjobs.com/EXT_IG", "ig", "locations"
+    )
+
+
+def _oanda() -> list[Job]:
+    return _workday(
+        "OANDA", "https://oanda.wd10.myworkdayjobs.com/External", "oanda", "locations"
+    )
+
+
+def _innocap() -> list[Job]:
+    return _workday(
+        "Innocap",
+        "https://innocap.wd10.myworkdayjobs.com/Innocap-External-Career-Site",
+        "innocap",
+        "locations",
+    )
+
+
+def _cmc_markets() -> list[Job]:
+    return _workday(
+        "CMC Markets",
+        "https://cmcmarkets.wd3.myworkdayjobs.com/CMC_Markets_Careers",
+        "cmcmarkets",
+        "locations",
     )
 
 
@@ -2385,8 +2423,7 @@ def _axa() -> list[Job]:
     return list(jobs.values())
 
 
-def _aon() -> list[Job]:
-    root = "https://jobs.aon.com"
+def _jibe_jobs(employer: str, root: str) -> list[Job]:
     jobs: dict[str, Job] = {}
     for item in _pages(lambda offset: _jibe_page(root, offset)):
         row = item["data"]
@@ -2394,7 +2431,7 @@ def _aon() -> list[Job]:
             continue
         _add_job(
             jobs,
-            "Aon",
+            employer,
             row["title"],
             _polish_cities(row["city"]) or "Poland",
             f"{root}/jobs/{row['slug']}",
@@ -2402,6 +2439,183 @@ def _aon() -> list[Job]:
             description=row["description"],
         )
     return list(jobs.values())
+
+
+def _aon() -> list[Job]:
+    return _jibe_jobs("Aon", "https://jobs.aon.com")
+
+
+def _stonex() -> list[Job]:
+    return _jibe_jobs("StoneX", "https://join.stonex.com")
+
+
+def _respect_energy() -> list[Job]:
+    root = "https://respect.energy/o-nas/kariera/"
+    html = _get(root)
+    if "Aktualne oferty pracy" not in html:
+        msg = "Respect Energy jobs section missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for card in re.findall(
+        r'<article class="nm-job-offer-card\b[^>]*>(.*?)</article>', html, re.DOTALL
+    ):
+        fields = re.search(r"<h3[^>]*>([^<]+)</h3>\s*<p[^>]*>([^<]+)</p>", card)
+        if not fields:
+            msg = "Respect Energy job card missing title or location"
+            raise ValueError(msg)
+        for link in _links(card):
+            if link.startswith(
+                "https://system.erecruiter.pl/FormTemplates/RecruitmentForm.aspx?"
+            ):
+                _add_job(
+                    jobs,
+                    "Respect Energy",
+                    fields[1],
+                    _polish_cities(unescape(fields[2])),
+                    link,
+                )
+    return list(jobs.values())
+
+
+def _management_solutions() -> list[Job]:
+    root = "https://recruiting.managementsolutions.com/"
+    html = _get(f"{root}Default.aspx")
+    if 'id="MainContent_div1"' not in html:
+        msg = "Management Solutions job listings missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for entry in re.split(r"<hr\s*/?>", html):
+        country = re.search(
+            r'id="MainContent_pais\d+"[^>]*>\s*<font[^>]*>([^<]+)', entry
+        )
+        if not country or country[1].strip() != "Poland":
+            continue
+        location = re.search(
+            r'id="MainContent_provincia\d+"[^>]*>\s*<font[^>]*>([^<]+)', entry
+        )
+        city = _polish_cities(unescape(location[1])) if location else "Poland"
+        for relative, title in _links(entry).items():
+            if not relative.startswith("VerOfertas.aspx?num="):
+                continue
+            link = urljoin(root, relative)
+            _add_job(jobs, "Management Solutions", title, city, link)
+            if link in jobs and re.search(
+                r'id="MainContent_tipo\d+"[^>]*>\s*<font[^>]*>\s*(?:&nbsp;\s*)?Graduate\b',
+                entry,
+            ):
+                jobs[link]["early_career"] = True
+    return list(jobs.values())
+
+
+def _mkm_consulting() -> list[Job]:
+    root = "https://www.mkmconsulting.pl"
+    board = _get(f"{root}/careers")
+    main = re.search(r"<main\b[^>]*>(.*?)</main>", board, re.DOTALL | re.IGNORECASE)
+    if main is None:
+        msg = "MKM Consulting careers listings missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for link, label in _links(main[1]).items():
+        if not link.startswith(f"{root}/") or label.casefold() != "learn more":
+            continue
+        details = _html_description(link)
+        parser = DescriptionText()
+        parser.feed(details)
+        place = re.search(r"\bLocation:\s*([^.!?]+)", " ".join(parser.parts))
+        if not place:
+            continue
+        for apply in _links(details):
+            title = parse_qs(urlsplit(apply).query).get("subject", [""])[0]
+            if apply.startswith("mailto:careers@mkmconsulting.pl?") and title:
+                _add_job(jobs, "MKM Consulting", title, _polish_cities(place[1]), link)
+    return list(jobs.values())
+
+
+class MetPosting(TypedDict):
+    """The fields in MET Group's public job listing."""
+
+    id: str
+    name: str
+    location: dict[str, str]
+    releasedDate: str
+
+
+def _met_page(offset: int) -> tuple[int, list[MetPosting]]:
+    root = "https://api.smartrecruiters.com/v1/companies/METGroup/postings"
+    query = urlencode({"country": "pl", "limit": 100, "offset": offset})
+    payload = json.loads(_get(f"{root}?{query}"))
+    return payload["totalFound"], payload["content"]
+
+
+def _met_description(url: str) -> str:
+    job_id = url.rsplit("/", 1)[-1]
+    root = "https://api.smartrecruiters.com/v1/companies/METGroup/postings"
+    payload = json.loads(_get(f"{root}/{job_id}"))
+    return cast("str", payload["jobAd"]["sections"]["jobDescription"]["text"])
+
+
+def _met_group() -> list[Job]:
+    postings = [
+        Job(
+            title=row["name"],
+            employer="MET Group",
+            location=_polish_cities(row["location"]["city"]) or "Poland",
+            category="",
+            updated=row["releasedDate"][:10],
+            url=f"https://jobs.smartrecruiters.com/METGroup/{row['id']}",
+        )
+        for row in _pages(_met_page)
+        if row["location"]["country"] == "pl"
+    ]
+    return list(_classify_postings(postings, _met_description).values())
+
+
+def _deloitte_page(keyword: str, offset: int) -> tuple[int, list[str]]:
+    root = "https://apply.deloittece.com/en_US/careers/SearchJobs"
+    html = _get(f"{root}/{quote(keyword)}/?jobRecordsPerPage=10&jobOffset={offset}")
+    total = re.search(r"Displaying\s+\d+\s*-\s*\d+\s+of\s+([\d,]+)\s+results", html)
+    if not total:
+        if not offset and "No jobs found" in html:
+            return 0, []
+        msg = f"Deloitte did not return pagination for {keyword}"
+        raise ValueError(msg)
+    cards = re.findall(
+        r'<article class="article article--result">(.*?)</article>', html, re.DOTALL
+    )
+    return int(total[1].replace(",", "")), cards
+
+
+def _deloitte() -> list[Job]:
+    root = "https://apply.deloittece.com/en_US/careers/JobDetail/"
+    postings: dict[str, Job] = {}
+    for keyword in (
+        "Financial Risk",
+        "Market Risk",
+        "Credit Risk",
+        "Model Validation",
+        "Valuation",
+        "Actuarial",
+    ):
+        for card in _pages(
+            lambda offset, keyword=keyword: _deloitte_page(keyword, offset)
+        ):
+            place = re.search(
+                r'class="article__header__text__subtitle"[^>]*>\s*<span>\s*([^<]+)',
+                card,
+            )
+            if not place or not place[1].strip().endswith(" - Poland"):
+                continue
+            for link, title in _links(card).items():
+                if link.startswith(root):
+                    postings[link] = Job(
+                        title=title,
+                        employer="Deloitte",
+                        location=_polish_cities(place[1]) or "Poland",
+                        category="",
+                        updated="",
+                        url=link,
+                    )
+    return list(_classify_postings(postings.values(), _html_description).values())
 
 
 def _refresh(
@@ -2489,6 +2703,15 @@ def main(
         "Aon": _aon,
         "IG Group": _ig_group,
         "PwC": _pwc,
+        "OANDA": _oanda,
+        "Innocap": _innocap,
+        "StoneX": _stonex,
+        "Respect Energy": _respect_energy,
+        "Management Solutions": _management_solutions,
+        "MKM Consulting": _mkm_consulting,
+        "MET Group": _met_group,
+        "CMC Markets": _cmc_markets,
+        "Deloitte": _deloitte,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

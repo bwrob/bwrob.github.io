@@ -47,10 +47,11 @@ for (const tab of tabs) {
     }
   });
 }
+const tabParam = url.searchParams.get("tab");
+const sharedTab = tabParam === "graphs" ? "stats" : tabParam;
 selectTab(
-  tabs.find(
-    (tab) => tab.getAttribute("aria-controls") === url.searchParams.get("tab"),
-  ) ?? tabs[0],
+  tabs.find((tab) => tab.getAttribute("aria-controls") === sharedTab) ??
+    tabs[0],
 );
 document.querySelector(".quant-tabs").hidden = false;
 
@@ -62,9 +63,9 @@ const career = document.querySelector("#job-career");
 const count = document.querySelector("#job-count");
 const empty = document.querySelector("#jobs-empty");
 const jobs = Array.from(document.querySelectorAll(".quant-job"), (row) => {
-  const { employer, group, category, location, title } = row.dataset;
+  const { employer, group, category, location, title, careerStage } =
+    row.dataset;
   const text = [title, employer, category, location].join(" ").toLowerCase();
-  const earlyCareer = row.hasAttribute("data-early-career");
   return {
     row,
     employer,
@@ -72,7 +73,7 @@ const jobs = Array.from(document.querySelectorAll(".quant-job"), (row) => {
     category,
     cities: location.split(", "),
     text,
-    earlyCareer,
+    careerStage,
   };
 });
 
@@ -87,13 +88,13 @@ function filterJobs() {
     category,
     cities,
     text,
-    earlyCareer,
+    careerStage,
   } of jobs) {
     const matches =
       (!chosenSource || chosenSource === group || chosenSource === employer) &&
       (!role.value || role.value === category) &&
       (!location.value || cities.includes(location.value)) &&
-      (!career.value || earlyCareer) &&
+      (!career.value || career.value === careerStage) &&
       words.every((word) => text.includes(word));
     row.hidden = !matches;
     visible += Number(matches);
@@ -116,7 +117,7 @@ for (const [name, control] of Object.entries({
   ) {
     control.value = value;
   }
-  control.addEventListener("input", () => {
+  control.addEventListener(control === search ? "input" : "change", () => {
     filterJobs();
     updateParameter(name, control.value.trim());
   });
