@@ -2828,6 +2828,9 @@ def main(
         "SEB": lambda: _lever("SEB", "seb"),
         "Globaldev Group": _globaldev,
         "finQbit": _finqbit,
+        "Euroclear": lambda: _oracle(
+            "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
+        ),
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

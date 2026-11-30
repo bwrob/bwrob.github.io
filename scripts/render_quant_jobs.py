@@ -103,6 +103,7 @@ BOARDS = {
     "SEB": "https://jobs.eu.lever.co/seb/",
     "Globaldev Group": "https://apply.workable.com/globaldevgroup/",
     "finQbit": "https://finqbit.pl/career/",
+    "Euroclear": "https://don.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1003/jobs",
 }
 INTERMEDIARIES = {
     "ALTEN",
