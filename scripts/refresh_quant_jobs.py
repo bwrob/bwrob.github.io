@@ -225,6 +225,18 @@ _TRADING_PLATFORM = re.compile(r"\b(?:calypso|front arena|murex)\b", re.IGNORECA
 _TRADING_PLATFORM_DEVELOPER = re.compile(
     r"\b(?:developer|programist\w*|software engineer)\b", re.IGNORECASE
 )
+_TRADING_PLATFORM_WORK = re.compile(
+    r"\bmarket data and order entry systems\b|"
+    r"\b(?:development|enhancement|maintenance|moderni[sz]ation)\b[^.!?]{0,130}"
+    r"\bcharles river (?:development (?:modules|components)|"
+    r"investment management suite)\b",
+    re.IGNORECASE,
+)
+_RESEARCH_TITLE = re.compile(r"\bresearch (?:analyst|specialist)\b", re.IGNORECASE)
+_COMMODITY_MARKET_RESEARCH = re.compile(
+    r"\b(?:develop|build|maintain)\w*\b[^.!?]{0,90}\bforecast(?:ing models|s)\b",
+    re.IGNORECASE,
+)
 _FINANCIAL_RISK_TITLE = re.compile(
     r"\b(?:financial risk|market risk|credit risk|counterparty risk|traded risk|"
     r"investment risk|fund risk|risk management\s*\(fund governance|"
@@ -276,13 +288,15 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
     risk = _FINANCIAL_RISK_TITLE.search(title) or (
         engineering and re.search(r"\brisk\b", title, re.IGNORECASE)
     )
-    if not description or not (engineering or risk):
+    research = _RESEARCH_TITLE.search(title)
+    if not description or not (engineering or risk or research):
         return ""
     parser = DescriptionText()
     parser.feed(unescape(description))
     text = " ".join(" ".join(parser.parts).split())
     if engineering and (
         _ENGINEERING_RESPONSIBILITIES.search(text)
+        or _TRADING_PLATFORM_WORK.search(text)
         or (_RISK_SOFTWARE_WORK.search(text) and _MARKETS_CONTEXT.search(text))
         or (
             _INVESTMENT_ENGINEERING.search(text)
@@ -294,6 +308,14 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
         )
     ):
         return "Quant engineering"
+    if (
+        research
+        and _COMMODITY_MARKET_RESEARCH.search(text)
+        and re.search(
+            r"\b(?:energy|commodity|commodities) markets\b", text, re.IGNORECASE
+        )
+    ):
+        return "Quant research & analysis"
     if risk and _MODEL_VALIDATION_WORK.search(text):
         return "Model validation"
     if risk and _FINANCIAL_RISK_WORK.search(text):
@@ -340,8 +362,13 @@ def _classify_postings(
             job["category"] = category
             if category:
                 jobs[job["url"]] = job
-            elif _ENGINEERING_TITLE.search(title) or _FINANCIAL_RISK_TITLE.search(
-                title
+            elif any(
+                pattern.search(title)
+                for pattern in (
+                    _ENGINEERING_TITLE,
+                    _FINANCIAL_RISK_TITLE,
+                    _RESEARCH_TITLE,
+                )
             ):
                 pending.append((job, pool.submit(read_description, job["url"])))
         for job, detail in pending:
