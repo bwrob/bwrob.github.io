@@ -40,6 +40,12 @@ def _():
         "Commerzbank": "https://recruitment-pl.commerzsystems.com/",
         "Arini": "https://job-boards.eu.greenhouse.io/arinicapitalmanagement",
         "Balyasny": "https://bambusdev.my.site.com/s/",
+        "Crisil": "https://www.crisil.com/en/home/careers.html",
+        "Luxoft": "https://career.luxoft.com/jobs?country%5B0%5D=Poland",
+        "ALTEN": "https://oferty.alten-polska.pl/jobs",
+        "Hays": "https://www.hays.com/en-PL/job-search",
+        "SimCorp": "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
+        "Nasdaq": "https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site",
     }
     return (boards,)
 
@@ -129,9 +135,12 @@ def _(boards, datetime, mo, sources, timedelta):
         )
 
     mo.Html(f"""
-      <aside class="quant-sources" aria-label="Source status">
+      <details class="quant-fetch">
+        <summary>Fetch status</summary>
+        <div class="quant-sources" aria-label="Source status">
         {"".join(source_status(name, board) for name, board in boards.items())}
-      </aside>
+        </div>
+      </details>
     """)
     return
 

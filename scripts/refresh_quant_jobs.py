@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
 from html.parser import HTMLParser
+from importlib import import_module
 from pathlib import Path
 from typing import Annotated, TypedDict, cast, override
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
@@ -580,14 +581,16 @@ def _goldman() -> list[Job]:
     return list(jobs.values())
 
 
-def _state_page(offset: int) -> tuple[int, list[dict[str, str]]]:
+def _workday_page(
+    board: str, facet: str, offset: int
+) -> tuple[int, list[dict[str, str]]]:
     curl = shutil.which("curl")
     if not curl:
-        msg = "State Street's Workday feed requires curl"
+        msg = "The Workday feed requires curl"
         raise OSError(msg)
     payload = {
         # The Poland option in Workday's Location Country facet.
-        "appliedFacets": {"Location_Country": ["131d5ac7e3ee4d7b962bdc96e498e412"]},
+        "appliedFacets": {facet: ["131d5ac7e3ee4d7b962bdc96e498e412"]},
         "limit": 20,
         "offset": offset,
         "searchText": "",
@@ -605,7 +608,7 @@ def _state_page(offset: int) -> tuple[int, list[dict[str, str]]]:
             "Content-Type: application/json",
             "--data",
             json.dumps(payload, separators=(",", ":")),
-            f"{STATE_PORTAL}/wday/cxs/statestreet/Global/jobs",
+            board,
         ],
         capture_output=True,
         text=True,
@@ -617,20 +620,186 @@ def _state_page(offset: int) -> tuple[int, list[dict[str, str]]]:
     return data["total"], data["jobPostings"]
 
 
-def _state_street() -> list[Job]:
+def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
+    portal, site = root.rsplit("/", 1)
+    board = f"{portal}/wday/cxs/{tenant}/{site}/jobs"
     jobs: dict[str, Job] = {}
-    for row in _pages(_state_page):
+    for row in _pages(lambda offset: _workday_page(board, facet, offset)):
         path = row["externalPath"]
         if not path.startswith("/job/"):
             continue
         location = path.split("/")[2].replace("-", " ")
         _add_job(
             jobs,
-            "State Street",
+            employer,
             row["title"],
             _polish_cities(location) or "Poland",
-            f"{STATE_PORTAL}/Global{path}",
+            f"{root}{path}",
         )
+    return list(jobs.values())
+
+
+def _state_street() -> list[Job]:
+    return _workday(
+        "State Street", f"{STATE_PORTAL}/Global", "statestreet", "Location_Country"
+    )
+
+
+def _simcorp() -> list[Job]:
+    return _workday(
+        "SimCorp",
+        "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
+        "simcorp",
+        "locationCountry",
+    )
+
+
+def _nasdaq() -> list[Job]:
+    return _workday(
+        "Nasdaq",
+        "https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site",
+        "nasdaq",
+        "Location_Country",
+    )
+
+
+class ConsultingBoard(HTMLParser):
+    """Read published job cards and paging links from consulting boards."""
+
+    def __init__(self) -> None:
+        """Initialize the page's job cards and page numbers."""
+        super().__init__()
+        self.luxoft: list[dict[str, str]] = []
+        self.alten: dict[str, str] = {}
+        self.last_page = 1
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Decode card metadata and count the available pages."""
+        fields = dict(attrs)
+        href = fields.get("href") or ""
+        if tag == "a" and href.startswith("/jobs?"):
+            match = re.search(r"[?&]page=(\d+)", href)
+            if match:
+                self.last_page = max(self.last_page, int(match[1]))
+        label = fields.get("aria-label") or ""
+        prefix = "Zobacz szczegóły oferty: "
+        if tag == "a" and href.startswith("/jobs/") and label.startswith(prefix):
+            self.alten[href] = label.removeprefix(prefix)
+        job = fields.get("data-job")
+        if job:
+            self.luxoft.append(json.loads(job))
+
+
+def _luxoft() -> list[Job]:
+    root = "https://career.luxoft.com"
+    jobs: dict[str, Job] = {}
+    page = 1
+    while True:
+        listing = ConsultingBoard()
+        listing.feed(_get(f"{root}/jobs?country%5B0%5D=Poland&page={page}"))
+        if not listing.luxoft:
+            msg = f"Luxoft job cards missing on page {page}"
+            raise ValueError(msg)
+        for row in listing.luxoft:
+            path = row["url"]
+            if row["location"] == "Poland" and path.startswith("/jobs/"):
+                _add_job(
+                    jobs, "Luxoft", row["title"], _city(row["city"]), f"{root}{path}"
+                )
+        if page >= listing.last_page:
+            return list(jobs.values())
+        page += 1
+
+
+def _alten() -> list[Job]:
+    root = "https://oferty.alten-polska.pl"
+    jobs: dict[str, Job] = {}
+    page = 1
+    while True:
+        html = _get(f"{root}/jobs?page={page}", {"User-Agent": "Mozilla/5.0"})
+        listing = ConsultingBoard()
+        listing.feed(html)
+        paging = re.search(r"total:\d+,page:(\d+),pageSize:\d+,totalPages:(\d+)", html)
+        if not paging or int(paging[1]) != page:
+            msg = f"ALTEN listings or pagination missing for page {page}"
+            raise ValueError(msg)
+        for path, title in listing.alten.items():
+            _add_job(jobs, "ALTEN", title, "Poland", f"{root}{path}")
+        if page >= int(paging[2]):
+            return list(jobs.values())
+        page += 1
+
+
+def _hays() -> list[Job]:
+    # The public search page obtains its anonymous session through its own client.
+    try:
+        browser_api = import_module("playwright.sync_api")
+    except ImportError as error:
+        msg = "Hays public search requires Playwright"
+        raise OSError(msg) from error
+
+    jobs: dict[str, Job] = {}
+    terms = (
+        "quant",
+        "quantitative",
+        "model validation",
+        "model risk",
+        "risk modelling",
+        "risk modeling",
+        "valuation",
+        "stress testing",
+    )
+    try:
+        with browser_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            for term in terms:
+                url = f"https://www.hays.com/en-PL/job-search?{urlencode({'q': term})}"
+                with page.expect_response(
+                    lambda response, term=term: (  # pyrefly: ignore [implicit-any-lambda]
+                        response.url.endswith("/jobsweb")
+                        and response.ok
+                        and response.request.post_data_json["isSponsored"] is False
+                        and response.request.post_data_json["query"].casefold() == term
+                    ),
+                    timeout=15000,
+                ) as search:
+                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                response = search.value
+                request = response.request
+                results = response.json()["data"]["result"]
+                expected = results["pageableCount"]
+                seen: set[str] = set()
+                next_token = results["nextPageToken"]
+                rows = list(results["jobs"] or [])
+                while len(rows) < expected:
+                    if not next_token or next_token in seen:
+                        msg = f"Hays search returned an incomplete page for {term}"
+                        raise ValueError(msg)
+                    seen.add(next_token)
+                    payload = {**request.post_data_json, "pageToken": next_token}
+                    response = page.request.post(
+                        request.url,
+                        data=payload,
+                        headers=request.headers,
+                        timeout=15000,
+                        fail_on_status_code=True,
+                    )
+                    results = response.json()["data"]["result"]
+                    rows.extend(results["jobs"] or [])
+                    next_token = results["nextPageToken"]
+                for row in rows:
+                    link = row["applicationUrl"]
+                    if not link or urlsplit(link).hostname != "www.hays.com":
+                        continue
+                    locations = (
+                        _polish_cities(", ".join(row["locations"] or [])) or "Poland"
+                    )
+                    _add_job(jobs, "Hays", row["title"], locations, link)
+    except browser_api.Error as error:
+        msg = "Hays public search did not return results"
+        raise OSError(msg) from error
     return list(jobs.values())
 
 
@@ -781,6 +950,11 @@ def main(
         "Commerzbank": _commerzbank,
         "Arini": _arini,
         "Balyasny": _balyasny,
+        "Luxoft": _luxoft,
+        "ALTEN": _alten,
+        "Hays": _hays,
+        "SimCorp": _simcorp,
+        "Nasdaq": _nasdaq,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
