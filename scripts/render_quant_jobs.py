@@ -102,6 +102,7 @@ BOARDS = {
     "Capco": "https://job-boards.greenhouse.io/capco",
     "SEB": "https://jobs.eu.lever.co/seb/",
     "Globaldev Group": "https://apply.workable.com/globaldevgroup/",
+    "finQbit": "https://finqbit.pl/career/",
 }
 INTERMEDIARIES = {
     "ALTEN",

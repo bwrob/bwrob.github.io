@@ -2696,6 +2696,38 @@ def _globaldev() -> list[Job]:
     return list(jobs.values())
 
 
+def _finqbit() -> list[Job]:
+    board = "https://finqbit.pl/career/"
+    html = _get(board, {"User-Agent": "Mozilla/5.0"})
+    entries = re.findall(r"<details\b[^>]*>.*?</details>", html, re.DOTALL)
+    if not entries:
+        msg = "finQbit careers listings missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for entry in entries:
+        heading = re.search(
+            r'class="e-n-accordion-item-title-text"[^>]*>([^<]+)', entry
+        )
+        if not heading or re.search(r"position\s+closed", entry, re.IGNORECASE):
+            continue
+        parser = DescriptionText()
+        parser.feed(entry)
+        details = " ".join(parser.parts)
+        location = re.search(r"Location:\s*([^.!?]+)", details, re.IGNORECASE)
+        if location:
+            title = unescape(heading[1]).strip()
+            url = f"{board}#:~:text={quote(title)}"
+            _add_job(
+                jobs,
+                "finQbit",
+                title,
+                _polish_cities(location[1]),
+                url,
+                description=details,
+            )
+    return list(jobs.values())
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -2795,6 +2827,7 @@ def main(
         "Capco": _capco,
         "SEB": lambda: _lever("SEB", "seb"),
         "Globaldev Group": _globaldev,
+        "finQbit": _finqbit,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
