@@ -2670,6 +2670,32 @@ def _capco() -> list[Job]:
     return _greenhouse("Capco", f"{GREENHOUSE}/capco/jobs")
 
 
+def _globaldev() -> list[Job]:
+    root = "https://apply.workable.com"
+    payload = json.loads(_get(f"{root}/api/v1/widget/accounts/globaldevgroup"))
+    jobs: dict[str, Job] = {}
+    for row in payload["jobs"]:
+        if row["country"] != "Poland":
+            continue
+        url = f"{root}/globaldevgroup/j/{row['shortcode']}/"
+        title = row["title"]
+        description = _html_description(url)
+        if re.search(r"algorithm researcher", title, re.IGNORECASE) and re.search(
+            r"high.frequency trading|algorithmic trading", description, re.IGNORECASE
+        ):
+            title = f"{title} - Algorithmic Trading"
+        _add_job(
+            jobs,
+            "Globaldev Group",
+            title,
+            _polish_cities(row["city"]) or "Poland",
+            url,
+            updated=row["published_on"],
+            description=description,
+        )
+    return list(jobs.values())
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -2768,6 +2794,7 @@ def main(
         "Vistulo": _vistulo,
         "Capco": _capco,
         "SEB": lambda: _lever("SEB", "seb"),
+        "Globaldev Group": _globaldev,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

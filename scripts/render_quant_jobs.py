@@ -101,6 +101,7 @@ BOARDS = {
     "Vistulo": "https://vistulo.com/roles/",
     "Capco": "https://job-boards.greenhouse.io/capco",
     "SEB": "https://jobs.eu.lever.co/seb/",
+    "Globaldev Group": "https://apply.workable.com/globaldevgroup/",
 }
 INTERMEDIARIES = {
     "ALTEN",
@@ -113,6 +114,7 @@ INTERMEDIARIES = {
     "Deloitte",
     "EY",
     "Grafton Recruitment",
+    "Globaldev Group",
     "Hays",
     "ITDS",
     "KPMG",
