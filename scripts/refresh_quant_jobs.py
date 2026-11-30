@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Annotated, TypedDict, cast, override
+from typing import Annotated, NotRequired, TypedDict, cast, override
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
@@ -69,6 +69,7 @@ class GreenhouseJob(TypedDict):
     location: dict[str, str]
     updated_at: str
     absolute_url: str
+    content: NotRequired[str]
 
 
 class HsbcPosition(TypedDict):
@@ -154,7 +155,63 @@ _CATEGORIES = {
 }
 
 
-def _category(title: str) -> str:
+_ENGINEERING_TITLE = re.compile(
+    # Model developers retain their modelling category.
+    r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering)\b|"
+    r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
+    r"backend|back-end|full[- ]stack|systems?|product|platform|data)|\.net)"
+    r"\s+engineer\b|"
+    r"\binżynier\w*\s+oprogramowania\b",
+    re.IGNORECASE,
+)
+_ENGINEERING_DOMAIN = (
+    r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research)|"
+    r"market (?:microstructure|data|making|risk)|financial risk|"
+    r"counterparty (?:credit )?risk|"
+    r"(?:algorithmic|systematic|electronic|high[- ]frequency) trading|"
+    r"trading (?:systems?|platforms?|technology|infrastructure|tools?|analytics)|"
+    r"(?:trade|order) execution|order book|"
+    r"portfolio (?:analytics|analysis|construction|optimization|optimisation)|"
+    r"derivatives? (?:pricing|analytics|operations|trading)|"
+    r"otc (?:derivatives?|product)|"
+    r"(?:pricing|valuation) (?:engines?|libraries)|"
+    r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
+    r"dane rynkowe|danych rynkowych|wycen\w* instrument\w*|"
+    r"model\w* ryzyka|analit\w* portfel\w*)\b"
+)
+_ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
+_ENGINEERING_RESPONSIBILITIES = re.compile(
+    r"\b(?:build\w*|develop\w*|design\w*|implement\w*|maintain\w*|"
+    r"evolv\w*|work on|work within)\b[^.!?]{0,120}" + _ENGINEERING_DOMAIN,
+    re.IGNORECASE,
+)
+
+
+class DescriptionText(HTMLParser):
+    """Collect readable text from job descriptions."""
+
+    def __init__(self) -> None:
+        """Initialize the text buffer."""
+        super().__init__()
+        self.parts: list[str] = []
+
+    @override
+    def handle_data(self, data: str) -> None:
+        """Collect text from the current node."""
+        self.parts.append(data)
+
+
+def _category(title: str, *, description: str = "") -> str:
+    if _ENGINEERING_TITLE.search(title):
+        if _ENGINEERING_DOMAIN_IN_TITLE.search(title):
+            return "Quant engineering"
+        if description:
+            parser = DescriptionText()
+            parser.feed(unescape(description))
+            if _ENGINEERING_RESPONSIBILITIES.search(
+                " ".join(" ".join(parser.parts).split())
+            ):
+                return "Quant engineering"
     for category, pattern in _CATEGORIES.items():
         if pattern.search(title):
             return category
@@ -239,16 +296,19 @@ def _ubs() -> list[Job]:
 
 
 def _greenhouse(employer: str, api: str) -> list[Job]:
-    payload = cast("dict[str, list[GreenhouseJob]]", json.loads(_get(api)))
+    payload = cast(
+        "dict[str, list[GreenhouseJob]]", json.loads(_get(f"{api}?content=true"))
+    )
     jobs: list[Job] = []
     for source in payload["jobs"]:
         locations = _polish_cities(source["location"]["name"])
+        if not locations:
+            continue
         title = unescape(source["title"]).strip()
-        category = _category(title)
+        category = _category(title, description=source.get("content", ""))
         url = urlsplit(source["absolute_url"])
         if (
-            locations
-            and category
+            category
             and url.scheme == "https"
             and url.hostname
             in {
@@ -417,9 +477,10 @@ def _add_job(  # noqa: PLR0913
     url: str,
     *,
     updated: str = "",
+    description: str = "",
 ) -> None:
     title = unescape(title).strip()
-    category = _category(title)
+    category = _category(title, description=description)
     if category and location:
         jobs[url] = Job(
             title=title,
@@ -597,23 +658,12 @@ def _goldman() -> list[Job]:
     return list(jobs.values())
 
 
-def _workday_page(
-    board: str, facet: str, offset: int
-) -> tuple[int, list[dict[str, str]]]:
+def _workday_request(url: str, *, payload: str = "") -> str:
     curl = shutil.which("curl")
     if not curl:
         msg = "The Workday feed requires curl"
         raise OSError(msg)
-    facets: dict[str, list[str]] = {}
-    if facet:
-        facets[facet] = ["131d5ac7e3ee4d7b962bdc96e498e412"]
-    payload = {
-        # The Poland option in Workday's Location Country facet.
-        "appliedFacets": facets,
-        "limit": 20,
-        "offset": offset,
-        "searchText": "",
-    }
+    post = ["--header", "Content-Type: application/json", "--data", payload]
     # The Workday endpoint can rate-limit the Python HTTP client.
     result = subprocess.run(  # noqa: S603  # Fixed command and public host.
         [
@@ -623,11 +673,8 @@ def _workday_page(
             "--show-error",
             "--max-time",
             "15",
-            "--header",
-            "Content-Type: application/json",
-            "--data",
-            json.dumps(payload, separators=(",", ":")),
-            board,
+            *(post if payload else []),
+            url,
         ],
         capture_output=True,
         text=True,
@@ -635,25 +682,68 @@ def _workday_page(
     )
     if result.returncode:
         raise OSError(result.stderr.strip())
-    data = json.loads(result.stdout)
+    return result.stdout
+
+
+def _workday_page(
+    board: str, facet: str, offset: int
+) -> tuple[int, list[dict[str, str]]]:
+    # The Poland option in Workday's Location Country facet.
+    facets: dict[str, list[str]] = (
+        {facet: ["131d5ac7e3ee4d7b962bdc96e498e412"]} if facet else {}
+    )
+    payload = {
+        "appliedFacets": facets,
+        "limit": 20,
+        "offset": offset,
+        "searchText": "",
+    }
+    data = json.loads(
+        _workday_request(board, payload=json.dumps(payload, separators=(",", ":")))
+    )
     return data["total"], data["jobPostings"]
 
 
-def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
+def _workday_description(url: str) -> str:
+    try:
+        detail = json.loads(_workday_request(url))
+        return cast("str", detail["jobPostingInfo"]["jobDescription"])
+    except SOURCE_ERRORS as error:
+        LOGGER.warning("Could not check Workday description for %s: %s", url, error)
+        return ""
+
+
+def _workday(
+    employer: str,
+    root: str,
+    tenant: str,
+    facet: str,
+    *,
+    inspect_engineering: bool = False,
+) -> list[Job]:
     portal, site = root.rsplit("/", 1)
-    board = f"{portal}/wday/cxs/{tenant}/{site}/jobs"
+    api = f"{portal}/wday/cxs/{tenant}/{site}"
     jobs: dict[str, Job] = {}
-    for row in _pages(lambda offset: _workday_page(board, facet, offset)):
+    for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset)):
         path = row["externalPath"]
         if not path.startswith("/job/"):
             continue
+        title = unescape(row["title"]).strip()
+        description = ""
+        if (
+            inspect_engineering
+            and _ENGINEERING_TITLE.search(title)
+            and not _ENGINEERING_DOMAIN_IN_TITLE.search(title)
+        ):
+            description = _workday_description(f"{api}{path}")
         location = path.split("/")[2].replace("-", " ")
         _add_job(
             jobs,
             employer,
-            row["title"],
+            title,
             _polish_cities(location) or "Poland",
             f"{root}{path}",
+            description=description,
         )
     return list(jobs.values())
 
@@ -670,6 +760,7 @@ def _simcorp() -> list[Job]:
         "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
         "simcorp",
         "locationCountry",
+        inspect_engineering=True,
     )
 
 

@@ -93,7 +93,8 @@ def _(mo):
         <div class="quant-kicker"><span></span> POLAND · EMPLOYER CAREER BOARDS</div>
         <h1>Quant Jobs in Poland</h1>
         <p>Browse jobs in quantitative finance, risk modelling, model validation,
-          and valuation. Listings are checked daily against employer boards.</p>
+          valuation, and engineering for markets and investment analytics.
+          Listings are checked daily against employer boards.</p>
       </header>
     """)
     return
