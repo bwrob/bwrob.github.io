@@ -13,12 +13,16 @@ function selectTab(selected) {
   });
 }
 
-function updateParameter(name, value) {
+function setParameter(parameters, name, value) {
   if (value) {
-    url.searchParams.set(name, value);
+    parameters.set(name, value);
   } else {
-    url.searchParams.delete(name);
+    parameters.delete(name);
   }
+}
+
+function updateParameter(name, value) {
+  setParameter(url.searchParams, name, value);
   if (url.href !== window.location.href) {
     window.history.replaceState(null, "", url);
   }
@@ -53,7 +57,6 @@ selectTab(
   tabs.find((tab) => tab.getAttribute("aria-controls") === sharedTab) ??
     tabs[0],
 );
-document.querySelector(".quant-tabs").hidden = false;
 
 const search = document.querySelector("#job-search");
 const source = document.querySelector("#job-source");
@@ -103,13 +106,14 @@ function filterJobs() {
   empty.hidden = visible > 0;
 }
 
-for (const [name, control] of Object.entries({
+const jobFilters = Object.entries({
   q: search,
   source,
   role,
   location,
   career,
-})) {
+});
+for (const [name, control] of jobFilters) {
   const value = url.searchParams.get(name) ?? "";
   if (
     control === search ||
@@ -144,6 +148,47 @@ graphFilter.addEventListener("change", (event) => {
   updateParameter("graph-source", event.target.value);
 });
 graphFilter.hidden = false;
+
+const copy = document.querySelector("#copy-link");
+const shareFallback = document.querySelector("#share-fallback");
+const shareInput = document.querySelector("#share-url");
+const copyStatus = document.querySelector("#copy-status");
+let copyTimer;
+copy.addEventListener("click", async () => {
+  const link = new URL(window.location.href);
+  for (const [name, control] of jobFilters) {
+    setParameter(link.searchParams, name, control.value.trim());
+  }
+  const tab = tabs.find(
+    (item) => item.getAttribute("aria-selected") === "true",
+  );
+  const panel = tab.getAttribute("aria-controls");
+  setParameter(link.searchParams, "tab", panel === "jobs" ? "" : panel);
+  setParameter(
+    link.searchParams,
+    "graph-source",
+    graphFilter.querySelector("input:checked").value,
+  );
+  window.clearTimeout(copyTimer);
+  try {
+    await navigator.clipboard.writeText(link.href);
+    shareFallback.hidden = true;
+    copy.textContent = "Copied";
+    copyStatus.textContent = "Link copied.";
+    copyTimer = window.setTimeout(() => {
+      copy.textContent = "Copy link";
+      copyStatus.textContent = "";
+    }, 2000);
+  } catch {
+    copy.textContent = "Copy link";
+    shareInput.value = link.href;
+    shareFallback.hidden = false;
+    shareInput.focus();
+    shareInput.select();
+    copyStatus.textContent = "Share link selected. Copy it to share.";
+  }
+});
+document.querySelector(".quant-toolbar").hidden = false;
 
 const staleBefore = Date.now() - 36 * 60 * 60 * 1000;
 for (const cell of document.querySelectorAll('[data-status="Current"]')) {
