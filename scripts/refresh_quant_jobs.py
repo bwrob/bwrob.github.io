@@ -10,6 +10,7 @@ import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
+from functools import cache
 from html import unescape
 from html.parser import HTMLParser
 from importlib import import_module
@@ -35,7 +36,15 @@ CITI_PORTAL = "https://jobs.citi.com"
 STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
-SOURCE_ERRORS = (AttributeError, IndexError, KeyError, OSError, TypeError, ValueError)
+SOURCE_ERRORS = (
+    AttributeError,
+    ET.ParseError,
+    IndexError,
+    KeyError,
+    OSError,
+    TypeError,
+    ValueError,
+)
 
 
 class Job(TypedDict):
@@ -218,7 +227,9 @@ _TRADING_PLATFORM_DEVELOPER = re.compile(
 )
 _FINANCIAL_RISK_TITLE = re.compile(
     r"\b(?:financial risk|market risk|credit risk|counterparty risk|traded risk|"
-    r"capital adequacy|ifrs[ -]?9|irrbb|scoring|"
+    r"investment risk|fund risk|risk management\s*\(fund governance|"
+    r"risk (?:analytics|measurement)|"
+    r"capital adequacy|ifrs[ -]?9|irrbb|scoring|metodyk\w* kredytow\w*|"
     r"ryzyk\w* (?:kredytow\w*|rynkow\w*|finansow\w*))\b",
     re.IGNORECASE,
 )
@@ -229,8 +240,12 @@ _MODEL_VALIDATION_WORK = re.compile(
     re.IGNORECASE,
 )
 _FINANCIAL_RISK_WORK = re.compile(
-    r"\b(?:develop|oversee|validate|challenge)\w*\b[^.!?]{0,100}"
+    r"\b(?:develop|oversee|validate|challenge|perform|manage)\w*\b[^.!?]{0,100}"
     r"\b(?:stress testing|valuation models?|risk models?|credit loss models?)\b|"
+    r"\bperform\w* impact analys\w* on rwa\b[^.!?]{0,100}\bloan loss provisions\b|"
+    r"\bmanag\w*[^.!?]{0,40}\brisk measures\b[^.!?]{0,125}\bstress testing\b|"
+    r"\bparametryzacj\w* wskaźnik\w* ostrożnościow\w*[^.!?]{0,150}"
+    r"\bsilniku decyzyjnym\b|"
     r"\b(?:budow|tworz|twórz|rozw)[\w-]*\b[^.!?]{0,75}"
     r"\bmodel\w* (?:\w+\s+)?ryzyka\b",
     re.IGNORECASE,
@@ -624,6 +639,7 @@ def _polish_cities(location: str) -> str:
         "katowice": "Katowice",
         "gdansk": "Gdańsk",
         "gdynia": "Gdynia",
+        "sopot": "Sopot",
         "bydgoszcz": "Bydgoszcz",
         "torun": "Toruń",
         "toruń": "Toruń",
@@ -885,27 +901,45 @@ def _workday_description(url: str) -> str:
         return ""
 
 
+def _workday_locations(url: str) -> str:
+    data = json.loads(_workday_request(url))["jobPostingInfo"]
+    return _polish_cities(
+        ", ".join([data["location"], *(data.get("additionalLocations") or [])])
+    )
+
+
 def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     portal, site = root.rsplit("/", 1)
     api = f"{portal}/wday/cxs/{tenant}/{site}"
-    postings = [
-        Job(
-            title=row["title"],
-            employer=employer,
-            location=_polish_cities(row["externalPath"].split("/")[2].replace("-", " "))
-            or "Poland",
-            category="",
-            updated="",
-            url=f"{root}{row['externalPath']}",
+    postings: list[Job] = []
+    multiple_locations: dict[str, str] = {}
+    for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset)):
+        path = row["externalPath"]
+        if not path.startswith("/job/"):
+            continue
+        url = f"{root}{path}"
+        locations = row.get("locationsText", "")
+        if re.fullmatch(r"\d+ Locations", locations, re.IGNORECASE):
+            multiple_locations[url] = f"{api}{path}"
+        postings.append(
+            Job(
+                title=row["title"],
+                employer=employer,
+                location=_polish_cities(locations)
+                or _polish_cities(path.split("/")[2].replace("-", " "))
+                or "Poland",
+                category="",
+                updated="",
+                url=url,
+            )
         )
-        for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset))
-        if row["externalPath"].startswith("/job/")
-    ]
-    return list(
-        _classify_postings(
-            postings, lambda url: _workday_description(f"{api}{url.removeprefix(root)}")
-        ).values()
+    selected = _classify_postings(
+        postings, lambda url: _workday_description(f"{api}{url.removeprefix(root)}")
     )
+    for url, details in multiple_locations.items():
+        if job := selected.get(url):
+            job["location"] = _workday_locations(details) or job["location"]
+    return list(selected.values())
 
 
 def _state_street() -> list[Job]:
@@ -929,6 +963,58 @@ def _nasdaq() -> list[Job]:
         "https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site",
         "nasdaq",
         "Location_Country",
+    )
+
+
+def _universal_investment() -> list[Job]:
+    return _workday(
+        "Universal Investment",
+        "https://universalinvestment.wd3.myworkdayjobs.com/External",
+        "universalinvestment",
+        "locationCountry",
+    )
+
+
+def _sp_global() -> list[Job]:
+    return _workday(
+        "S&P Global",
+        "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
+        "spgi",
+        "Location_Country",
+    )
+
+
+def _franklin_page(offset: int) -> tuple[int, list[dict[str, str]]]:
+    root = "https://careers.franklintempleton.com/us/en/search-results"
+    query = urlencode({"location": "Poznan, Poland", "from": offset})
+    _, marker, data = _get(f"{root}?{query}").partition('"eagerLoadRefineSearch":')
+    if not marker:
+        msg = "Franklin Templeton search data missing"
+        raise ValueError(msg)
+    result, _ = json.JSONDecoder().raw_decode(data)
+    return result["totalHits"], result["data"]["jobs"]
+
+
+def _franklin_templeton() -> list[Job]:
+    portal = "https://franklintempleton.wd5.myworkdayjobs.com"
+    site = f"{portal}/Primary-External-1"
+    api = f"{portal}/wday/cxs/franklintempleton/Primary-External-1"
+    postings = [
+        Job(
+            title=row["title"],
+            employer="Franklin Templeton",
+            location=_polish_cities(row["city"]) or "Poland",
+            category="",
+            updated=row["postedDate"][:10],
+            url=row["applyUrl"].removesuffix("/apply"),
+        )
+        for row in _pages(_franklin_page)
+        if row["country"] == "Poland" and row["applyUrl"].startswith(f"{site}/job/")
+    ]
+    return list(
+        _classify_postings(
+            postings, lambda url: _workday_description(f"{api}{url.removeprefix(site)}")
+        ).values()
     )
 
 
@@ -1417,15 +1503,15 @@ def _commerzbank() -> list[Job]:
         )
         url = urlsplit(row["url"])
         if url.scheme == "https" and url.hostname == "commerzbank-poland.breezy.hr":
-            _add_job(
-                jobs,
-                "Commerzbank",
-                row["name"],
-                ", ".join(cities),
-                url.geturl(),
+            jobs[url.geturl()] = Job(
+                title=row["name"],
+                employer="Commerzbank",
+                location=", ".join(cities),
+                category="",
+                url=url.geturl(),
                 updated=row["published_date"][:10],
             )
-    return list(jobs.values())
+    return list(_classify_postings(jobs.values(), _html_description).values())
 
 
 def _balyasny() -> list[Job]:
@@ -1915,9 +2001,8 @@ class RecruiterRows(HTMLParser):
             self._row = {}
 
 
-def _kpmg() -> list[Job]:
+def _erecruiter(employer: str, cfg: str) -> list[Job]:
     root = "https://skk.erecruiter.pl"
-    cfg = "625d1337e8414c209287807af96b71bc"
     postings: dict[str, Job] = {}
     page = 1
     while True:
@@ -1930,10 +2015,10 @@ def _kpmg() -> list[Job]:
             json.loads(body.removeprefix("callback(").removesuffix(")"))["htm"]
         )
         if listing.page != page:
-            msg = f"KPMG page {page} missing or returned the wrong page"
+            msg = f"{employer} page {page} missing or returned the wrong page"
             raise ValueError(msg)
         for row, columns in listing.rows:
-            title, location = columns[:2]
+            title, location = columns[0], columns[-1]
             query = urlencode(
                 {
                     "oid": row["offerid"],
@@ -1946,7 +2031,7 @@ def _kpmg() -> list[Job]:
             link = f"{root}/Offer.aspx?{query}"
             postings[link] = Job(
                 title=title,
-                employer="KPMG",
+                employer=employer,
                 location=_polish_cities(location) or "Poland",
                 category="",
                 updated="",
@@ -1956,6 +2041,140 @@ def _kpmg() -> list[Job]:
             return _merge_erecruiter_locations(
                 _classify_postings(postings.values(), _html_description)
             )
+        page += 1
+
+
+def _kpmg() -> list[Job]:
+    return _erecruiter("KPMG", "625d1337e8414c209287807af96b71bc")
+
+
+def _sgb() -> list[Job]:
+    return _erecruiter("SGB-Bank", "1ffcd9b392704db1ad7db09832fcff6f")
+
+
+def _nest_bank() -> list[Job]:
+    # Public eRecruiter feed loaded by the bank's careers page.
+    root = "https://offers.erecruiter.pl/skk/company/20132515/offers.xml"
+    feed_hash = (
+        "F7EC94CF0631393C26E20938F054EF7C95EABBDA77B0B23D2312A8932C3CC27B69"
+        "D2B1720D2AD6A4C5B2F6AD82421FF5730254B194C3200DA63307C15A29EAC3"
+    )
+    xml = ET.fromstring(_get(f"{root}?hash={feed_hash}"))  # noqa: S314
+    if xml.tag != "jobs":
+        msg = "Nest Bank job feed missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for row in xml.findall("job"):
+        link = row.findtext("urlWithLayout", "")
+        if not link.startswith("https://skk.erecruiter.pl/Offer.aspx?"):
+            continue
+        _add_job(
+            jobs,
+            "Nest Bank",
+            row.findtext("title", ""),
+            _polish_cities(row.findtext("location", "")),
+            link,
+            updated=row.findtext("publishDate", ""),
+        )
+    return list(jobs.values())
+
+
+def _ergo_technology_services() -> list[Job]:
+    root = "https://ets-career.com/"
+    postings: dict[str, Job] = {}
+    page = 1
+    while True:
+        html = _get(f"{root}?sf_paged={page}")
+        page_count = re.search(r'class="pageNo">Page (\d+) of (\d+)<', html)
+        if page_count is None or int(page_count[1]) != page:
+            msg = f"ERGO Technology & Services did not return page {page}"
+            raise ValueError(msg)
+        cards = re.findall(
+            r'<div class="jobPos">\s*<a href="(https://ets-career\.com/\?p=\d+)">'
+            r"<h3>(.*?)</h3></a>\s*([^<]+)",
+            html,
+            re.DOTALL,
+        )
+        if len(cards) != html.count('<div class="jobPos">'):
+            msg = (
+                f"ERGO Technology & Services did not return usable cards on page {page}"
+            )
+            raise ValueError(msg)
+        for link, title, location in cards:
+            postings[link] = Job(
+                title=title,
+                employer="ERGO Technology & Services",
+                location=_polish_cities(unescape(location)),
+                category="",
+                updated="",
+                url=link,
+            )
+        if page >= int(page_count[2]):
+            break
+        page += 1
+    description = cache(_html_description)
+    selected = _classify_postings(postings.values(), description)
+    jobs: dict[str, Job] = {}
+    for job in selected.values():
+        application = next(
+            (
+                link
+                for link in _links(description(job["url"]))
+                if link.startswith(
+                    "https://system.erecruiter.pl/FormTemplates/RecruitmentForm.aspx?"
+                )
+            ),
+            job["url"],
+        )
+        if previous := jobs.get(application):
+            cities = previous["location"].split(", ") + job["location"].split(", ")
+            previous["location"] = ", ".join(sorted(set(cities), key=str.casefold))
+        else:
+            jobs[application] = job
+    return list(jobs.values())
+
+
+def _bff() -> list[Job]:
+    root = "https://careers.bff.com"
+    jobs: dict[str, Job] = {}
+    seen: set[str] = set()
+    page = 1
+    while True:
+        html = _get(f"{root}/jobs.php?language=en&page={page}")
+        total = re.search(r'id="totalResultsCount">\s*(\d+)', html)
+        if total is None:
+            msg = "BFF Banking Group listing count missing"
+            raise ValueError(msg)
+        before = len(seen)
+        for card in html.split('<div class="singleResult responsiveOnly"')[1:]:
+            listing = next(
+                (
+                    (urljoin(root, link), title)
+                    for link, title in _links(card).items()
+                    if urljoin(root, link).startswith(f"{root}/job/view-job.php?")
+                ),
+                None,
+            )
+            if listing is None:
+                continue
+            link, title = listing
+            seen.add(link)
+            city = re.search(
+                r'>\s*Poland\s*</span>[^\r\n]*?class="citySpan">([^<]+)', card
+            )
+            if city:
+                _add_job(
+                    jobs,
+                    "BFF Banking Group",
+                    title,
+                    _polish_cities(unescape(city[1])) or unescape(city[1]).strip(),
+                    link,
+                )
+        if len(seen) >= int(total[1]):
+            return list(jobs.values())
+        if len(seen) == before:
+            msg = f"BFF Banking Group returned no new listings on page {page}"
+            raise ValueError(msg)
         page += 1
 
 
@@ -2132,6 +2351,13 @@ def main(
         "Capgemini": _capgemini,
         "Mindbox Group": _mindbox,
         "SNI Consulting": _sni,
+        "SGB-Bank": _sgb,
+        "Franklin Templeton": _franklin_templeton,
+        "BFF Banking Group": _bff,
+        "Universal Investment": _universal_investment,
+        "Nest Bank": _nest_bank,
+        "ERGO Technology & Services": _ergo_technology_services,
+        "S&P Global": _sp_global,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

@@ -71,6 +71,18 @@ BOARDS = {
     "Capgemini": "https://careers.capgemini.com/search/?q=&locationsearch=Poland",
     "Mindbox Group": "https://mindboxgroup.com/career/job-offers/",
     "SNI Consulting": "https://www.sniconsulting.net/jobs-list/",
+    "SGB-Bank": "https://www.sgb.pl/grupa-sgb/kariera/",
+    "Franklin Templeton": (
+        "https://careers.franklintempleton.com/us/en/search-results"
+        "?location=Poznan%2C%20Poland"
+    ),
+    "BFF Banking Group": "https://careers.bff.com/jobs.php?language=en",
+    "Universal Investment": (
+        "https://www.universal-investment.com/global/en/about-us/career/"
+    ),
+    "Nest Bank": "https://nestbank.pl/oferty-pracy",
+    "ERGO Technology & Services": "https://ets-career.com/",
+    "S&P Global": "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
 }
 INTERMEDIARIES = {
     "ALTEN",
