@@ -38,7 +38,7 @@ def _(mo):
 def _(mo):
     mo.Html("""
       <nav class="quant-breadcrumb" aria-label="Breadcrumb">
-        <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Jobs panel
+        <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Quant jobs
       </nav>
       <header class="quant-hero">
         <div class="quant-kicker"><span></span> POLAND · UBS + POINT72</div>

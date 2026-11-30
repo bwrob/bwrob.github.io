@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-output=${1:-_site/jobs-panel}
+output=${1:-_site/quant-jobs-watch}
 source_dir=dashboards/jobs_panel
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
