@@ -12,11 +12,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
 from html.parser import HTMLParser
-from importlib import import_module
 from pathlib import Path
 from typing import Annotated, TypedDict, cast, override
-from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree as ET
 
 import typer
 
@@ -122,21 +122,33 @@ def _ubs_data(params: dict[str, str]) -> dict[str, object]:
 
 _CATEGORIES = {
     "Model validation": re.compile(
-        r"model validat\w+|model risk|model review|model assurance", re.IGNORECASE
+        r"model validat\w+|model risk|model review|model assurance|"
+        r"walidacj\w+\s+(?:\w+\s+)?model\w*|ryzyk\w*\s+model\w*",
+        re.IGNORECASE,
     ),
     "Valuation & pricing": re.compile(
         r"\bvaluations?\b|(?:derivative|quantitative) pricing|"
-        r"independent price verification|\bipv\b",
+        r"independent price verification|\bipv\b|\bwycen\w*\s+"
+        r"(?:instrument\w*|portfel\w*|derywat\w*|papier\w*|aktyw\w*)",
         re.IGNORECASE,
     ),
     "Risk modelling": re.compile(
         r"\bmodel\w*\b.*\brisk\b|\brisk\b.*\bmodel\w*\b|stress test|"
-        r"credit scenario|transaction monitoring model",
+        r"credit scenario|transaction monitoring model|"
+        r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
+        r"modele kredytow\w*|test\w*\s+warunków\s+skrajnych|"
+        r"data scientist.*ryzyk\w*|market risk analyst|"
+        r"analiz\w* ryzyka (?:rynkowego|finansowego)",
         re.IGNORECASE,
     ),
     "Quant research & analysis": re.compile(
         r"\bquant\b|\bquantitative\b|systematic research|systematic strategist|"
-        r"microstructure researcher",
+        r"microstructure researcher|kwantytatywn\w*|ilościow\w*.*ryzyk\w*",
+        re.IGNORECASE,
+    ),
+    "Actuarial & insurance pricing": re.compile(
+        r"\bactuar\w*|\baktuar\w*|\btaryfikacj\w*|reinsurance pricing|"
+        r"insurance pricing|head of pricing",
         re.IGNORECASE,
     ),
 }
@@ -381,6 +393,10 @@ def _polish_cities(location: str) -> str:
         "wrocław": "Wrocław",
         "katowice": "Katowice",
         "gdansk": "Gdańsk",
+        "gdynia": "Gdynia",
+        "bydgoszcz": "Bydgoszcz",
+        "torun": "Toruń",
+        "toruń": "Toruń",
         "gdańsk": "Gdańsk",
         "lodz": "Łódź",
         "łódź": "Łódź",
@@ -588,9 +604,12 @@ def _workday_page(
     if not curl:
         msg = "The Workday feed requires curl"
         raise OSError(msg)
+    facets: dict[str, list[str]] = {}
+    if facet:
+        facets[facet] = ["131d5ac7e3ee4d7b962bdc96e498e412"]
     payload = {
         # The Poland option in Workday's Location Country facet.
-        "appliedFacets": {facet: ["131d5ac7e3ee4d7b962bdc96e498e412"]},
+        "appliedFacets": facets,
         "limit": 20,
         "offset": offset,
         "searchText": "",
@@ -731,78 +750,6 @@ def _alten() -> list[Job]:
         page += 1
 
 
-def _hays() -> list[Job]:
-    # The public search page obtains its anonymous session through its own client.
-    try:
-        browser_api = import_module("playwright.sync_api")
-    except ImportError as error:
-        msg = "Hays public search requires Playwright"
-        raise OSError(msg) from error
-
-    jobs: dict[str, Job] = {}
-    terms = (
-        "quant",
-        "quantitative",
-        "model validation",
-        "model risk",
-        "risk modelling",
-        "risk modeling",
-        "valuation",
-        "stress testing",
-    )
-    try:
-        with browser_api.sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            page = browser.new_page()
-            for term in terms:
-                url = f"https://www.hays.com/en-PL/job-search?{urlencode({'q': term})}"
-                with page.expect_response(
-                    lambda response, term=term: (  # pyrefly: ignore [implicit-any-lambda]
-                        response.url.endswith("/jobsweb")
-                        and response.ok
-                        and response.request.post_data_json["isSponsored"] is False
-                        and response.request.post_data_json["query"].casefold() == term
-                    ),
-                    timeout=15000,
-                ) as search:
-                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                response = search.value
-                request = response.request
-                results = response.json()["data"]["result"]
-                expected = results["pageableCount"]
-                seen: set[str] = set()
-                next_token = results["nextPageToken"]
-                rows = list(results["jobs"] or [])
-                while len(rows) < expected:
-                    if not next_token or next_token in seen:
-                        msg = f"Hays search returned an incomplete page for {term}"
-                        raise ValueError(msg)
-                    seen.add(next_token)
-                    payload = {**request.post_data_json, "pageToken": next_token}
-                    response = page.request.post(
-                        request.url,
-                        data=payload,
-                        headers=request.headers,
-                        timeout=15000,
-                        fail_on_status_code=True,
-                    )
-                    results = response.json()["data"]["result"]
-                    rows.extend(results["jobs"] or [])
-                    next_token = results["nextPageToken"]
-                for row in rows:
-                    link = row["applicationUrl"]
-                    if not link or urlsplit(link).hostname != "www.hays.com":
-                        continue
-                    locations = (
-                        _polish_cities(", ".join(row["locations"] or [])) or "Poland"
-                    )
-                    _add_job(jobs, "Hays", row["title"], locations, link)
-    except browser_api.Error as error:
-        msg = "Hays public search did not return results"
-        raise OSError(msg) from error
-    return list(jobs.values())
-
-
 def _commerzbank() -> list[Job]:
     jobs: dict[str, Job] = {}
     for row in json.loads(_get(f"{COMMERZ_PORTAL}/json")):
@@ -907,6 +854,468 @@ def _balyasny() -> list[Job]:
     return list(jobs.values())
 
 
+class BoardLinks(HTMLParser):
+    """Extract link titles from a board without running its scripts."""
+
+    def __init__(self) -> None:
+        """Initialize the current anchor and completed job links."""
+        super().__init__()
+        self.links: dict[str, str] = {}
+        self._href = ""
+        self._title: list[str] = []
+        self._ignore = False
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Start a visible anchor and skip embedded location metadata."""
+        values = dict(attrs)
+        if tag == "a":
+            self._href = values.get("href") or ""
+            self._title.clear()
+            self._ignore = False
+        elif tag == "span" and values.get("class") == "job__meta":
+            self._ignore = True
+
+    @override
+    def handle_data(self, data: str) -> None:
+        """Collect the title text from the current anchor."""
+        if self._href and not self._ignore and data.strip():
+            self._title.append(data.strip())
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        """Save the first visible title for each destination."""
+        if tag == "a" and self._href:
+            if self._title:
+                self.links.setdefault(self._href, " ".join(self._title))
+            self._href = ""
+
+
+def _links(html: str) -> dict[str, str]:
+    parser = BoardLinks()
+    parser.feed(html)
+    return parser.links
+
+
+def _successfactors(employer: str, root: str, query: str) -> list[Job]:
+    jobs: dict[str, Job] = {}
+    offset = 0
+    while True:
+        html = _get(f"{root}/search/?{query}&startrow={offset}")
+        paging = re.search(
+            r'class="paginationLabel"[^>]*>[^<]+<b>([\d,]+)\s*[\u2013-]\s*'
+            r"([\d,]+)</b>[^<]+<b>([\d,]+)</b>",
+            html,
+        )
+        if not paging:
+            msg = f"{employer} could not read job board pagination"
+            raise ValueError(msg)
+        first, last, total = (int(value.replace(",", "")) for value in paging.groups())
+        if first != offset + 1 or last < first:
+            msg = f"{employer} returned the wrong jobs page"
+            raise ValueError(msg)
+        for link, title in _links(html).items():
+            if not link.startswith("/job/"):
+                continue
+            city = unquote(link.split("/")[2]).replace("-", " ")
+            _add_job(jobs, employer, title, _polish_cities(city), urljoin(root, link))
+        if last >= total:
+            return list(jobs.values())
+        offset = last
+
+
+def _nordea() -> list[Job]:
+    return _successfactors(
+        "Nordea", "https://careers.nordea.com", "q=&locationsearch=Poland"
+    )
+
+
+def _pko() -> list[Job]:
+    return _successfactors("PKO Bank Polski", "https://kariera.pkobp.pl", "q=")
+
+
+def _standard_page(
+    offset: int,
+) -> tuple[int, list[dict[str, dict[str, str | list[str]]]]]:
+    root = "https://jobs.standardchartered.com"
+    empty_facets: dict[str, str] = {}
+    empty_skills: list[str] = []
+    data = json.loads(
+        _post_json(
+            f"{root}/services/recruiting/v1/jobs",
+            {
+                "locale": "en_GB",
+                "pageNumber": offset // 10,
+                "sortBy": "",
+                "keywords": "",
+                "location": "Poland",
+                "facetFilters": empty_facets,
+                "brand": "",
+                "skills": empty_skills,
+                "categoryId": 0,
+                "alertId": "",
+                "rcmCandidateId": "",
+            },
+        )
+    )
+    return data["totalJobs"], data["jobSearchResult"]
+
+
+def _standard_chartered() -> list[Job]:
+    root = "https://jobs.standardchartered.com"
+    jobs: dict[str, Job] = {}
+    for value in _pages(_standard_page):
+        row = cast("dict[str, str]", value["response"])
+        locations = value["response"]["jobLocationShort"]
+        countries = value["response"]["jobLocationCountry"]
+        if "Poland" not in countries:
+            continue
+        city = _polish_cities(", ".join(locations)) or "Poland"
+        link = f"{root}/job/{row['unifiedUrlTitle']}/{row['id']}-en_GB/"
+        _add_job(jobs, "Standard Chartered", row["unifiedStandardTitle"], city, link)
+    return list(jobs.values())
+
+
+def _erste() -> list[Job]:
+    return _workday(
+        "Erste Bank Polska",
+        "https://erstebp.wd502.myworkdayjobs.com/Kariera",
+        "erstebp",
+        "",
+    )
+
+
+def _lseg() -> list[Job]:
+    return _workday(
+        "LSEG", "https://lseg.wd3.myworkdayjobs.com/Careers", "lseg", "locationCountry"
+    )
+
+
+def _raiffeisen() -> list[Job]:
+    root = "https://www.rbinternational.com.pl"
+    html = _get(f"{root}/kariera/oferty-pracy/", {"User-Agent": "Mozilla/5.0"})
+    jobs: dict[str, Job] = {}
+    blocks = re.findall(
+        r'<div class="fxf-subpage-subtitle">(.*?)</div>', html, re.DOTALL
+    )
+    if 'id="oferty-pracy"' not in html:
+        msg = "Raiffeisen vacancies page missing"
+        raise ValueError(msg)
+    for block in blocks:
+        heading = re.search(r"<strong>(.*?)</strong>", block, re.DOTALL)
+        if not heading:
+            continue
+        place = _polish_cities(block)
+        for href in _links(block):
+            _add_job(
+                jobs,
+                "Raiffeisen Bank International",
+                re.sub(r"<[^>]+>", "", heading[1]).strip(),
+                place,
+                urljoin(root, href),
+            )
+    return list(jobs.values())
+
+
+def _stratslab() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    links = _links(_get("https://www.stratslab.com/careers"))
+    official = "https://stratslab.traffit.com/public/an/"
+    listings = {url: title for url, title in links.items() if url.startswith(official)}
+    if not listings:
+        msg = "StratsLab listing links missing"
+        raise ValueError(msg)
+    for link, title in listings.items():
+        city = _polish_cities(title)
+        _add_job(jobs, "StratsLab", title.removesuffix(" Warsaw, Poland"), city, link)
+    return list(jobs.values())
+
+
+def _cantor() -> list[Job]:
+    root = "https://cantor.tal.net"
+    path = (
+        "/vx/lang-en-GB/mobile-1/appcentre-ext/brand-4"
+        "/candidate/jobboard/vacancy/3/adv/"
+    )
+    html = _get(root + path)
+    if 'id="tile-results-list"' not in html:
+        msg = "Cantor Fitzgerald listings missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for link, title in _links(html).items():
+        if link.startswith(root) and "/opp/" in link:
+            _add_job(jobs, "Cantor Fitzgerald", title, _polish_cities(title), link)
+    return list(jobs.values())
+
+
+def _mbank() -> list[Job]:
+    data = json.loads(_get("https://www.mbank.pl/api/job-offers/job_offers.json"))
+    jobs: dict[str, Job] = {}
+    for row in data["jobOffers"]:
+        link = row["url"]
+        if urlsplit(link).hostname in {"skk.erecruiter.pl", "www.mbank.pl"}:
+            _add_job(
+                jobs,
+                "mBank",
+                row["title"],
+                _polish_cities(row["location"]) or "Poland",
+                link,
+                updated=row["publishDate"],
+            )
+    return list(jobs.values())
+
+
+def _merge_erecruiter_locations(jobs: dict[str, Job]) -> list[Job]:
+    merged: dict[str, Job] = {}
+    for link, job in jobs.items():
+        requisition = parse_qs(urlsplit(link).query).get("ejoId", [link])[0]
+        previous = merged.get(requisition)
+        if previous is None:
+            merged[requisition] = job
+        else:
+            cities = {
+                city
+                for listing in (previous, job)
+                for city in listing["location"].split(", ")
+            }
+            previous["location"] = ", ".join(sorted(cities))
+    return list(merged.values())
+
+
+def _credit_agricole() -> list[Job]:
+    root = "https://www.credit-agricole.pl"
+    jobs: dict[str, Job] = {}
+    page = 1
+    while True:
+        html = _get(f"{root}/kariera?page={page}", {"User-Agent": "Mozilla/5.0"})
+        if 'id="mithril-offers"' not in html:
+            msg = "Credit Agricole listing table missing"
+            raise ValueError(msg)
+        for block in re.findall(r'<td class="job">(.*?)</td>', html, re.DOTALL):
+            for link, title in _links(block).items():
+                if link.startswith("https://skk.erecruiter.pl/Offer.aspx?"):
+                    place = re.search(r'<span class="job__city">([^<]+)</span>', block)
+                    city = place[1].strip() if place else ""
+                    _add_job(
+                        jobs,
+                        "Credit Agricole",
+                        title,
+                        _polish_cities(city) or "Poland",
+                        link,
+                    )
+        pages = [
+            int(value) for value in re.findall(r'href="/kariera\?page=(\d+)"', html)
+        ]
+        if page >= max(pages, default=page):
+            return _merge_erecruiter_locations(jobs)
+        page += 1
+
+
+def _axpo() -> list[Job]:
+    root = "https://careers.axpo.com"
+    xml = ET.fromstring(_get(f"{root}/pl/jobs.rss"))  # noqa: S314
+    jobs: dict[str, Job] = {}
+    for item in xml.findall("./channel/item"):
+        location = item.findtext(".//{https://teamtailor.com/locations}country", "")
+        if location != "Poland":
+            continue
+        link = item.findtext("link", "")
+        city = item.findtext(".//{https://teamtailor.com/locations}city", "")
+        if urlsplit(link).hostname == "careers.axpo.com":
+            _add_job(
+                jobs,
+                "Axpo",
+                item.findtext("title", ""),
+                _polish_cities(city) or "Poland",
+                link,
+            )
+    return list(jobs.values())
+
+
+class RecruiterRows(HTMLParser):
+    """Read eRecruiter listing rows and pagination data attributes."""
+
+    def __init__(self) -> None:
+        """Initialize row, column, and pagination state."""
+        super().__init__()
+        self.page = 0
+        self.pages = 0
+        self.rows: list[tuple[dict[str, str], list[str]]] = []
+        self._row: dict[str, str] = {}
+        self._columns: list[str] = []
+        self._text: list[str] = []
+        self._in_cell = False
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Collect listing IDs and identify the title and location cells."""
+        values = {key: value or "" for key, value in attrs}
+        if tag == "tr":
+            if values.get("skkresult") == "offer":
+                self._row = values
+                self._columns = []
+            elif "tp" in values:
+                self.page = int(values["pn"])
+                self.pages = int(values["tp"])
+        elif tag == "td" and self._row:
+            self._in_cell = True
+            self._text.clear()
+
+    @override
+    def handle_data(self, data: str) -> None:
+        """Collect text while reading an offer cell."""
+        if self._in_cell:
+            self._text.append(data)
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        """Save each completed cell and offer row."""
+        if tag == "td" and self._in_cell:
+            self._columns.append(" ".join("".join(self._text).split()))
+            self._in_cell = False
+        elif tag == "tr" and self._row:
+            self.rows.append((self._row, self._columns))
+            self._row = {}
+
+
+def _kpmg() -> list[Job]:
+    root = "https://skk.erecruiter.pl"
+    cfg = "625d1337e8414c209287807af96b71bc"
+    jobs: dict[str, Job] = {}
+    page = 1
+    while True:
+        params = urlencode(
+            {"cfg": cfg, "grid": "rows", "pn": page, "jsoncallback": "callback"}
+        )
+        body = _get(f"{root}/GetHtml.ashx?{params}").strip()
+        listing = RecruiterRows()
+        listing.feed(
+            json.loads(body.removeprefix("callback(").removesuffix(")"))["htm"]
+        )
+        if listing.page != page:
+            msg = f"KPMG page {page} missing or returned the wrong page"
+            raise ValueError(msg)
+        for row, columns in listing.rows:
+            title, location = columns[:2]
+            query = urlencode(
+                {
+                    "oid": row["offerid"],
+                    "cfg": cfg,
+                    "ejoId": row["externaljobofferid"],
+                    "ejorId": row["externaljobofferregionid"],
+                    "comId": row["comid"],
+                }
+            )
+            _add_job(
+                jobs,
+                "KPMG",
+                title,
+                _polish_cities(location) or "Poland",
+                f"{root}/Offer.aspx?{query}",
+            )
+        if page >= listing.pages:
+            return _merge_erecruiter_locations(jobs)
+        page += 1
+
+
+def _pzu_page(offset: int) -> tuple[int, list[dict[str, str]]]:
+    root = "https://www.pzu.pl/kariera/oferty-pracy"
+    query = urlencode(
+        {
+            "action": "component_request.action",
+            "component.action": "query_offers",
+            "component.id": "3752651",
+            "page": offset // 10 + 1,
+            "perPage": 10,
+            "offset": offset,
+        }
+    )
+    data = json.loads(_get(f"{root}?{query}", {"User-Agent": "Mozilla/5.0"}))
+    return data["queryRecordCount"], data["records"]
+
+
+def _pzu() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for row in _pages(_pzu_page):
+        path = row["url"]
+        if path.startswith("/kariera/"):
+            _add_job(
+                jobs,
+                "PZU",
+                row["position"],
+                _polish_cities(row["city"]) or "Poland",
+                f"https://www.pzu.pl{path}",
+            )
+    return list(jobs.values())
+
+
+class AllianzPosition(TypedDict):
+    """The Poland-scoped fields used from the Allianz public board."""
+
+    title: str
+    jobId: str
+    multi_location: list[str]
+    postedDate: str
+
+
+def _allianz_page(offset: int) -> tuple[int, list[AllianzPosition]]:
+    root = "https://careers.allianz.com/global/en/search-results"
+    html = _get(
+        f"{root}?qcountry=Poland&size=100&from={offset}", {"User-Agent": "Mozilla/5.0"}
+    )
+    match = re.search(r'"eagerLoadRefineSearch":\s*', html)
+    if not match:
+        msg = "Allianz Poland search data missing"
+        raise ValueError(msg)
+    data, _ = json.JSONDecoder().raw_decode(html, match.end())
+    return data["totalHits"], data["data"]["jobs"]
+
+
+def _allianz() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for row in _pages(_allianz_page):
+        location = ", ".join(
+            sorted(
+                {
+                    _polish_cities(place)
+                    for place in row["multi_location"]
+                    if re.search(r"\bPoland\b", place, re.IGNORECASE)
+                }
+            )
+        )
+        _add_job(
+            jobs,
+            "Allianz",
+            row["title"],
+            location,
+            f"https://careers.allianz.com/global/en/job/{row['jobId']}",
+            updated=row["postedDate"][:10],
+        )
+    return list(jobs.values())
+
+
+def _axa_page(offset: int) -> tuple[int, list[dict[str, dict[str, str]]]]:
+    query = urlencode({"location": "Poland", "page": offset // 10 + 1})
+    data = json.loads(_get(f"https://careers.axa.com/api/jobs?{query}"))
+    return data["totalCount"], data["jobs"]
+
+
+def _axa() -> list[Job]:
+    jobs: dict[str, Job] = {}
+    for item in _pages(_axa_page):
+        row = item["data"]
+        if row["country_code"] != "PL":
+            continue
+        _add_job(
+            jobs,
+            "AXA XL",
+            row["title"],
+            _polish_cities(row["city"]) or "Poland",
+            f"https://careers.axa.com/careers-home/jobs/{row['slug']}",
+        )
+    return list(jobs.values())
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -952,9 +1361,23 @@ def main(
         "Balyasny": _balyasny,
         "Luxoft": _luxoft,
         "ALTEN": _alten,
-        "Hays": _hays,
         "SimCorp": _simcorp,
         "Nasdaq": _nasdaq,
+        "Nordea": _nordea,
+        "Standard Chartered": _standard_chartered,
+        "Erste Bank Polska": _erste,
+        "Raiffeisen Bank International": _raiffeisen,
+        "StratsLab": _stratslab,
+        "Cantor Fitzgerald": _cantor,
+        "mBank": _mbank,
+        "PKO Bank Polski": _pko,
+        "Credit Agricole": _credit_agricole,
+        "LSEG": _lseg,
+        "Axpo": _axpo,
+        "KPMG": _kpmg,
+        "PZU": _pzu,
+        "Allianz": _allianz,
+        "AXA XL": _axa,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

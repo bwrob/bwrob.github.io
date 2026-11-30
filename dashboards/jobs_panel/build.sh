@@ -21,7 +21,7 @@ uvx --python 3.13 --with playwright==1.65.2 marimo@0.26.0 export html-wasm \
 cp "$source_dir/panel.css" "$build_dir/panel/panel.css"
 sed -i '/<\/head>/i\  <link rel="stylesheet" href="../css/styles.css">\n  <link rel="stylesheet" href="./palette.css">\n  <link rel="stylesheet" href="./panel.css">' "$build_dir/panel/index.html"
 rm -f -- "$build_dir/panel/CLAUDE.md"
-uv run --locked --with playwright==1.65.2 python scripts/refresh_quant_jobs.py "$build_dir/panel/public/jobs.json" \
+uv run --locked python scripts/refresh_quant_jobs.py "$build_dir/panel/public/jobs.json" \
   --previous "${JOBS_PANEL_PREVIOUS:-$output/public/jobs.json}"
 
 mkdir -p -- "$output"

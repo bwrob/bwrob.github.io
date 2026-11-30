@@ -43,9 +43,28 @@ def _():
         "Crisil": "https://www.crisil.com/en/home/careers.html",
         "Luxoft": "https://career.luxoft.com/jobs?country%5B0%5D=Poland",
         "ALTEN": "https://oferty.alten-polska.pl/jobs",
-        "Hays": "https://www.hays.com/en-PL/job-search",
         "SimCorp": "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
         "Nasdaq": "https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site",
+        "BNP Paribas": "https://group.bnpparibas/en/careers/all-job-offers/risk/warsaw",
+        "Nordea": "https://careers.nordea.com/search/?q=&locationsearch=Poland",
+        "Standard Chartered": "https://www.sc.com/pl-en/careers/",
+        "Erste Bank Polska": "https://erstebp.wd502.myworkdayjobs.com/Kariera",
+        "Raiffeisen Bank International": "https://www.rbinternational.com.pl/kariera/oferty-pracy/",
+        "StratsLab": "https://www.stratslab.com/careers",
+        "CompatibL": "https://www.compatibl.com/careers/",
+        "Cantor Fitzgerald": (
+            "https://cantor.tal.net/vx/lang-en-GB/mobile-1/appcentre-ext/brand-4"
+            "/candidate/jobboard/vacancy/3/adv/"
+        ),
+        "mBank": "https://www.mbank.pl/kariera/wyszukiwarka-ofert/",
+        "PKO Bank Polski": "https://kariera.pkobp.pl/search/",
+        "Credit Agricole": "https://www.credit-agricole.pl/kariera",
+        "LSEG": "https://lseg.wd3.myworkdayjobs.com/Careers",
+        "KPMG": "https://kpmg.com/pl/pl/kariera/oferty-pracy-i-praktyk.html",
+        "Axpo": "https://careers.axpo.com/pl/jobs",
+        "PZU": "https://www.pzu.pl/kariera/oferty-pracy",
+        "Allianz": "https://careers.allianz.com/global/en/search-results?qcountry=Poland",
+        "AXA XL": "https://careers.axa.com/careers-home/jobs?location=Poland",
     }
     return (boards,)
 
@@ -115,31 +134,39 @@ def _(boards, datetime, mo, sources, timedelta):
 
     def source_status(name: str, board: str) -> str:
         source = sources.get(name)
-        if not source or not source["checked"]:
-            return (
-                f'<span class="quant-source"><a href="{_escape(board)}">{name}</a>'
-                ' <span class="quant-unavailable">Unavailable</span></span>'
-            )
-        checked = datetime.fromisoformat(source["checked"])
-        stale = source["stale"] or datetime.now(checked.tzinfo) - checked > timedelta(
-            hours=36
-        )
-        stamp = checked.strftime("%d %b, %H:%M UTC")
-        status = f"Last good {stamp}" if stale else f"Checked {stamp}"
-        count = len(source["jobs"])
-        count_label = f"{count} {'match' if count == 1 else 'matches'}"
+        count = "—"
+        status = "Unavailable"
+        if source and source["checked"]:
+            count = str(len(source["jobs"]))
+            checked = datetime.fromisoformat(source["checked"])
+            stale = source["stale"] or datetime.now(
+                checked.tzinfo
+            ) - checked > timedelta(hours=36)
+            status = "Stale" if stale else "Current"
         return (
-            f'<span class="quant-source"><a href="{_escape(board)}">{name}</a>'
-            f" <span>{count_label} · {status}</span>"
-            "</span>"
+            f'<tr><th scope="row"><a href="{_escape(board)}">{_escape(name)}</a></th>'
+            f'<td>{count}</td><td data-status="{status}">{status}</td></tr>'
         )
+
+    checked_times = [
+        datetime.fromisoformat(source["checked"])
+        for source in sources.values()
+        if source["checked"]
+    ]
+    stamp = max(checked_times).strftime("%d %b %Y, %H:%M UTC") if checked_times else ""
+    caption = f"Last successful refresh · {stamp}" if stamp else "Employer sources"
 
     mo.Html(f"""
       <details class="quant-fetch">
         <summary>Fetch status</summary>
-        <div class="quant-sources" aria-label="Source status">
-        {"".join(source_status(name, board) for name, board in boards.items())}
-        </div>
+        <table class="quant-sources">
+          <caption>{caption}</caption>
+          <thead><tr><th scope="col">Employer</th><th scope="col">Matches</th>
+            <th scope="col">Status</th></tr></thead>
+          <tbody>
+            {"".join(source_status(name, board) for name, board in boards.items())}
+          </tbody>
+        </table>
       </details>
     """)
     return
