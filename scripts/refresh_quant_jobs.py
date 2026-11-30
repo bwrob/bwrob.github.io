@@ -158,6 +158,7 @@ _CATEGORIES = {
     ),
     "Quant research & analysis": re.compile(
         r"\bquant\b|\bquantitative\b|systematic research|systematic strategist|"
+        r"\balgorithmic trader\b|"
         r"algorithmic trading.*\b(?:analyst|researcher|trader)\b|"
         r"\b(?:analyst|researcher|trader)\b.*algorithmic trading|"
         r"microstructure researcher|kwantytatywn\w*|ilościow\w*.*ryzyk\w*",
@@ -226,9 +227,12 @@ _MARKETS_CONTEXT = re.compile(
     r"(?:traded|market|commodities trade) risk)\b",
     re.IGNORECASE,
 )
-_TRADING_PLATFORM = re.compile(r"\b(?:calypso|front arena|murex)\b", re.IGNORECASE)
+_TRADING_PLATFORM = re.compile(
+    r"\b(?:calypso|front arena|kondor|murex)\b", re.IGNORECASE
+)
 _TRADING_PLATFORM_DEVELOPER = re.compile(
-    r"\b(?:developer|programist\w*|software engineer)\b", re.IGNORECASE
+    r"\b(?:developer|programist\w*|software engineer|technical (?:lead|consultant))\b",
+    re.IGNORECASE,
 )
 _TRADING_PLATFORM_WORK = re.compile(
     r"\bmarket data and order entry systems\b|\benhanc\w* (?:\w+ )?trading platforms\b|"
@@ -339,12 +343,8 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
 
 def _category(title: str, *, description: str = "") -> str:
     engineering = bool(_ENGINEERING_TITLE.search(title))
-    if engineering and (
-        _ENGINEERING_DOMAIN_IN_TITLE.search(title)
-        or (
-            _TRADING_PLATFORM.search(title)
-            and _TRADING_PLATFORM_DEVELOPER.search(title)
-        )
+    if (engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title)) or (
+        _TRADING_PLATFORM.search(title) and _TRADING_PLATFORM_DEVELOPER.search(title)
     ):
         return "Quant engineering"
     details = _description_category(title, description, engineering=engineering)
@@ -2618,6 +2618,53 @@ def _deloitte() -> list[Job]:
     return list(_classify_postings(postings.values(), _html_description).values())
 
 
+def _bream_trading() -> list[Job]:
+    root = "https://breamtrading.com/"
+    html = _get(root, {"User-Agent": "Mozilla/5.0"})
+    careers = re.search(
+        r'<section\b[^>]*\bid="careers"[^>]*>(.*?)</section>', html, re.DOTALL
+    )
+    if careers is None:
+        msg = "Bream Trading careers section missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for heading in re.findall(r"<h3\b[^>]*>([^<]+)</h3>", careers[1]):
+        title = unescape(heading).strip()
+        _add_job(
+            jobs,
+            "Bream Trading",
+            title,
+            "Warsaw",
+            f"{root}#careers:~:text={quote(title)}",
+        )
+    return list(jobs.values())
+
+
+def _vistulo() -> list[Job]:
+    root = "https://vistulo.com"
+    html = _get(f"{root}/roles/")
+    if not re.search(r'<button\b[^>]*value="PL"[^>]*aria-pressed="true"', html):
+        msg = "Vistulo board did not select Poland"
+        raise ValueError(msg)
+    postings = (
+        Job(
+            employer="Vistulo",
+            title=title,
+            location="Poland",
+            category="",
+            url=urljoin(root, link),
+            updated="",
+        )
+        for link, title in _links(html).items()
+        if re.fullmatch(r"/roles/[0-9a-f-]{36}/[\w-]+/", link)
+    )
+    return list(_classify_postings(postings, _html_description).values())
+
+
+def _capco() -> list[Job]:
+    return _greenhouse("Capco", f"{GREENHOUSE}/capco/jobs")
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -2712,6 +2759,9 @@ def main(
         "MET Group": _met_group,
         "CMC Markets": _cmc_markets,
         "Deloitte": _deloitte,
+        "Bream Trading": _bream_trading,
+        "Vistulo": _vistulo,
+        "Capco": _capco,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {

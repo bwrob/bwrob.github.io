@@ -97,11 +97,15 @@ BOARDS = {
     "MET Group": "https://careers.smartrecruiters.com/METGroup",
     "CMC Markets": "https://cmcmarkets.wd3.myworkdayjobs.com/CMC_Markets_Careers",
     "Deloitte": "https://apply.deloittece.com/en_US/careers/SearchJobs",
+    "Bream Trading": "https://breamtrading.com/#careers",
+    "Vistulo": "https://vistulo.com/roles/",
+    "Capco": "https://job-boards.greenhouse.io/capco",
 }
 INTERMEDIARIES = {
     "ALTEN",
     "Aon",
     "Belvedere Recruitment",
+    "Capco",
     "Capgemini",
     "CompatibL",
     "Crisil",
@@ -116,6 +120,7 @@ INTERMEDIARIES = {
     "Mindbox Group",
     "PwC",
     "SNI Consulting",
+    "Vistulo",
     "Verita HR",
     "Yard Corporate",
 }
