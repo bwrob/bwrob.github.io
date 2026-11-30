@@ -7,7 +7,7 @@ import logging
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
@@ -136,6 +136,9 @@ _CATEGORIES = {
     ),
     "Risk modelling": re.compile(
         r"\bmodel\w*\b.*\brisk\b|\brisk\b.*\bmodel\w*\b|stress test|"
+        r"\bcredit loss\b.*\b(?:model\w*|forecast\w*)\b|"
+        r"\b(?:model\w*|scoring)\b.*\bifrs[ -]?9\b|"
+        r"\bifrs[ -]?9\b.*\b(?:model\w*|scoring)\b|"
         r"credit scenario|transaction monitoring model|"
         r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
         r"model\w*\s+(?:kredytow|scoringow)\w*|test\w*\s+warunków\s+skrajnych|"
@@ -161,20 +164,22 @@ _ENGINEERING_TITLE = re.compile(
     r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering|"
     r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
-    r"backend|back-end|full[- ]stack|systems?|product|platform|data)|\.net)"
-    r"\s+engineer\b|"
+    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops)|\.net)"
+    r"\s+engineer\b|\b(?:it analyst|engineer, (?:execution|trading)|"
+    r"c\+\+(?:\s+\d+)? specialist)\b|"
     r"\binżynier\w*\s+oprogramowania\b",
     re.IGNORECASE,
 )
 _ENGINEERING_DOMAIN = (
-    r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research|finance)|"
+    r"\b(?:quant(?:itative)? (?:risk )?"
+    r"(?:developer|development|engineer\w*|research|finance)|"
     r"market (?:microstructure|data|making|risk)|capital markets risk|financial risk|"
     r"counterparty (?:credit )?risk|"
     r"(?:algorithmic|systematic|quantitative|electronic|high[- ]frequency|live|"
     r"active and ongoing) trading|"
     r"trading (?:and compliance )?(?:systems?|platforms?|technology|"
     r"infrastructure|tools?|analytics)|"
-    r"trade execution|order (?:execution|routing|gateways?|book)|"
+    r"trade execution|execution technology|order (?:execution|routing|gateways?|book)|"
     r"portfolio (?:analytics|analysis|construction|optimization|optimisation)|"
     r"derivatives? (?:pricing|analytics|operations|trading)|"
     r"otc (?:derivatives?|product)|"
@@ -196,10 +201,38 @@ _INVESTMENT_ENGINEERING = re.compile(
     r"investment professionals)\b",
     re.IGNORECASE,
 )
-_FINANCIAL_RISK_TITLE = re.compile(r"financial risk|capital adequacy", re.IGNORECASE)
+_RISK_SOFTWARE_WORK = re.compile(
+    r"\b(?:build\w*|develop(?:s|ed|ing)?|design\w*|maintain\w*|"
+    r"evolv\w*|implement\w*|implementation of)\b[^.!?]{0,105}"
+    r"\brisk (?:platforms?|systems?|management software|libraries)\b",
+    re.IGNORECASE,
+)
+_MARKETS_CONTEXT = re.compile(
+    r"\b(?:capital markets|counterparty risk|derivatives|margin algorithms|"
+    r"(?:traded|market|commodities trade) risk)\b",
+    re.IGNORECASE,
+)
+_TRADING_PLATFORM = re.compile(r"\b(?:calypso|front arena|murex)\b", re.IGNORECASE)
+_TRADING_PLATFORM_DEVELOPER = re.compile(
+    r"\b(?:developer|programist\w*|software engineer)\b", re.IGNORECASE
+)
+_FINANCIAL_RISK_TITLE = re.compile(
+    r"\b(?:financial risk|market risk|credit risk|counterparty risk|traded risk|"
+    r"capital adequacy|ifrs[ -]?9|irrbb|scoring|"
+    r"ryzyk\w* (?:kredytow\w*|rynkow\w*|finansow\w*))\b",
+    re.IGNORECASE,
+)
+_MODEL_VALIDATION_WORK = re.compile(
+    r"\b(?:independent validation of [^.!?]{0,40}(?:risk|pricing|valuation) models?|"
+    r"validat(?:e|es|ing) [^.!?]{0,30}(?:risk|pricing|valuation) models?|"
+    r"walidacj\w*\s+(?:\w+\s+)?model\w*\s+ryzyka)\b",
+    re.IGNORECASE,
+)
 _FINANCIAL_RISK_WORK = re.compile(
     r"\b(?:develop|oversee|validate|challenge)\w*\b[^.!?]{0,100}"
-    r"\b(?:stress testing|valuation models?|risk models?)\b",
+    r"\b(?:stress testing|valuation models?|risk models?|credit loss models?)\b|"
+    r"\b(?:budow|tworz|twórz|rozw)[\w-]*\b[^.!?]{0,75}"
+    r"\bmodel\w* (?:\w+\s+)?ryzyka\b",
     re.IGNORECASE,
 )
 
@@ -218,34 +251,99 @@ class DescriptionText(HTMLParser):
         self.parts.append(data)
 
 
-def _category(title: str, *, description: str = "") -> str:
-    engineering = _ENGINEERING_TITLE.search(title)
-    if engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title):
-        return "Quant engineering"
-    risk = _FINANCIAL_RISK_TITLE.search(title)
-    text = ""
-    if description and (engineering or risk):
-        parser = DescriptionText()
-        parser.feed(unescape(description))
-        text = " ".join(" ".join(parser.parts).split())
-        if engineering and (
-            _ENGINEERING_RESPONSIBILITIES.search(text)
-            or (
-                _INVESTMENT_ENGINEERING.search(text)
-                and re.search(
-                    r"\b(?:alternative data|trading|quantitative research)\b",
-                    text,
-                    re.IGNORECASE,
-                )
+def _description_category(title: str, description: str, *, engineering: bool) -> str:
+    risk = _FINANCIAL_RISK_TITLE.search(title) or (
+        engineering and re.search(r"\brisk\b", title, re.IGNORECASE)
+    )
+    if not description or not (engineering or risk):
+        return ""
+    parser = DescriptionText()
+    parser.feed(unescape(description))
+    text = " ".join(" ".join(parser.parts).split())
+    if engineering and (
+        _ENGINEERING_RESPONSIBILITIES.search(text)
+        or (_RISK_SOFTWARE_WORK.search(text) and _MARKETS_CONTEXT.search(text))
+        or (
+            _INVESTMENT_ENGINEERING.search(text)
+            and re.search(
+                r"\b(?:alternative data|trading|quantitative research)\b",
+                text,
+                re.IGNORECASE,
             )
-        ):
-            return "Quant engineering"
-    for category, pattern in _CATEGORIES.items():
-        if pattern.search(title):
-            return category
+        )
+    ):
+        return "Quant engineering"
+    if risk and _MODEL_VALIDATION_WORK.search(text):
+        return "Model validation"
     if risk and _FINANCIAL_RISK_WORK.search(text):
-        return "Risk modelling"
+        return "Quant engineering" if engineering else "Risk modelling"
     return ""
+
+
+def _category(title: str, *, description: str = "") -> str:
+    engineering = bool(_ENGINEERING_TITLE.search(title))
+    if engineering and (
+        _ENGINEERING_DOMAIN_IN_TITLE.search(title)
+        or (
+            _TRADING_PLATFORM.search(title)
+            and _TRADING_PLATFORM_DEVELOPER.search(title)
+        )
+    ):
+        return "Quant engineering"
+    details = _description_category(title, description, engineering=engineering)
+    if details == "Quant engineering":
+        return details
+    return next(
+        (
+            category
+            for category, pattern in _CATEGORIES.items()
+            if pattern.search(title)
+        ),
+        details,
+    )
+
+
+def _classify_postings(
+    postings: Iterable[Job], read_description: Callable[[str], str]
+) -> dict[str, Job]:
+    jobs: dict[str, Job] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending: list[tuple[Job, Future[str]]] = []
+        for posting in postings:
+            title = unescape(posting["title"]).strip()
+            if not posting["location"]:
+                continue
+            category = _category(title)
+            job = posting.copy()
+            job["title"] = title
+            job["category"] = category
+            if category:
+                jobs[job["url"]] = job
+            elif _ENGINEERING_TITLE.search(title) or _FINANCIAL_RISK_TITLE.search(
+                title
+            ):
+                pending.append((job, pool.submit(read_description, job["url"])))
+        for job, detail in pending:
+            category = _category(job["title"], description=detail.result())
+            if category:
+                job["category"] = category
+                jobs[job["url"]] = job
+    return jobs
+
+
+def _html_description(url: str) -> str:
+    try:
+        html = _get(url, {"User-Agent": "Mozilla/5.0"})
+        main = re.search(r"<main\b[^>]*>(.*?)</main>", html, re.DOTALL | re.IGNORECASE)
+        return re.sub(
+            r"<(script|style|nav)\b[^>]*>.*?</\1>",
+            " ",
+            main[1] if main else html,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+    except SOURCE_ERRORS as error:
+        LOGGER.warning("Could not check listing description for %s: %s", url, error)
+        return ""
 
 
 def _ubs_listing(link_id: str) -> list[UbsSearchJob]:
@@ -529,6 +627,8 @@ def _polish_cities(location: str) -> str:
         "olsztyn": "Olsztyn",
         "poznan": "Poznań",
         "poznań": "Poznań",
+        "rzeszow": "Rzeszów",
+        "rzeszów": "Rzeszów",
     }
     words = re.findall(r"[^\W_]+", location.casefold())
     cities = dict.fromkeys(names[word] for word in words if word in names)
@@ -779,39 +879,27 @@ def _workday_description(url: str) -> str:
         return ""
 
 
-def _workday(
-    employer: str,
-    root: str,
-    tenant: str,
-    facet: str,
-    *,
-    inspect_engineering: bool = False,
-) -> list[Job]:
+def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     portal, site = root.rsplit("/", 1)
     api = f"{portal}/wday/cxs/{tenant}/{site}"
-    jobs: dict[str, Job] = {}
-    for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset)):
-        path = row["externalPath"]
-        if not path.startswith("/job/"):
-            continue
-        title = unescape(row["title"]).strip()
-        description = ""
-        if (
-            inspect_engineering
-            and _ENGINEERING_TITLE.search(title)
-            and not _ENGINEERING_DOMAIN_IN_TITLE.search(title)
-        ):
-            description = _workday_description(f"{api}{path}")
-        location = path.split("/")[2].replace("-", " ")
-        _add_job(
-            jobs,
-            employer,
-            title,
-            _polish_cities(location) or "Poland",
-            f"{root}{path}",
-            description=description,
+    postings = [
+        Job(
+            title=row["title"],
+            employer=employer,
+            location=_polish_cities(row["externalPath"].split("/")[2].replace("-", " "))
+            or "Poland",
+            category="",
+            updated="",
+            url=f"{root}{row['externalPath']}",
         )
-    return list(jobs.values())
+        for row in _pages(lambda offset: _workday_page(f"{api}/jobs", facet, offset))
+        if row["externalPath"].startswith("/job/")
+    ]
+    return list(
+        _classify_postings(
+            postings, lambda url: _workday_description(f"{api}{url.removeprefix(root)}")
+        ).values()
+    )
 
 
 def _state_street() -> list[Job]:
@@ -826,7 +914,6 @@ def _simcorp() -> list[Job]:
         "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
         "simcorp",
         "locationCountry",
-        inspect_engineering=True,
     )
 
 
@@ -1246,66 +1333,66 @@ def _hays() -> list[Job]:
         raise OSError(msg) from error
 
     jobs: dict[str, Job] = {}
-    terms = (
-        "quant",
-        "quantitative",
-        "model validation",
-        "model risk",
-        "risk modelling",
-        "risk modeling",
-        "valuation",
-        "stress testing",
-        "walidacja modeli",
-        "ryzyko modeli",
-        "wycena instrumentow",
-    )
     try:
         with browser_api.sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             page = browser.new_page()
-            for term in terms:
-                url = f"https://www.hays.com/en-PL/job-search?{urlencode({'q': term})}"
-                with page.expect_response(
-                    lambda response, term=term: (  # pyrefly: ignore [implicit-any-lambda]
-                        response.url.endswith("/jobsweb")
-                        and response.ok
-                        and response.request.post_data_json["isSponsored"] is False
-                        and response.request.post_data_json["query"].casefold() == term
-                    ),
+            url = "https://www.hays.com/en-PL/job-search?q="
+            with page.expect_response(
+                lambda response: (  # pyrefly: ignore [implicit-any-lambda]
+                    response.url.endswith("/jobsweb")
+                    and response.ok
+                    and response.request.post_data_json["isSponsored"] is False
+                    and not response.request.post_data_json["query"]
+                ),
+                timeout=15000,
+            ) as search:
+                page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            response = search.value
+            request = response.request
+            results = response.json()["data"]["result"]
+            expected = results["pageableCount"]
+            seen: set[str] = set()
+            next_token = results["nextPageToken"]
+            rows = list(results["jobs"] or [])
+            while len(rows) < expected:
+                if not next_token or next_token in seen:
+                    msg = "Hays Poland search returned an incomplete page"
+                    raise ValueError(msg)
+                seen.add(next_token)
+                payload = {**request.post_data_json, "pageToken": next_token}
+                response = page.request.post(
+                    request.url,
+                    data=payload,
+                    headers=request.headers,
                     timeout=15000,
-                ) as search:
-                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                response = search.value
-                request = response.request
+                    fail_on_status_code=True,
+                )
                 results = response.json()["data"]["result"]
-                expected = results["pageableCount"]
-                seen: set[str] = set()
+                rows.extend(results["jobs"] or [])
                 next_token = results["nextPageToken"]
-                rows = list(results["jobs"] or [])
-                while len(rows) < expected:
-                    if not next_token or next_token in seen:
-                        msg = f"Hays search returned an incomplete page for {term}"
-                        raise ValueError(msg)
-                    seen.add(next_token)
-                    payload = {**request.post_data_json, "pageToken": next_token}
-                    response = page.request.post(
-                        request.url,
-                        data=payload,
-                        headers=request.headers,
-                        timeout=15000,
-                        fail_on_status_code=True,
-                    )
-                    results = response.json()["data"]["result"]
-                    rows.extend(results["jobs"] or [])
-                    next_token = results["nextPageToken"]
-                for row in rows:
-                    link = row["applicationUrl"]
-                    if not link or urlsplit(link).hostname != "www.hays.com":
-                        continue
-                    locations = (
-                        _polish_cities(", ".join(row["locations"] or [])) or "Poland"
-                    )
-                    _add_job(jobs, "Hays", row["title"], locations, link)
+            for row in rows:
+                link = row["applicationUrl"]
+                if not link or urlsplit(link).hostname != "www.hays.com":
+                    continue
+                countries = {
+                    place["countryCode"]
+                    for place in row.get("geoLocations") or []
+                    if place.get("countryCode")
+                }
+                if countries and "PL" not in countries:
+                    continue
+                locations = (
+                    _polish_cities(", ".join(row["locations"] or [])) or "Poland"
+                )
+                _add_job(
+                    jobs,
+                    "Hays",
+                    row["title"],
+                    locations,
+                    link,
+                    description=row.get("description") or "",
+                )
     except browser_api.Error as error:
         msg = "Hays public search did not return results"
         raise OSError(msg) from error
@@ -1460,7 +1547,8 @@ def _links(html: str) -> dict[str, str]:
 
 
 def _successfactors(employer: str, root: str, query: str) -> list[Job]:
-    jobs: dict[str, Job] = {}
+    postings: dict[str, Job] = {}
+    job_prefix = f"{urlsplit(root).path}/job/"
     offset = 0
     while True:
         html = _get(f"{root}/search/?{query}&startrow={offset}")
@@ -1477,12 +1565,23 @@ def _successfactors(employer: str, root: str, query: str) -> list[Job]:
             msg = f"{employer} returned the wrong jobs page"
             raise ValueError(msg)
         for link, title in _links(html).items():
-            if not link.startswith("/job/"):
+            if not link.startswith(job_prefix):
                 continue
-            city = unquote(link.split("/")[2]).replace("-", " ")
-            _add_job(jobs, employer, title, _polish_cities(city), urljoin(root, link))
+            slug = link.removeprefix(job_prefix).split("/", 1)[0]
+            city = _polish_cities(unquote(slug).replace("-", " "))
+            url = urljoin(root, link)
+            postings[url] = Job(
+                title=title,
+                employer=employer,
+                location=city,
+                category="",
+                updated="",
+                url=url,
+            )
         if last >= total:
-            return list(jobs.values())
+            return list(
+                _classify_postings(postings.values(), _html_description).values()
+            )
         offset = last
 
 
@@ -1494,6 +1593,12 @@ def _nordea() -> list[Job]:
 
 def _pko() -> list[Job]:
     return _successfactors("PKO Bank Polski", "https://kariera.pkobp.pl", "q=")
+
+
+def _ey() -> list[Job]:
+    return _successfactors(
+        "EY", "https://careers.ey.com/ey", "q=&locationsearch=Poland"
+    )
 
 
 def _sap_search_page(
@@ -1637,17 +1742,24 @@ def _raiffeisen() -> list[Job]:
 
 
 def _stratslab() -> list[Job]:
-    jobs: dict[str, Job] = {}
     links = _links(_get("https://www.stratslab.com/careers"))
     official = "https://stratslab.traffit.com/public/an/"
     listings = {url: title for url, title in links.items() if url.startswith(official)}
     if not listings:
         msg = "StratsLab listing links missing"
         raise ValueError(msg)
-    for link, title in listings.items():
-        city = _polish_cities(title)
-        _add_job(jobs, "StratsLab", title.removesuffix(" Warsaw, Poland"), city, link)
-    return list(jobs.values())
+    postings = (
+        Job(
+            title=title.removesuffix(" Warsaw, Poland"),
+            employer="StratsLab",
+            location=_polish_cities(title),
+            category="",
+            updated="",
+            url=link,
+        )
+        for link, title in listings.items()
+    )
+    return list(_classify_postings(postings, _html_description).values())
 
 
 def _cantor() -> list[Job]:
@@ -1800,7 +1912,7 @@ class RecruiterRows(HTMLParser):
 def _kpmg() -> list[Job]:
     root = "https://skk.erecruiter.pl"
     cfg = "625d1337e8414c209287807af96b71bc"
-    jobs: dict[str, Job] = {}
+    postings: dict[str, Job] = {}
     page = 1
     while True:
         params = urlencode(
@@ -1825,15 +1937,19 @@ def _kpmg() -> list[Job]:
                     "comId": row["comid"],
                 }
             )
-            _add_job(
-                jobs,
-                "KPMG",
-                title,
-                _polish_cities(location) or "Poland",
-                f"{root}/Offer.aspx?{query}",
+            link = f"{root}/Offer.aspx?{query}"
+            postings[link] = Job(
+                title=title,
+                employer="KPMG",
+                location=_polish_cities(location) or "Poland",
+                category="",
+                updated="",
+                url=link,
             )
         if page >= listing.pages:
-            return _merge_erecruiter_locations(jobs)
+            return _merge_erecruiter_locations(
+                _classify_postings(postings.values(), _html_description)
+            )
         page += 1
 
 
@@ -1994,6 +2110,7 @@ def main(
         "LSEG": _lseg,
         "Axpo": _axpo,
         "KPMG": _kpmg,
+        "EY": _ey,
         "PZU": _pzu,
         "Allianz": _allianz,
         "AXA XL": _axa,
