@@ -7,6 +7,11 @@ on:
   pull_request:
     branches:
       - quarto-main
+  workflow_call:
+    inputs:
+      daily-jobs-refresh:
+        type: boolean
+        default: false
 
 jobs:
   lint:
@@ -15,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
@@ -44,13 +51,19 @@ jobs:
   publish:
     name: Publish to GitHub Pages
     needs: lint
-    if: github.event_name == 'push' && github.ref == 'refs/heads/quarto-main'
+    if: >-
+      inputs.daily-jobs-refresh ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/quarto-main')
     runs-on: ubuntu-latest
+    concurrency:
+      group: publish-github-pages
     permissions:
       contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
@@ -70,13 +83,20 @@ jobs:
 
       - name: Restore _freeze cache from gh-pages
         run: |
-          git fetch origin gh-pages --depth=1 || true
+          git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1 || true
           git archive origin/gh-pages _freeze 2>/dev/null | tar -x || echo "No previous _freeze found on gh-pages, starting fresh."
 
       - name: Render Quarto site
         run: uv run quarto render
         env:
           QUARTO_PYTHON: .venv/bin/python
+
+      - name: Build Jobs Panel
+        run: |
+          git show origin/gh-pages:jobs-panel/public/jobs.json > "$JOBS_PANEL_PREVIOUS" 2>/dev/null || true
+          uvx --from poethepoet poe build-jobs-panel
+        env:
+          JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
 
       - name: Stage _freeze into _site for gh-pages persistence
         run: |

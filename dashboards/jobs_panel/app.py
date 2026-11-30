@@ -1,0 +1,218 @@
+"""Browse quantitative jobs in Poland from public employer boards."""
+
+# Marimo executes imports and reactive cell definitions in the browser.
+# ruff: noqa: ANN001, ANN202, INP001, PLC0415, PLR1711
+import marimo
+
+__generated_with = "0.26.0"
+app = marimo.App(width="full", app_title="Quant Jobs in Poland | bwrob.dev")
+
+
+@app.cell
+def _():
+    import json
+    import pathlib
+    from datetime import datetime, timedelta
+    from html import escape
+
+    import marimo as mo
+
+    return datetime, escape, json, mo, pathlib, timedelta
+
+
+@app.cell
+def _(mo):
+    search = mo.ui.text(
+        placeholder="e.g. credit risk", label="Search", debounce=250, full_width=True
+    )
+    employer_filter = mo.ui.dropdown(
+        ["All employers", "UBS", "Point72"],
+        value="All employers",
+        label="Employer",
+        full_width=True,
+    )
+    return employer_filter, search
+
+
+@app.cell
+def _(mo):
+    mo.Html("""
+      <nav class="quant-breadcrumb" aria-label="Breadcrumb">
+        <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Jobs panel
+      </nav>
+      <header class="quant-hero">
+        <div class="quant-kicker"><span></span> POLAND · UBS + POINT72</div>
+        <h1>Quant Jobs in Poland</h1>
+        <p>Browse jobs in quantitative finance, risk modelling, model validation,
+          and valuation. Listings are checked daily against employer boards.</p>
+      </header>
+    """)
+    return
+
+
+@app.cell
+async def _(json, mo, pathlib):
+    location = mo.notebook_location()
+    snapshot_path = location / "public" / "jobs.json" if location else None
+    sources = {}
+    if snapshot_path is not None:
+        snapshot_url = str(snapshot_path)
+        if snapshot_url.startswith(("http://", "https://")):
+            from pyodide.ffi import JsException
+            from pyodide.http import pyfetch
+
+            try:
+                response = await pyfetch(snapshot_url, cache="no-cache")
+                if response.ok:
+                    sources = await response.json()
+            except (JsException, OSError, ValueError):
+                pass
+        elif pathlib.Path(snapshot_path).is_file():
+            sources = json.loads(
+                pathlib.Path(snapshot_path).read_text(encoding="utf-8")
+            )
+    jobs = sorted(
+        (job for source in sources.values() for job in source["jobs"]),
+        key=lambda job: job["updated"],
+        reverse=True,
+    )
+    return jobs, sources
+
+
+@app.cell
+def _(datetime, mo, sources, timedelta):
+    ubs_board = "https://www.ubs.com/global/en/careers/about-us/locations/poland.html"
+    point72_board = "https://careers.point72.com/"
+
+    def source_status(name: str, board: str) -> str:
+        source = sources.get(name)
+        if not source or not source["checked"]:
+            return (
+                f'<span class="quant-source"><a href="{board}">{name}</a>'
+                ' <span class="quant-unavailable">Unavailable</span></span>'
+            )
+        checked = datetime.fromisoformat(source["checked"])
+        stale = source["stale"] or datetime.now(checked.tzinfo) - checked > timedelta(
+            hours=36
+        )
+        stamp = checked.strftime("%d %b, %H:%M UTC")
+        status = f"Last good {stamp}" if stale else f"Checked {stamp}"
+        count = len(source["jobs"])
+        count_label = f"{count} {'match' if count == 1 else 'matches'}"
+        return (
+            f'<span class="quant-source"><a href="{board}">{name}</a>'
+            f" <span>{count_label} · {status}</span>"
+            "</span>"
+        )
+
+    mo.Html(f"""
+      <aside class="quant-sources" aria-label="Source status">
+        {source_status("UBS", ubs_board)}
+        {source_status("Point72", point72_board)}
+      </aside>
+    """)
+    return
+
+
+@app.cell
+def _(jobs, mo):
+    categories = sorted({job["category"] for job in jobs})
+    role_filter = mo.ui.dropdown(
+        ["All role families", *categories],
+        value="All role families",
+        label="Role family",
+        full_width=True,
+    )
+    locations = sorted({city for job in jobs for city in job["location"].split(", ")})
+    location_filter = mo.ui.dropdown(
+        ["All locations", *locations],
+        value="All locations",
+        label="Location",
+        full_width=True,
+    )
+    return location_filter, role_filter
+
+
+@app.cell
+def _(employer_filter, location_filter, mo, role_filter, search):
+    mo.hstack(
+        [search, employer_filter, role_filter, location_filter],
+        gap=0.75,
+        wrap=True,
+        widths="equal",
+    )
+    return
+
+
+@app.cell
+def _(employer_filter, jobs, location_filter, role_filter, search):
+    words = search.value.casefold().split()
+    matching = [
+        job
+        for job in jobs
+        if (
+            (employer_filter.value in ("All employers", job["employer"]))
+            and (role_filter.value in ("All role families", job["category"]))
+            and (
+                location_filter.value == "All locations"
+                or location_filter.value in job["location"].split(", ")
+            )
+            and all(
+                word
+                in " ".join(
+                    (job["title"], job["employer"], job["category"], job["location"])
+                ).casefold()
+                for word in words
+            )
+        )
+    ]
+    return (matching,)
+
+
+@app.cell
+def _(escape, jobs, matching, mo, sources):
+    def job_row(job: dict) -> str:
+        badge_class = "quant-ubs" if job["employer"] == "UBS" else "quant-point72"
+        employer = escape(job["employer"])
+        date = (
+            f"<time datetime='{escape(job['updated'])}'>{escape(job['updated'])}</time>"
+            if job["updated"]
+            else ""
+        )
+        return (
+            '<li class="quant-job">'
+            f'<span class="quant-employer {badge_class}">{employer}</span>'
+            '<div class="quant-job-main">'
+            f'<a href="{escape(job["url"])}" target="_blank" rel="noopener noreferrer">'
+            f'{escape(job["title"])} <span aria-hidden="true">↗</span></a>'
+            f'<div class="quant-job-meta">{escape(job["location"])} · '
+            f"{escape(job['category'])}</div>"
+            f"</div>{date}</li>"
+        )
+
+    if matching:
+        results = '<ul class="quant-jobs">' + "".join(map(job_row, matching)) + "</ul>"
+    elif jobs:
+        results = '<p class="quant-empty">No listings match these filters.</p>'
+    elif any(source["checked"] for source in sources.values()):
+        results = (
+            '<p class="quant-empty">No matching roles on the boards we could check.</p>'
+        )
+    else:
+        results = (
+            '<p class="quant-empty">The job boards could not be loaded. '
+            "Check the employer boards below.</p>"
+        )
+
+    mo.Html(f"""
+      <section class="quant-results" aria-label="Open roles" aria-live="polite">
+        <div class="quant-results-heading"><h2>Open roles</h2>
+          <span>{len(matching)} of {len(jobs)} listed</span></div>
+        {results}
+      </section>
+    """)
+    return
+
+
+if __name__ == "__main__":
+    app.run()
