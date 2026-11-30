@@ -123,8 +123,7 @@ def _(mo):
         <div class="quant-kicker"><span></span> POLAND · DAILY JOB WATCH</div>
         <h1>Quant Jobs in Poland</h1>
         <p>Browse jobs in quantitative finance, risk modelling, model validation,
-          valuation, and engineering for markets and investment analytics.
-          Listings come from employer, consultancy, and recruitment agency boards.</p>
+          valuation, and engineering for markets and investment analytics.</p>
       </header>
     """)
     return
@@ -194,25 +193,20 @@ def _(boards, datetime, mo, sources, timedelta):
     stamp = max(checked_times).strftime("%d %b %Y, %H:%M UTC") if checked_times else ""
     caption = f"Last successful refresh · {stamp}" if stamp else "Job sources"
 
-    mo.Html(f"""
-      <details class="quant-fetch">
-        <summary>Fetch status</summary>
+    rows = "".join(
+        source_status(name, boards[name]) for name in sorted(boards, key=str.casefold)
+    )
+    fetch_status = mo.Html(f"""
+      <div class="quant-fetch">
         <table class="quant-sources">
           <caption>{caption}</caption>
           <thead><tr><th scope="col">Source</th><th scope="col">Matches</th>
             <th scope="col">Status</th></tr></thead>
-          <tbody>
-            {
-        "".join(
-            source_status(name, boards[name])
-            for name in sorted(boards, key=str.casefold)
-        )
-    }
-          </tbody>
+          <tbody>{rows}</tbody>
         </table>
-      </details>
+      </div>
     """)
-    return
+    return (fetch_status,)
 
 
 @app.cell
@@ -240,19 +234,8 @@ def _(location_filter, mo, role_filter, search, source_filter):
         f"<div>{control.text}</div>"
         for control in (search, source_filter, role_filter, location_filter)
     )
-    mo.Html(f"""
-      <div class="quant-filters">{fields}</div>
-      <nav class="quant-discovery" aria-label="External job searches">
-        Search more boards
-        <a href="https://nofluffjobs.com/pl?criteria=keyword%3D%27quant%27"
-           target="_blank" rel="noopener noreferrer">No Fluff Jobs (quant)</a>
-        <a href="https://nofluffjobs.com/pl?criteria=keyword%3D%27market%20risk%27"
-           target="_blank" rel="noopener noreferrer">No Fluff Jobs (market risk)</a>
-        <a href="https://justjoin.it/job-offers/all-locations"
-           target="_blank" rel="noopener noreferrer">Just Join IT</a>
-      </nav>
-    """)
-    return
+    job_filters = mo.Html(f'<div class="quant-filters">{fields}</div>')
+    return (job_filters,)
 
 
 @app.cell
@@ -293,7 +276,6 @@ def _(jobs, location_filter, role_filter, search, source_filter):
 @app.cell
 def _(escape, jobs, matching, mo, sources):
     def job_row(job: dict) -> str:
-        badge_class = " quant-point72" if job["employer"] == "Point72" else ""
         employer = escape(job["employer"])
         source_type = " · Agency or consultancy" if job["intermediary"] else ""
         date = (
@@ -303,7 +285,7 @@ def _(escape, jobs, matching, mo, sources):
         )
         return (
             '<li class="quant-job">'
-            f'<span class="quant-employer{badge_class}">{employer}</span>'
+            f'<span class="quant-employer">{employer}</span>'
             '<div class="quant-job-main">'
             f'<a href="{escape(job["url"])}" target="_blank" rel="noopener noreferrer">'
             f'{escape(job["title"])} <span aria-hidden="true">↗</span></a>'
@@ -323,16 +305,102 @@ def _(escape, jobs, matching, mo, sources):
     else:
         results = (
             '<p class="quant-empty">The job boards could not be loaded. '
-            "Check the source boards above.</p>"
+            "Check the Fetch status tab for source details.</p>"
         )
 
-    mo.Html(f"""
+    job_results = mo.Html(f"""
       <section class="quant-results" aria-label="Open roles" aria-live="polite">
         <div class="quant-results-heading"><h2>Open roles</h2>
           <span>{len(matching)} of {len(jobs)} listed</span></div>
         {results}
       </section>
     """)
+    return (job_results,)
+
+
+@app.cell
+def _(mo):
+    graph_sources = mo.ui.radio(
+        ["All sources", "Direct employers", "Agencies and consultancies"],
+        value="All sources",
+        label="Sources",
+        inline=True,
+    )
+    return (graph_sources,)
+
+
+@app.cell
+def _(escape, graph_sources, jobs, mo):
+    from collections import Counter
+
+    selected = [
+        job
+        for job in jobs
+        if graph_sources.value
+        in (
+            "All sources",
+            "Agencies and consultancies" if job["intermediary"] else "Direct employers",
+        )
+    ]
+
+    def bar_chart(title: str, counts: Counter[str]) -> str:
+        longest = max(counts.values())
+        bars = "".join(
+            f"<li><span>{escape(label)}</span><strong>{count}</strong>"
+            f'<span class="quant-bar-track" aria-hidden="true">'
+            f'<span style="width: {count / longest:.2%}"></span></span></li>'
+            for label, count in sorted(
+                counts.items(), key=lambda item: (-item[1], item[0].casefold())
+            )
+        )
+        return f'<section class="quant-chart"><h2>{title}</h2><ul>{bars}</ul></section>'
+
+    if selected:
+        roles = Counter(job["category"] for job in selected)
+        city_counts = Counter(
+            city for job in selected for city in set(job["location"].split(", "))
+        )
+        graph_results = mo.Html(f"""
+          <p class="quant-graph-count" aria-live="polite">
+            <strong>{len(selected)}</strong> listings in this snapshot
+          </p>
+          <div class="quant-charts">
+            {bar_chart("By role family", roles)}
+            {bar_chart("By location", city_counts)}
+          </div>
+          <p class="quant-chart-note">
+            Listings with several locations count once in each location shown.
+          </p>
+        """)
+    else:
+        graph_results = mo.Html(
+            '<p class="quant-empty" aria-live="polite">'
+            "No listings for these sources.</p>"
+        )
+    graphs_panel = mo.vstack([graph_sources, graph_results])
+    return (graphs_panel,)
+
+
+@app.cell
+def _(job_filters, job_results, mo):
+    jobs_panel = mo.vstack([job_filters, job_results])
+    return (jobs_panel,)
+
+
+@app.cell
+def _(mo):
+    tab_state = mo.state("Jobs")
+    return (tab_state,)
+
+
+@app.cell
+def _(fetch_status, graphs_panel, jobs_panel, mo, tab_state):
+    get_tab, set_tab = tab_state
+    mo.ui.tabs(
+        {"Jobs": jobs_panel, "Graphs": graphs_panel, "Fetch status": fetch_status},
+        value=get_tab(),
+        on_change=set_tab,
+    )
     return
 
 
