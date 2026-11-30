@@ -1,4 +1,4 @@
-"""Browse quantitative jobs in Poland from public employer boards."""
+"""Browse quantitative jobs in Poland from public job boards."""
 
 # Marimo executes imports and reactive cell definitions in the browser.
 # ruff: noqa: ANN001, ANN202, INP001, PLC0415, PLR1711
@@ -65,8 +65,23 @@ def _():
         "PZU": "https://www.pzu.pl/kariera/oferty-pracy",
         "Allianz": "https://careers.allianz.com/global/en/search-results?qcountry=Poland",
         "AXA XL": "https://careers.axa.com/careers-home/jobs?location=Poland",
+        "Belvedere Recruitment": "https://blvdrglobal.com/jobs/",
+        "Yard Corporate": "https://www.yardcorporate.com/oferty-pracy",
+        "ITDS": "https://itds.pl/it-jobs/",
+        "Hays": "https://www.hays.com/en-PL/job-search",
     }
-    return (boards,)
+    intermediaries = {
+        "ALTEN",
+        "Belvedere Recruitment",
+        "CompatibL",
+        "Crisil",
+        "Hays",
+        "ITDS",
+        "KPMG",
+        "Luxoft",
+        "Yard Corporate",
+    }
+    return boards, intermediaries
 
 
 @app.cell
@@ -74,13 +89,13 @@ def _(boards, mo):
     search = mo.ui.text(
         placeholder="e.g. credit risk", label="Search", debounce=250, full_width=True
     )
-    employer_filter = mo.ui.dropdown(
-        ["All employers", *boards],
-        value="All employers",
-        label="Employer",
+    source_filter = mo.ui.dropdown(
+        ["All sources", "Direct employers", "Agencies and consultancies", *boards],
+        value="All sources",
+        label="Source",
         full_width=True,
     )
-    return employer_filter, search
+    return search, source_filter
 
 
 @app.cell
@@ -90,18 +105,18 @@ def _(mo):
         <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Quant jobs
       </nav>
       <header class="quant-hero">
-        <div class="quant-kicker"><span></span> POLAND · EMPLOYER CAREER BOARDS</div>
+        <div class="quant-kicker"><span></span> POLAND · DAILY JOB WATCH</div>
         <h1>Quant Jobs in Poland</h1>
         <p>Browse jobs in quantitative finance, risk modelling, model validation,
           valuation, and engineering for markets and investment analytics.
-          Listings are checked daily against employer boards.</p>
+          Listings come from employer, consultancy, and recruitment agency boards.</p>
       </header>
     """)
     return
 
 
 @app.cell
-async def _(json, mo, pathlib):
+async def _(intermediaries, json, mo, pathlib):
     location = mo.notebook_location()
     snapshot_path = location / "public" / "jobs.json" if location else None
     sources = {}
@@ -122,7 +137,11 @@ async def _(json, mo, pathlib):
                 pathlib.Path(snapshot_path).read_text(encoding="utf-8")
             )
     jobs = sorted(
-        (job for source in sources.values() for job in source["jobs"]),
+        (
+            {**job, "intermediary": job["employer"] in intermediaries}
+            for source in sources.values()
+            for job in source["jobs"]
+        ),
         key=lambda job: job["updated"],
         reverse=True,
     )
@@ -155,14 +174,14 @@ def _(boards, datetime, mo, sources, timedelta):
         if source["checked"]
     ]
     stamp = max(checked_times).strftime("%d %b %Y, %H:%M UTC") if checked_times else ""
-    caption = f"Last successful refresh · {stamp}" if stamp else "Employer sources"
+    caption = f"Last successful refresh · {stamp}" if stamp else "Job sources"
 
     mo.Html(f"""
       <details class="quant-fetch">
         <summary>Fetch status</summary>
         <table class="quant-sources">
           <caption>{caption}</caption>
-          <thead><tr><th scope="col">Employer</th><th scope="col">Matches</th>
+          <thead><tr><th scope="col">Source</th><th scope="col">Matches</th>
             <th scope="col">Status</th></tr></thead>
           <tbody>
             {"".join(source_status(name, board) for name, board in boards.items())}
@@ -193,23 +212,33 @@ def _(jobs, mo):
 
 
 @app.cell
-def _(employer_filter, location_filter, mo, role_filter, search):
+def _(location_filter, mo, role_filter, search, source_filter):
     fields = "".join(
         f"<div>{control.text}</div>"
-        for control in (search, employer_filter, role_filter, location_filter)
+        for control in (search, source_filter, role_filter, location_filter)
     )
     mo.Html(f'<div class="quant-filters">{fields}</div>')
     return
 
 
 @app.cell
-def _(employer_filter, jobs, location_filter, role_filter, search):
+def _(jobs, location_filter, role_filter, search, source_filter):
     words = search.value.casefold().split()
+    chosen_source = source_filter.value
     matching = [
         job
         for job in jobs
         if (
-            (employer_filter.value in ("All employers", job["employer"]))
+            (
+                chosen_source
+                in (
+                    "All sources",
+                    job["employer"],
+                    "Agencies and consultancies"
+                    if job["intermediary"]
+                    else "Direct employers",
+                )
+            )
             and (role_filter.value in ("All role families", job["category"]))
             and (
                 location_filter.value == "All locations"
@@ -232,6 +261,7 @@ def _(escape, jobs, matching, mo, sources):
     def job_row(job: dict) -> str:
         badge_class = " quant-point72" if job["employer"] == "Point72" else ""
         employer = escape(job["employer"])
+        source_type = " · Agency or consultancy" if job["intermediary"] else ""
         date = (
             f"<time datetime='{escape(job['updated'])}'>{escape(job['updated'])}</time>"
             if job["updated"]
@@ -244,7 +274,7 @@ def _(escape, jobs, matching, mo, sources):
             f'<a href="{escape(job["url"])}" target="_blank" rel="noopener noreferrer">'
             f'{escape(job["title"])} <span aria-hidden="true">↗</span></a>'
             f'<div class="quant-job-meta">{escape(job["location"])} · '
-            f"{escape(job['category'])}</div>"
+            f"{escape(job['category'])}{source_type}</div>"
             f"</div>{date}</li>"
         )
 
@@ -259,7 +289,7 @@ def _(escape, jobs, matching, mo, sources):
     else:
         results = (
             '<p class="quant-empty">The job boards could not be loaded. '
-            "Check the employer boards below.</p>"
+            "Check the source boards above.</p>"
         )
 
     mo.Html(f"""

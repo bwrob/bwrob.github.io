@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from html import unescape
 from html.parser import HTMLParser
+from importlib import import_module
 from pathlib import Path
 from typing import Annotated, NotRequired, TypedDict, cast, override
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
@@ -165,7 +166,7 @@ _ENGINEERING_TITLE = re.compile(
     re.IGNORECASE,
 )
 _ENGINEERING_DOMAIN = (
-    r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research)|"
+    r"\b(?:quant(?:itative)? (?:developer|development|engineer\w*|research|finance)|"
     r"market (?:microstructure|data|making|risk)|financial risk|"
     r"counterparty (?:credit )?risk|"
     r"(?:algorithmic|systematic|electronic|high[- ]frequency) trading|"
@@ -449,6 +450,7 @@ def _polish_cities(location: str) -> str:
         "warszawa": "Warsaw",
         "krakow": "Kraków",
         "kraków": "Kraków",
+        "cracow": "Kraków",
         "wroclaw": "Wrocław",
         "wrocław": "Wrocław",
         "katowice": "Katowice",
@@ -466,7 +468,7 @@ def _polish_cities(location: str) -> str:
     }
     words = re.findall(r"[^\W_]+", location.casefold())
     cities = dict.fromkeys(names[word] for word in words if word in names)
-    return ", ".join(cities) or ("Poland" if "poland" in words else "")
+    return ", ".join(cities) or ("Poland" if {"poland", "polska"} & set(words) else "")
 
 
 def _add_job(  # noqa: PLR0913
@@ -839,6 +841,185 @@ def _alten() -> list[Job]:
         if page >= int(paging[2]):
             return list(jobs.values())
         page += 1
+
+
+def _belvedere() -> list[Job]:
+    board = "https://recruiterflow.com/belvedere/jobs"
+    html = _get(f"{board}-page-widget")
+    _, marker, payload = html.partition("window.jobsList = ")
+    if not marker:
+        msg = "Belvedere's embedded job list is missing"
+        raise ValueError(msg)
+    listing, _ = json.JSONDecoder().raw_decode(payload.lstrip())
+    jobs: dict[str, Job] = {}
+    for location, rows in listing["location"]:
+        city = _polish_cities(location)
+        if not city:
+            continue
+        for row in rows:
+            url = f"{board}/{int(row['job_id'])}"
+            if url in jobs:
+                city_list = jobs[url]["location"].split(", ")
+                jobs[url]["location"] = ", ".join(dict.fromkeys([*city_list, city]))
+                continue
+            _add_job(
+                jobs,
+                "Belvedere Recruitment",
+                row["job_name"],
+                city,
+                url,
+                updated=row["last_opened"][:10],
+            )
+    return list(jobs.values())
+
+
+def _yard() -> list[Job]:
+    root = "https://www.yardcorporate.com"
+    html = _get(f"{root}/oferty-pracy")
+    cards = re.split(r'<div role="listitem" class="collection-item\b', html)[1:]
+    if not cards:
+        msg = "Yard Corporate's job cards are missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    for card in cards:
+        link = re.search(r'href="(/jobs/[\w-]+)"', card)
+        heading = re.search(r"<h4\b[^>]*>([^<]+)</h4>", card)
+        location = re.search(r'class="person-s-function">([^<]+)', card)
+        if not (
+            link and heading and location and (city := _polish_cities(location[1]))
+        ):
+            continue
+        url = f"{root}{link[1]}"
+        title = unescape(heading[1]).strip()
+        description = ""
+        if _ENGINEERING_TITLE.search(title) and not _category(title):
+            try:
+                detail = _get(url)
+                _, marker, body = detail.partition(
+                    '<div class="rich-text-block w-richtext">'
+                )
+                if marker:
+                    description = body.split("</div>", 1)[0]
+            except SOURCE_ERRORS as error:
+                LOGGER.warning(
+                    "Could not check Yard Corporate listing %s: %s", url, error
+                )
+        _add_job(jobs, "Yard Corporate", title, city, url, description=description)
+    return list(jobs.values())
+
+
+def _itds() -> list[Job]:
+    root = "https://itds.pl"
+    jobs: dict[str, Job] = {}
+    page_size = 100
+    offset = 0
+    while True:
+        query = urlencode(
+            {
+                "per_page": page_size,
+                "offset": offset,
+                "_fields": "link,date,title,content,class_list",
+            }
+        )
+        rows = json.loads(_get(f"{root}/wp-json/wp/v2/matador-job-listings?{query}"))
+        for row in rows:
+            classes = row["class_list"]
+            if "matador-choose-website-to-publis-poland" not in classes or not row[
+                "link"
+            ].startswith(f"{root}/it-jobs/"):
+                continue
+            locations = " ".join(
+                field.removeprefix("matador-place-").replace("-", " ")
+                for field in classes
+                if field.startswith("matador-place-")
+            )
+            _add_job(
+                jobs,
+                "ITDS",
+                row["title"]["rendered"],
+                _polish_cities(locations) or "Poland",
+                row["link"],
+                updated=row["date"][:10],
+                description=row["content"]["rendered"],
+            )
+        if len(rows) < page_size:
+            return list(jobs.values())
+        offset += len(rows)
+
+
+def _hays() -> list[Job]:
+    # The public search page obtains its anonymous session through its own client.
+    try:
+        browser_api = import_module("playwright.sync_api")
+    except ImportError as error:
+        msg = "Hays public search requires Playwright"
+        raise OSError(msg) from error
+
+    jobs: dict[str, Job] = {}
+    terms = (
+        "quant",
+        "quantitative",
+        "model validation",
+        "model risk",
+        "risk modelling",
+        "risk modeling",
+        "valuation",
+        "stress testing",
+        "walidacja modeli",
+        "ryzyko modeli",
+        "wycena instrumentow",
+    )
+    try:
+        with browser_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            for term in terms:
+                url = f"https://www.hays.com/en-PL/job-search?{urlencode({'q': term})}"
+                with page.expect_response(
+                    lambda response, term=term: (  # pyrefly: ignore [implicit-any-lambda]
+                        response.url.endswith("/jobsweb")
+                        and response.ok
+                        and response.request.post_data_json["isSponsored"] is False
+                        and response.request.post_data_json["query"].casefold() == term
+                    ),
+                    timeout=15000,
+                ) as search:
+                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                response = search.value
+                request = response.request
+                results = response.json()["data"]["result"]
+                expected = results["pageableCount"]
+                seen: set[str] = set()
+                next_token = results["nextPageToken"]
+                rows = list(results["jobs"] or [])
+                while len(rows) < expected:
+                    if not next_token or next_token in seen:
+                        msg = f"Hays search returned an incomplete page for {term}"
+                        raise ValueError(msg)
+                    seen.add(next_token)
+                    payload = {**request.post_data_json, "pageToken": next_token}
+                    response = page.request.post(
+                        request.url,
+                        data=payload,
+                        headers=request.headers,
+                        timeout=15000,
+                        fail_on_status_code=True,
+                    )
+                    results = response.json()["data"]["result"]
+                    rows.extend(results["jobs"] or [])
+                    next_token = results["nextPageToken"]
+                for row in rows:
+                    link = row["applicationUrl"]
+                    if not link or urlsplit(link).hostname != "www.hays.com":
+                        continue
+                    locations = (
+                        _polish_cities(", ".join(row["locations"] or [])) or "Poland"
+                    )
+                    _add_job(jobs, "Hays", row["title"], locations, link)
+    except browser_api.Error as error:
+        msg = "Hays public search did not return results"
+        raise OSError(msg) from error
+    return list(jobs.values())
 
 
 def _commerzbank() -> list[Job]:
@@ -1469,6 +1650,10 @@ def main(
         "PZU": _pzu,
         "Allianz": _allianz,
         "AXA XL": _axa,
+        "Belvedere Recruitment": _belvedere,
+        "Yard Corporate": _yard,
+        "ITDS": _itds,
+        "Hays": _hays,
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
