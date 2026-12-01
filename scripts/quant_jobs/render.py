@@ -1,7 +1,5 @@
 """Render the Jobs Panel snapshot as static HTML."""
 
-# ruff: noqa: INP001
-
 import json
 import re
 from collections import Counter
@@ -15,8 +13,8 @@ from urllib.parse import urlsplit
 
 import typer
 
-from scripts.refresh_quant_jobs import Job, Source
-from scripts.render_quant_trends import Counts, Day, trends
+from scripts.quant_jobs.models import Job, Source
+from scripts.quant_jobs.trends import Counts, Day, trends
 
 BOARDS = {
     "UBS": "https://www.ubs.com/global/en/careers/about-us/locations/poland.html",

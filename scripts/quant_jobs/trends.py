@@ -1,7 +1,5 @@
 """Render counts from the daily snapshot archive as trend charts for Stats."""
 
-# ruff: noqa: INP001
-
 import json
 from collections.abc import Callable
 from datetime import date, timedelta

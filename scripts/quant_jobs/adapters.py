@@ -1,6 +1,4 @@
-"""Read public employer boards and write the Jobs Panel snapshot."""
-
-# ruff: noqa: INP001
+"""Public employer board adapters: each returns that board's matching Polish jobs."""
 
 import json
 import logging
@@ -14,13 +12,12 @@ from functools import cache
 from html import unescape
 from html.parser import HTMLParser
 from importlib import import_module
-from pathlib import Path
-from typing import Annotated, NotRequired, TypedDict, cast, override
+from typing import NotRequired, TypedDict, cast, override
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
-import typer
+from scripts.quant_jobs.models import Job
 
 LOGGER = logging.getLogger(__name__)
 UBS_BOARD = "https://jobs.ubs.com/TGnewUI/Search/home/HomeWithPreLoad"
@@ -46,28 +43,6 @@ SOURCE_ERRORS = (
     TypeError,
     ValueError,
 )
-
-
-class Job(TypedDict):
-    """The fields shown for each opening."""
-
-    title: str
-    employer: str
-    location: str
-    category: str
-    updated: str
-    url: str
-    early_career: NotRequired[bool]
-    first_seen: NotRequired[str]
-
-
-class Source(TypedDict):
-    """Jobs and metadata from the last successful check of one employer."""
-
-    jobs: list[Job]
-    checked: str
-    stale: bool
-    tracked_since: NotRequired[str]
 
 
 class UbsSearchJob(TypedDict):
@@ -2775,144 +2750,80 @@ def _finqbit() -> list[Job]:
     return list(jobs.values())
 
 
-def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> None:
-    """Keep the date each listing first appeared, matching by URL or title."""
-    seen: dict[str, str] = {}
-    for job in previous["jobs"] if previous else []:
-        if first_seen := job.get("first_seen"):
-            seen.setdefault(job["url"], first_seen)
-            seen.setdefault(f"{job['title']}\n{job['location']}", first_seen)
-    for job in jobs:
-        job["first_seen"] = (
-            seen.get(job["url"])
-            or seen.get(f"{job['title']}\n{job['location']}")
-            or today
-        )
-
-
-def _refresh(
-    name: str, adapter: Callable[[], list[Job]], previous: Source | None, now: str
-) -> Source:
-    """Fetch one board, stamped with the run's single UTC timestamp."""
-    try:
-        jobs = sorted(
-            adapter(), key=lambda job: (job["updated"], job["title"]), reverse=True
-        )
-    except SOURCE_ERRORS as error:
-        LOGGER.warning("%s refresh failed: %s", name, error)
-        return (
-            {**previous, "stale": True}
-            if previous
-            else Source(jobs=[], checked="", stale=True)
-        )
-    _carry_first_seen(jobs, previous, now[:10])
-    # First-seen dates are only meaningful from the first run that recorded them.
-    tracked_since = (previous or {}).get("tracked_since") or now
-    return Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
-
-
-def main(
-    output: Annotated[Path, typer.Argument(help="Destination for the JSON snapshot.")],
-    previous: Annotated[
-        Path | None, typer.Option(help="Previously published snapshot.")
-    ] = None,
-) -> None:
-    """Refresh each board independently and retain its last good results on failure."""
-    # One timestamp for the whole run, so a run crossing midnight UTC stamps
-    # every board, and the archive file, with the same day.
-    now = datetime.now(UTC).isoformat(timespec="seconds")
-    last: dict[str, Source] = {}
-    if previous is not None and previous.is_file() and previous.stat().st_size:
-        last = json.loads(previous.read_text(encoding="utf-8"))
-    adapters = {
-        "UBS": _ubs,
-        "Point72": _point72,
-        "HSBC": _hsbc,
-        "BNY": _bny,
-        "ING Hubs": _ing,
-        "Citi": _citi,
-        "JPMorgan": _jpmorgan,
-        "Goldman Sachs": _goldman,
-        "Qube Research": _qube,
-        "State Street": _state_street,
-        "Commerzbank": _commerzbank,
-        "Arini": _arini,
-        "Balyasny": _balyasny,
-        "Luxoft": _luxoft,
-        "ALTEN": _alten,
-        "SimCorp": _simcorp,
-        "Nasdaq": _nasdaq,
-        "Nordea": _nordea,
-        "Standard Chartered": _standard_chartered,
-        "Erste Bank Polska": _erste,
-        "Raiffeisen Bank International": _raiffeisen,
-        "StratsLab": _stratslab,
-        "Cantor Fitzgerald": _cantor,
-        "mBank": _mbank,
-        "PKO Bank Polski": _pko,
-        "Credit Agricole": _credit_agricole,
-        "LSEG": _lseg,
-        "Axpo": _axpo,
-        "KPMG": _kpmg,
-        "EY": _ey,
-        "PZU": _pzu,
-        "Allianz": _allianz,
-        "AXA XL": _axa,
-        "Belvedere Recruitment": _belvedere,
-        "Yard Corporate": _yard,
-        "ITDS": _itds,
-        "Hays": _hays,
-        "Squarepoint Capital": _squarepoint,
-        "XTB": _xtb,
-        "ENGIE": _engie,
-        "Verita HR": _verita,
-        "Grafton Recruitment": _grafton,
-        "Capgemini": _capgemini,
-        "Mindbox Group": _mindbox,
-        "SNI Consulting": _sni,
-        "SGB-Bank": _sgb,
-        "Franklin Templeton": _franklin_templeton,
-        "BFF Banking Group": _bff,
-        "Universal Investment": _universal_investment,
-        "Nest Bank": _nest_bank,
-        "ERGO Technology & Services": _ergo_technology_services,
-        "S&P Global": _sp_global,
-        "Aon": _aon,
-        "IG Group": _ig_group,
-        "PwC": _pwc,
-        "OANDA": _oanda,
-        "Innocap": _innocap,
-        "StoneX": _stonex,
-        "Respect Energy": _respect_energy,
-        "Management Solutions": _management_solutions,
-        "MKM Consulting": _mkm_consulting,
-        "MET Group": _met_group,
-        "CMC Markets": _cmc_markets,
-        "Deloitte": _deloitte,
-        "Bream Trading": _bream_trading,
-        "Vistulo": _vistulo,
-        "Capco": _capco,
-        "SEB": lambda: _lever("SEB", "seb"),
-        "Globaldev Group": _globaldev,
-        "finQbit": _finqbit,
-        "Aviva": _aviva,
-        "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
-        "Euroclear": lambda: _oracle(
-            "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
-        ),
-    }
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        pending = {
-            name: pool.submit(_refresh, name, adapter, last.get(name), now)
-            for name, adapter in adapters.items()
-        }
-        snapshot = {name: future.result() for name, future in pending.items()}
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
-    for name, source in snapshot.items():
-        status = "stale" if source["stale"] else "fresh"
-        typer.echo(f"{name}: {len(source['jobs'])} matches ({status})")
-
-
-if __name__ == "__main__":
-    typer.run(main)
+ADAPTERS: dict[str, Callable[[], list[Job]]] = {
+    "UBS": _ubs,
+    "Point72": _point72,
+    "HSBC": _hsbc,
+    "BNY": _bny,
+    "ING Hubs": _ing,
+    "Citi": _citi,
+    "JPMorgan": _jpmorgan,
+    "Goldman Sachs": _goldman,
+    "Qube Research": _qube,
+    "State Street": _state_street,
+    "Commerzbank": _commerzbank,
+    "Arini": _arini,
+    "Balyasny": _balyasny,
+    "Luxoft": _luxoft,
+    "ALTEN": _alten,
+    "SimCorp": _simcorp,
+    "Nasdaq": _nasdaq,
+    "Nordea": _nordea,
+    "Standard Chartered": _standard_chartered,
+    "Erste Bank Polska": _erste,
+    "Raiffeisen Bank International": _raiffeisen,
+    "StratsLab": _stratslab,
+    "Cantor Fitzgerald": _cantor,
+    "mBank": _mbank,
+    "PKO Bank Polski": _pko,
+    "Credit Agricole": _credit_agricole,
+    "LSEG": _lseg,
+    "Axpo": _axpo,
+    "KPMG": _kpmg,
+    "EY": _ey,
+    "PZU": _pzu,
+    "Allianz": _allianz,
+    "AXA XL": _axa,
+    "Belvedere Recruitment": _belvedere,
+    "Yard Corporate": _yard,
+    "ITDS": _itds,
+    "Hays": _hays,
+    "Squarepoint Capital": _squarepoint,
+    "XTB": _xtb,
+    "ENGIE": _engie,
+    "Verita HR": _verita,
+    "Grafton Recruitment": _grafton,
+    "Capgemini": _capgemini,
+    "Mindbox Group": _mindbox,
+    "SNI Consulting": _sni,
+    "SGB-Bank": _sgb,
+    "Franklin Templeton": _franklin_templeton,
+    "BFF Banking Group": _bff,
+    "Universal Investment": _universal_investment,
+    "Nest Bank": _nest_bank,
+    "ERGO Technology & Services": _ergo_technology_services,
+    "S&P Global": _sp_global,
+    "Aon": _aon,
+    "IG Group": _ig_group,
+    "PwC": _pwc,
+    "OANDA": _oanda,
+    "Innocap": _innocap,
+    "StoneX": _stonex,
+    "Respect Energy": _respect_energy,
+    "Management Solutions": _management_solutions,
+    "MKM Consulting": _mkm_consulting,
+    "MET Group": _met_group,
+    "CMC Markets": _cmc_markets,
+    "Deloitte": _deloitte,
+    "Bream Trading": _bream_trading,
+    "Vistulo": _vistulo,
+    "Capco": _capco,
+    "SEB": lambda: _lever("SEB", "seb"),
+    "Globaldev Group": _globaldev,
+    "finQbit": _finqbit,
+    "Aviva": _aviva,
+    "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
+    "Euroclear": lambda: _oracle(
+        "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
+    ),
+}

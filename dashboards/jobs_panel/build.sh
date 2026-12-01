@@ -24,7 +24,7 @@ dark_palette() {
 } > "$build_dir/panel/palette.css"
 cp "$source_dir/panel.css" "$source_dir/panel.js" "$build_dir/panel/"
 cp assets/logo/logo_full.webp "$build_dir/panel/logo.webp"
-uv run --locked --with playwright==1.65.2 python scripts/refresh_quant_jobs.py "$build_dir/panel/public/jobs.json" \
+uv run --locked --with playwright==1.65.2 python -m scripts.quant_jobs.refresh "$build_dir/panel/public/jobs.json" \
   --previous "${JOBS_PANEL_PREVIOUS:-$output/public/jobs.json}"
 
 # Keep every day's full snapshot; trends are computed from the archive.
@@ -44,7 +44,7 @@ print(max(fresh)[:10] if fresh else "")
 ' "$build_dir/panel/public/jobs.json")
 cp -- "$build_dir/panel/public/jobs.json" "$archive/${snapshot_day:-$(date -u +%F)}.json"
 
-uv run --locked python -m scripts.render_quant_jobs \
+uv run --locked python -m scripts.quant_jobs.render \
   "$build_dir/panel/public/jobs.json" "$build_dir/panel/index.html" \
   --snapshots "$archive"
 
