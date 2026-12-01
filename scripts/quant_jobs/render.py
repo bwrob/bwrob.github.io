@@ -3,7 +3,8 @@
 import json
 import re
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from email.utils import format_datetime
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -205,6 +206,43 @@ def is_new(job: Job, source: Source, now: datetime) -> bool:
         tracked_long_enough(source, now)
         and first_seen > since[:10]
         and first_seen >= cutoff
+    )
+
+
+PAGE_URL = "https://bwrob.dev/quant-jobs-watch/"
+FEED_ITEMS = 50
+
+
+def feed_xml(new_jobs: list[Job], now: datetime) -> str:
+    """Render the new listings as an RSS 2.0 feed, newest first."""
+    items: list[str] = []
+    for job in sorted(new_jobs, key=shown_date, reverse=True)[:FEED_ITEMS]:
+        day = shown_date(job)
+        posted = (
+            format_datetime(datetime.fromisoformat(day).replace(tzinfo=UTC))
+            if day
+            else format_datetime(now)
+        )
+        text = f"{job['employer']} · {job['location']} · {job['category']}"
+        items.append(
+            "<item>"
+            f"<title>{escape(job['title'])} ({escape(job['employer'])})</title>"
+            f"<link>{escape(job['url'])}</link>"
+            f'<guid isPermaLink="false">{escape(job["url"])}</guid>'
+            f"<pubDate>{posted}</pubDate>"
+            f"<description>{escape(text)}</description>"
+            "</item>"
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+        "<title>Quant Jobs in Poland: new listings</title>"
+        f"<link>{PAGE_URL}</link>"
+        "<description>Listings from the last week at tracked employers.</description>"
+        f"<lastBuildDate>{format_datetime(now)}</lastBuildDate>"
+        f'<atom:link href="{PAGE_URL}feed.xml" rel="self" type="application/rss+xml"/>'
+        + "".join(items)
+        + "</channel></rss>\n"
     )
 
 
@@ -491,6 +529,8 @@ def main(
         graphs="".join(graph_panel(group, jobs, history) for group in SOURCE_TYPES),
     )
     output.write_text(page, encoding="utf-8")
+    new_jobs = [job for job, new in listed if new]
+    (output.parent / "feed.xml").write_text(feed_xml(new_jobs, now), encoding="utf-8")
 
 
 if __name__ == "__main__":
