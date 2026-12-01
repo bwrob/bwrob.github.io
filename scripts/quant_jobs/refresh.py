@@ -19,8 +19,10 @@ LOGGER = logging.getLogger(__name__)
 def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> None:
     """Keep the date each listing first appeared, matching by URL or title."""
     seen: dict[str, str] = {}
+    # Snapshots from before first-seen tracking know only when they were taken.
+    taken = previous["checked"][:10] if previous else ""
     for job in previous["jobs"] if previous else []:
-        if first_seen := job.get("first_seen"):
+        if first_seen := job.get("first_seen") or taken:
             seen.setdefault(job["url"], first_seen)
             seen.setdefault(f"{job['title']}\n{job['location']}", first_seen)
     for job in jobs:
