@@ -1135,6 +1135,15 @@ def _pwc() -> list[Job]:
     )
 
 
+def _aviva() -> list[Job]:
+    return _workday(
+        "Aviva",
+        "https://aviva.wd1.myworkdayjobs.com/External",
+        "aviva",
+        "Location_Country",
+    )
+
+
 def _ig_group() -> list[Job]:
     return _workday(
         "IG Group", "https://ig.wd103.myworkdayjobs.com/EXT_IG", "ig", "locations"
@@ -2886,6 +2895,7 @@ def main(
         "SEB": lambda: _lever("SEB", "seb"),
         "Globaldev Group": _globaldev,
         "finQbit": _finqbit,
+        "Aviva": _aviva,
         "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
         "Euroclear": lambda: _oracle(
             "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
