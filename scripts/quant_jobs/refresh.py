@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -14,6 +15,9 @@ from scripts.quant_jobs.adapters import ADAPTERS, SOURCE_ERRORS
 from scripts.quant_jobs.models import Job, Source
 
 LOGGER = logging.getLogger(__name__)
+STALE_DAYS = 3
+DROP_MIN_PREVIOUS = 6
+DROP_RATIO = 0.5
 
 
 def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> None:
@@ -54,6 +58,39 @@ def _refresh(
     return Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
 
 
+def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> list[str]:
+    """Describe sources that look broken, for people to look at."""
+    problems: list[str] = []
+    today = datetime.fromisoformat(now)
+    for name, source in snapshot.items():
+        before = len(last[name]["jobs"]) if name in last else 0
+        after = len(source["jobs"])
+        if source["stale"]:
+            checked = source["checked"]
+            age = (today - datetime.fromisoformat(checked)).days if checked else None
+            if age is None:
+                problems.append(f"{name} has never been fetched successfully")
+            elif age >= STALE_DAYS:
+                problems.append(f"{name} has been stale for {age} days")
+        elif before and not after:
+            problems.append(f"{name} went from {before} listings to none")
+        elif before >= DROP_MIN_PREVIOUS and after < before * DROP_RATIO:
+            problems.append(f"{name} dropped from {before} listings to {after}")
+    return problems
+
+
+def report(problems: list[str]) -> None:
+    """Print alerts as workflow warnings and a summary, and save them for CI."""
+    for problem in problems:
+        typer.echo(f"::warning title=Jobs source::{problem}")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        lines = [f"- {problem}" for problem in problems] or ["All sources look fine."]
+        with Path(summary).open("a", encoding="utf-8") as handle:
+            handle.write("### Quant Jobs sources\n\n" + "\n".join(lines) + "\n")
+    if alert_file := os.environ.get("JOBS_PANEL_ALERTS"):
+        Path(alert_file).write_text("\n".join(problems), encoding="utf-8")
+
+
 def main(
     output: Annotated[Path, typer.Argument(help="Destination for the JSON snapshot.")],
     previous: Annotated[
@@ -78,6 +115,7 @@ def main(
     for name, source in snapshot.items():
         status = "stale" if source["stale"] else "fresh"
         typer.echo(f"{name}: {len(source['jobs'])} matches ({status})")
+    report(alerts(last, snapshot, now))
 
 
 if __name__ == "__main__":

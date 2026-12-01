@@ -108,6 +108,7 @@ jobs:
         env:
           JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
           JOBS_PANEL_SNAPSHOTS: ${{ runner.temp }}/jobs-panel-snapshots
+          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt
 
       - name: Stage _freeze into _site for gh-pages persistence
         run: |
@@ -122,3 +123,14 @@ jobs:
           render: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Flag broken job sources
+        if: inputs.daily-jobs-refresh
+        run: |
+          # The page is already published; a red daily run emails the owner.
+          if [ -s "$JOBS_PANEL_ALERTS" ]; then
+            cat "$JOBS_PANEL_ALERTS"
+            exit 1
+          fi
+        env:
+          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt
