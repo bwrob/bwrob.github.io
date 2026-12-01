@@ -5,6 +5,7 @@ import logging
 import re
 import shutil
 import subprocess
+import time
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -39,6 +40,8 @@ USER_AGENT = (
 )
 ICIMS_MAX_PAGES = 20
 JUSTJOIN = "https://justjoin.it"
+PRACUJ = "https://www.pracuj.pl"
+PRACUJ_MAX_PAGES = 10
 JUSTJOIN_MIN_KEY = 5
 JUSTJOIN_ALIASES = ("citigroup-", "jp-morgan", "jpmorgan")
 JUSTJOIN_SLUGS = re.compile(
@@ -2137,6 +2140,51 @@ def _millennium() -> list[Job]:
     )
 
 
+def _pracuj(employer: str, keyword: str, company: str) -> list[Job]:
+    """Read one employer's public Pracuj.pl listings from the search page data."""
+    postings: dict[str, Job] = {}
+    teasers: dict[str, str] = {}
+    for number in range(1, PRACUJ_MAX_PAGES + 1):
+        html = _get(f"{PRACUJ}/praca/{quote(keyword)};kw?pn={number}")
+        state = re.search(
+            r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.DOTALL
+        )
+        if not state:
+            msg = f"{employer} could not read Pracuj.pl search data"
+            raise ValueError(msg)
+        queries = json.loads(state[1])["props"]["pageProps"]["dehydratedState"][
+            "queries"
+        ]
+        groups = next(
+            query["state"]["data"]["groupedOffers"]
+            for query in queries
+            if query["queryKey"][0] == "jobOffers"
+        )
+        if not groups:
+            break
+        for group in groups:
+            if not group["companyName"].casefold().startswith(company.casefold()):
+                continue
+            for offer in group["offers"]:
+                url = offer["offerAbsoluteUri"]
+                teasers[url] = group["jobDescription"]
+                postings[url] = Job(
+                    title=group["jobTitle"],
+                    employer=employer,
+                    location=_polish_cities(offer["displayWorkplace"]),
+                    category="",
+                    updated="",
+                    url=url,
+                )
+        time.sleep(1)  # Stay polite: one search page per second.
+    if not postings:
+        msg = f"{employer} has no listings on Pracuj.pl"
+        raise ValueError(msg)
+    return list(
+        _classify_postings(postings.values(), lambda url: teasers[url]).values()
+    )
+
+
 def _pekao() -> list[Job]:
     """Page through Pekao's SuccessFactors board, which shows no result totals."""
     root = "https://karieranabank.pl"
@@ -3153,6 +3201,10 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "JustJoin.it": _justjoin,
     "Bank Pekao": _pekao,
     "Bank Millennium": _millennium,
+    "Alior Bank": lambda: _pracuj("Alior Bank", "alior bank", "alior"),
+    "BNP Paribas Bank Polska": lambda: _pracuj(
+        "BNP Paribas Bank Polska", "bnp paribas bank polska", "bnp paribas bank"
+    ),
     "Michael Page": _michael_page,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(
