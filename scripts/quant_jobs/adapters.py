@@ -201,6 +201,21 @@ _ENGINEERING_DOMAIN = (
     r"model\w* ryzyka|analit\w* portfel\w*)\b"
 )
 _ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
+# The part of the domain that is quantitative work. The rest of
+# _ENGINEERING_DOMAIN (market data, trading systems, order gateways, OTC product
+# areas) is finance-specific software engineering, not quant work.
+_QUANT_TITLE_DOMAIN = re.compile(
+    r"\b(?:quant(?:itative)? (?:risk )?"
+    r"(?:developer|development|engineer\w*|research|finance)|"
+    r"market microstructure|capital markets risk|financial risk|market risk|"
+    r"counterparty (?:credit )?risk|"
+    r"(?:algo(?:rithmic)?|systematic|quantitative|high[- ]frequency) trading|"
+    r"portfolio (?:analytics|analysis|construction|optimi[sz]ation)|"
+    r"derivatives? (?:pricing|analytics)|(?:pricing|valuation) (?:engines?|libraries)|"
+    r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
+    r"wycen\w* instrument\w*|model\w* ryzyka|analit\w* portfel\w*)\b",
+    re.IGNORECASE,
+)
 # What a generic developer title must show in its description to count as quant
 # work. Trading infrastructure alone (order gateways, market data feeds, trading
 # platforms) is ordinary software engineering and does not qualify.
@@ -351,10 +366,12 @@ def _category(title: str, *, description: str = "") -> str:
     if _NOT_QUANT_TITLE.search(title):
         return ""
     engineering = bool(_ENGINEERING_TITLE.search(title))
+    if engineering and _QUANT_TITLE_DOMAIN.search(title):
+        return "Quant engineering"
     if (engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title)) or (
         _TRADING_PLATFORM.search(title) and _TRADING_PLATFORM_DEVELOPER.search(title)
     ):
-        return "Quant engineering"
+        return "Markets technology"
     details = _description_category(title, description, engineering=engineering)
     if details == "Quant engineering":
         return details
