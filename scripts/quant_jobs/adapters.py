@@ -1176,7 +1176,7 @@ def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     postings: list[Job] = []
     multiple_locations: dict[str, str] = {}
     for row in _pages(lambda offset: _workday_page(f"{api}/jobs", filters, offset)):
-        path = row["externalPath"]
+        path = row.get("externalPath", "")
         if not path.startswith("/job/"):
             continue
         url = f"{root}{path}"
@@ -2297,13 +2297,17 @@ def _credit_agricole() -> list[Job]:
     page = 1
     while True:
         html = _get(f"{root}/kariera?page={page}", {"User-Agent": USER_AGENT})
-        if 'id="mithril-offers"' not in html:
+        if not re.search(r'id="?mithril-offers', html):
             msg = "Credit Agricole listing table missing"
             raise ValueError(msg)
-        for block in re.findall(r'<td class="job">(.*?)</td>', html, re.DOTALL):
+        for block in re.findall(
+            r'<td class="?job"?>(.*?)(?:</td>|<td )', html, re.DOTALL
+        ):
             for link, title in _links(block).items():
                 if link.startswith("https://skk.erecruiter.pl/Offer.aspx?"):
-                    place = re.search(r'<span class="job__city">([^<]+)</span>', block)
+                    place = re.search(
+                        r'<span class="?job__city"?>([^<]+)</span>', block
+                    )
                     city = place[1].strip() if place else ""
                     _add_job(
                         jobs,
@@ -2313,7 +2317,7 @@ def _credit_agricole() -> list[Job]:
                         link,
                     )
         pages = [
-            int(value) for value in re.findall(r'href="/kariera\?page=(\d+)"', html)
+            int(value) for value in re.findall(r'href="?/kariera\?page=(\d+)', html)
         ]
         if page >= max(pages, default=page):
             return _merge_erecruiter_locations(jobs)
