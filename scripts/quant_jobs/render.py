@@ -109,6 +109,7 @@ BOARDS = {
     "Warta": "https://www.warta.pl/kariera/oferty-pracy-warta/",
     "JustJoin.it": "https://justjoin.it/job-offers/all-locations/data",
     "Bank Pekao": "https://karieranabank.pl/search/",
+    "Michael Page": "https://www.michaelpage.pl/en/jobs",
     "GTS": "https://careers-gtsx.icims.com/jobs/search",
     "Euroclear": "https://don.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1003/jobs",
 }
@@ -133,6 +134,7 @@ INTERMEDIARIES = {
     "Link Group",
     "Luxoft",
     "Management Solutions",
+    "Michael Page",
     "Mindbox Group",
     "Optiveum",
     "PeopleTrust",

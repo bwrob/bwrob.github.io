@@ -13,6 +13,7 @@ from html import unescape
 from html.parser import HTMLParser
 from importlib import import_module
 from typing import NotRequired, TypedDict, cast, override
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
@@ -45,6 +46,8 @@ JUSTJOIN_SLUGS = re.compile(
 )
 PEKAO_PAGE = 25
 PEKAO_MAX_ROWS = 1000
+MICHAEL_PAGE_MAX_PAGES = 30
+HTTP_NOT_FOUND = 404
 SOURCE_ERRORS = (
     AttributeError,
     ET.ParseError,
@@ -2035,6 +2038,39 @@ def _successfactors(employer: str, root: str, query: str) -> list[Job]:
         offset = last
 
 
+def _michael_page() -> list[Job]:
+    """Page through Michael Page Poland's public, server-rendered job list."""
+    root = "https://www.michaelpage.pl"
+    postings: dict[str, Job] = {}
+    for page in range(MICHAEL_PAGE_MAX_PAGES):
+        try:
+            html = _get(f"{root}/en/jobs?page={page}", {"User-Agent": USER_AGENT})
+        except HTTPError as error:
+            if error.code == HTTP_NOT_FOUND and page:  # Past the last page.
+                break
+            raise
+        tiles = re.findall(
+            r'<h3><a href="(/job-detail/[^"?]+)[^"]*"[^>]*>([^<]+)</a></h3>'
+            r'.*?class="job-location">(?:<i[^>]*></i>)?([^<]*)<',
+            html,
+            re.DOTALL,
+        )
+        fresh = {urljoin(root, path) for path, _, _ in tiles} - postings.keys()
+        if not fresh:
+            break
+        for path, title, location in tiles:
+            url = urljoin(root, path)
+            postings[url] = Job(
+                title=title,
+                employer="Michael Page",
+                location=_polish_cities(location.strip()),
+                category="",
+                updated="",
+                url=url,
+            )
+    return list(_classify_postings(postings.values(), _html_description).values())
+
+
 def _pekao() -> list[Job]:
     """Page through Pekao's SuccessFactors board, which shows no result totals."""
     root = "https://karieranabank.pl"
@@ -3050,6 +3086,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Warta": _warta,
     "JustJoin.it": _justjoin,
     "Bank Pekao": _pekao,
+    "Michael Page": _michael_page,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(
         "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
