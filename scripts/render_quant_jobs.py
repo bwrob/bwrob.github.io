@@ -381,8 +381,6 @@ def main(
             item[0]["location"].casefold(),
         ),
     )
-    # Newest first; the stable sort keeps titles alphabetical within a day.
-    listed.sort(key=lambda item: shown_date(item[0]), reverse=True)
     jobs = [job for job, _ in listed]
     new_ready = any(new for _, new in listed)
     checked_times = [

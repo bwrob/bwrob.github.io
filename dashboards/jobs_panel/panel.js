@@ -240,7 +240,7 @@ const sorters = {
 };
 
 function sortJobs() {
-  const order = sorters[sortSelect.value] ?? sorters.newest;
+  const order = sorters[sortSelect.value] ?? sorters.title;
   list.append(...jobs.toSorted(order).map((job) => job.row));
 }
 
@@ -340,7 +340,7 @@ function writeFilters(parameters) {
   setParameter(
     parameters,
     "sort",
-    sortSelect.value === "newest" ? "" : sortSelect.value,
+    sortSelect.value === "title" ? "" : sortSelect.value,
   );
 }
 
