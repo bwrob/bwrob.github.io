@@ -33,6 +33,9 @@ CITI_PORTAL = "https://jobs.citi.com"
 STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
+USER_AGENT = (
+    "Mozilla/5.0 (compatible; QuantJobsWatch/1.0; +https://bwrob.dev/quant-jobs-watch/)"
+)
 ICIMS_MAX_PAGES = 20
 JUSTJOIN = "https://justjoin.it"
 JUSTJOIN_MIN_KEY = 5
@@ -104,7 +107,9 @@ class Preload(HTMLParser):
 def _get(
     url: str, headers: dict[str, str] | None = None, *, data: bytes | None = None
 ) -> str:
-    request = Request(url, data=data, headers=headers or {})  # noqa: S310  # Fixed HTTPS boards.
+    request = Request(  # noqa: S310  # Fixed HTTPS boards.
+        url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})}
+    )
     with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
         return response.read().decode("utf-8-sig")
 
@@ -381,7 +386,7 @@ def _classify_postings(
 
 def _html_description(url: str) -> str:
     try:
-        html = _get(url, {"User-Agent": "Mozilla/5.0"})
+        html = _get(url, {"User-Agent": USER_AGENT})
         main = re.search(r"<main\b[^>]*>(.*?)</main>", html, re.DOTALL | re.IGNORECASE)
         return re.sub(
             r"<(script|style|nav)\b[^>]*>.*?</\1>",
@@ -618,7 +623,7 @@ def _justjoin_tracked(slug: str) -> bool:
 
 def _justjoin_posting(url: str) -> dict[str, object] | None:
     """Read the schema.org JobPosting that a JustJoin.it offer page embeds."""
-    markup = _get(url, {"User-Agent": "Mozilla/5.0"})
+    markup = _get(url, {"User-Agent": USER_AGENT})
     for block in re.findall(
         r'<script type="application/ld\+json"[^>]*>(.*?)</script>', markup, re.DOTALL
     ):
@@ -634,12 +639,12 @@ def _justjoin() -> list[Job]:
     Companies with their own adapter are skipped, so this adds only employers
     the other adapters do not cover.
     """
-    index = _get(f"{JUSTJOIN}/sitemaps/active-jobs.xml", {"User-Agent": "Mozilla/5.0"})
+    index = _get(f"{JUSTJOIN}/sitemaps/active-jobs.xml", {"User-Agent": USER_AGENT})
     urls: list[str] = []
     for part in re.findall(r"<loc>([^<]+)</loc>", index):
         urls += re.findall(
             r"<loc>([^<]+/job-offer/[^<]+)</loc>",
-            _get(part, {"User-Agent": "Mozilla/5.0"}),
+            _get(part, {"User-Agent": USER_AGENT}),
         )
     jobs: dict[str, Job] = {}
     failures = 0
@@ -716,7 +721,7 @@ def _city(location: str) -> str:
 def _hsbc_page(offset: int) -> tuple[int, list[HsbcPosition]]:
     query = urlencode({"domain": "hsbc.com", "location": "Poland", "start": offset})
     payload = json.loads(
-        _get(f"{HSBC_PORTAL}/api/apply/v2/jobs?{query}", {"User-Agent": "Mozilla/5.0"})
+        _get(f"{HSBC_PORTAL}/api/apply/v2/jobs?{query}", {"User-Agent": USER_AGENT})
     )
     return payload["count"], payload["positions"]
 
@@ -752,7 +757,7 @@ def _hsbc() -> list[Job]:
 def _hsbc_description(url: str) -> str:
     endpoint = url.replace("/careers/job/", "/api/apply/v2/jobs/", 1)
     try:
-        data = json.loads(_get(endpoint, {"User-Agent": "Mozilla/5.0"}))
+        data = json.loads(_get(endpoint, {"User-Agent": USER_AGENT}))
         return cast("str", data["job_description"])
     except SOURCE_ERRORS as error:
         LOGGER.warning(
@@ -953,7 +958,7 @@ def _post_json(url: str, payload: dict[str, object]) -> str:
         {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "Mozilla/5.0",
+            "User-Agent": USER_AGENT,
         },
         data=json.dumps(payload, separators=(",", ":")).encode(),
     )
@@ -1038,6 +1043,8 @@ def _workday_request(url: str, *, payload: str = "") -> str:
             "--show-error",
             "--max-time",
             "15",
+            "--user-agent",
+            USER_AGENT,
             *(post if payload else []),
             url,
         ],
@@ -1340,7 +1347,7 @@ def _alten() -> list[Job]:
     jobs: dict[str, Job] = {}
     page = 1
     while True:
-        html = _get(f"{root}/jobs?page={page}", {"User-Agent": "Mozilla/5.0"})
+        html = _get(f"{root}/jobs?page={page}", {"User-Agent": USER_AGENT})
         listing = ConsultingBoard()
         listing.feed(html)
         paging = re.search(r"total:\d+,page:(\d+),pageSize:\d+,totalPages:(\d+)", html)
@@ -1465,7 +1472,7 @@ def _wordpress_jobs(endpoint: str, fields: str) -> Iterator[dict[str, object]]:
         query = urlencode({"per_page": page_size, "offset": offset, "_fields": fields})
         rows = cast(
             "list[dict[str, object]]",
-            json.loads(_get(f"{endpoint}?{query}", {"User-Agent": "Mozilla/5.0"})),
+            json.loads(_get(f"{endpoint}?{query}", {"User-Agent": USER_AGENT})),
         )
         yield from rows
         if len(rows) < page_size:
@@ -2114,7 +2121,7 @@ def _lseg() -> list[Job]:
 
 def _raiffeisen() -> list[Job]:
     root = "https://www.rbinternational.com.pl"
-    html = _get(f"{root}/kariera/oferty-pracy/", {"User-Agent": "Mozilla/5.0"})
+    html = _get(f"{root}/kariera/oferty-pracy/", {"User-Agent": USER_AGENT})
     jobs: dict[str, Job] = {}
     blocks = re.findall(
         r'<div class="fxf-subpage-subtitle">(.*?)</div>', html, re.DOTALL
@@ -2215,7 +2222,7 @@ def _credit_agricole() -> list[Job]:
     jobs: dict[str, Job] = {}
     page = 1
     while True:
-        html = _get(f"{root}/kariera?page={page}", {"User-Agent": "Mozilla/5.0"})
+        html = _get(f"{root}/kariera?page={page}", {"User-Agent": USER_AGENT})
         if 'id="mithril-offers"' not in html:
             msg = "Credit Agricole listing table missing"
             raise ValueError(msg)
@@ -2495,7 +2502,7 @@ def _pzu_page(offset: int) -> tuple[int, list[dict[str, str]]]:
             "offset": offset,
         }
     )
-    data = json.loads(_get(f"{root}?{query}", {"User-Agent": "Mozilla/5.0"}))
+    data = json.loads(_get(f"{root}?{query}", {"User-Agent": USER_AGENT}))
     return data["queryRecordCount"], data["records"]
 
 
@@ -2526,7 +2533,7 @@ class AllianzPosition(TypedDict):
 def _allianz_page(offset: int) -> tuple[int, list[AllianzPosition]]:
     root = "https://careers.allianz.com/global/en/search-results"
     html = _get(
-        f"{root}?qcountry=Poland&size=100&from={offset}", {"User-Agent": "Mozilla/5.0"}
+        f"{root}?qcountry=Poland&size=100&from={offset}", {"User-Agent": USER_AGENT}
     )
     match = re.search(r'"eagerLoadRefineSearch":\s*', html)
     if not match:
@@ -2644,12 +2651,12 @@ def _management_solutions() -> list[Job]:
     jobs: dict[str, Job] = {}
     for entry in re.split(r"<hr\s*/?>", html):
         country = re.search(
-            r'id="MainContent_pais\d+"[^>]*>\s*<font[^>]*>([^<]+)', entry
+            r'id="MainContent_pais\d+"[^>]*>\s*(?:<font[^>]*>)?([^<]+)', entry
         )
         if not country or country[1].strip() != "Poland":
             continue
         location = re.search(
-            r'id="MainContent_provincia\d+"[^>]*>\s*<font[^>]*>([^<]+)', entry
+            r'id="MainContent_provincia\d+"[^>]*>\s*(?:<font[^>]*>)?([^<]+)', entry
         )
         city = _polish_cities(unescape(location[1])) if location else "Poland"
         for relative, title in _links(entry).items():
@@ -2658,7 +2665,7 @@ def _management_solutions() -> list[Job]:
             link = urljoin(root, relative)
             _add_job(jobs, "Management Solutions", title, city, link)
             if link in jobs and re.search(
-                r'id="MainContent_tipo\d+"[^>]*>\s*<font[^>]*>\s*(?:&nbsp;\s*)?Graduate\b',
+                r'id="MainContent_tipo\d+"[^>]*>\s*(?:<font[^>]*>)?\s*(?:&nbsp;\s*)?Graduate\b',
                 entry,
             ):
                 jobs[link]["early_career"] = True
@@ -2778,7 +2785,7 @@ def _deloitte() -> list[Job]:
 
 def _bream_trading() -> list[Job]:
     root = "https://breamtrading.com/"
-    html = _get(root, {"User-Agent": "Mozilla/5.0"})
+    html = _get(root, {"User-Agent": USER_AGENT})
     careers = re.search(
         r'<section\b[^>]*\bid="careers"[^>]*>(.*?)</section>', html, re.DOTALL
     )
@@ -2851,7 +2858,7 @@ def _globaldev() -> list[Job]:
 
 def _finqbit() -> list[Job]:
     board = "https://finqbit.pl/career/"
-    html = _get(board, {"User-Agent": "Mozilla/5.0"})
+    html = _get(board, {"User-Agent": USER_AGENT})
     entries = re.findall(r"<details\b[^>]*>.*?</details>", html, re.DOTALL)
     if not entries:
         msg = "finQbit careers listings missing"
