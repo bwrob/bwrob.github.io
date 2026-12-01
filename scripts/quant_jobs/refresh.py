@@ -79,14 +79,28 @@ def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> li
     return problems
 
 
-def report(problems: list[str]) -> None:
+def weak_matches(snapshot: dict[str, Source]) -> list[str]:
+    """List listings classified only from their description, to be reviewed."""
+    return [
+        f"{job['employer']}: {job['title']} ({job['category']})"
+        for source in snapshot.values()
+        for job in source["jobs"]
+        if job.get("weak")
+    ]
+
+
+def report(problems: list[str], review: list[str]) -> None:
     """Print alerts as workflow warnings and a summary, and save them for CI."""
     for problem in problems:
         typer.echo(f"::warning title=Jobs source::{problem}")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         lines = [f"- {problem}" for problem in problems] or ["All sources look fine."]
+        text = "### Quant Jobs sources\n\n" + "\n".join(lines) + "\n"
+        if review:
+            text += "\n### Matched from the description only: worth a look\n\n"
+            text += "\n".join(f"- {line}" for line in sorted(review)) + "\n"
         with Path(summary).open("a", encoding="utf-8") as handle:
-            handle.write("### Quant Jobs sources\n\n" + "\n".join(lines) + "\n")
+            handle.write(text)
     if alert_file := os.environ.get("JOBS_PANEL_ALERTS"):
         Path(alert_file).write_text("\n".join(problems), encoding="utf-8")
 
@@ -115,7 +129,7 @@ def main(
     for name, source in snapshot.items():
         status = "stale" if source["stale"] else "fresh"
         typer.echo(f"{name}: {len(source['jobs'])} matches ({status})")
-    report(alerts(last, snapshot, now))
+    report(alerts(last, snapshot, now), weak_matches(snapshot))
 
 
 if __name__ == "__main__":

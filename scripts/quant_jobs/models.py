@@ -14,6 +14,7 @@ class Job(TypedDict):
     url: str
     early_career: NotRequired[bool]
     first_seen: NotRequired[str]
+    weak: NotRequired[bool]
 
 
 class Source(TypedDict):

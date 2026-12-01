@@ -123,6 +123,12 @@ def _ubs_data(params: dict[str, str]) -> dict[str, object]:
     return cast("dict[str, object]", json.loads(parser.data))
 
 
+# Corporate-finance and accounting roles that merely mention valuation.
+_NOT_QUANT_TITLE = re.compile(
+    r"fund accounting|\bM&A\b|deal advisory|real estate|nieruchomo\w+|"
+    r"rzeczoznawc\w+|appraisal",
+    re.IGNORECASE,
+)
 _CATEGORIES = {
     "Model validation": re.compile(
         r"model validat\w+|model risk|model review|model assurance|"
@@ -333,6 +339,8 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
 
 
 def _category(title: str, *, description: str = "") -> str:
+    if _NOT_QUANT_TITLE.search(title):
+        return ""
     engineering = bool(_ENGINEERING_TITLE.search(title))
     if (engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title)) or (
         _TRADING_PLATFORM.search(title) and _TRADING_PLATFORM_DEVELOPER.search(title)
@@ -380,6 +388,7 @@ def _classify_postings(
             category = _category(job["title"], description=detail.result())
             if category:
                 job["category"] = category
+                job["weak"] = True
                 jobs[job["url"]] = job
     return jobs
 
