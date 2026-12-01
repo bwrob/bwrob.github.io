@@ -3202,6 +3202,14 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Bank Pekao": _pekao,
     "Bank Millennium": _millennium,
     "Alior Bank": lambda: _pracuj("Alior Bank", "alior bank", "alior"),
+    "VeloBank": lambda: _pracuj("VeloBank", "velobank", "velobank"),
+    "Toyota Bank Polska": lambda: _pracuj(
+        "Toyota Bank Polska", "toyota bank polska", "toyota bank"
+    ),
+    "SMARTT RE": lambda: _pracuj("SMARTT RE", "smartt re", "smartt re"),
+    "IPOPEMA Securities": lambda: _pracuj(
+        "IPOPEMA Securities", "ipopema securities", "ipopema"
+    ),
     "BNP Paribas Bank Polska": lambda: _pracuj(
         "BNP Paribas Bank Polska", "bnp paribas bank polska", "bnp paribas bank"
     ),
