@@ -46,6 +46,7 @@ JUSTJOIN_SLUGS = re.compile(
 )
 PEKAO_PAGE = 25
 PEKAO_MAX_ROWS = 1000
+CORNERSTONE_MAX_PAGES = 40
 MICHAEL_PAGE_MAX_PAGES = 30
 HTTP_NOT_FOUND = 404
 SOURCE_ERRORS = (
@@ -1589,7 +1590,7 @@ def _verita() -> list[Job]:
                 continue
             title = unescape(cast("dict[str, str]", row["title"])["rendered"])
             date = cast("str", row["date"])[:10]
-            city = _polish_cities(place["city"]) or "Poland"
+            city = _polish_cities(place.get("city", "")) or "Poland"
             if not _category(title) and _ENGINEERING_TITLE.search(title):
                 pending.append(
                     (title, city, url, date, pool.submit(_verita_description, url))
@@ -2069,6 +2070,71 @@ def _michael_page() -> list[Job]:
                 url=url,
             )
     return list(_classify_postings(postings.values(), _html_description).values())
+
+
+def _millennium() -> list[Job]:
+    """Read Bank Millennium's Cornerstone careers site with its public page token."""
+    site = "https://millenniumelearning.csod.com"
+    page = _get(f"{site}/ux/ats/careersite/2/home?c=millenniumelearning")
+    token = re.search(r'"token":"([^"]+)"', page)
+    if not token:
+        msg = "Bank Millennium page token missing"
+        raise ValueError(msg)
+    headers = {
+        "Authorization": f"Bearer {token[1]}",
+        "Content-Type": "application/json",
+    }
+    no_filters: list[str] = []
+    postings: dict[str, Job] = {}
+    descriptions: dict[str, str] = {}
+    for number in range(1, CORNERSTONE_MAX_PAGES + 1):
+        payload = {
+            "careerSiteId": 2,
+            "careerSitePageId": 2,
+            "pageNumber": number,
+            "pageSize": 25,
+            "cultureId": 1,
+            "cultureName": "en-US",
+            "searchText": "",
+            "states": no_filters,
+            "countryCodes": no_filters,
+            "cities": no_filters,
+            "customFieldCheckboxKeys": no_filters,
+            "customFieldDropdowns": no_filters,
+            "customFieldRadios": no_filters,
+        }
+        data = json.loads(
+            _get(
+                "https://uk.api.csod.com/rec-job-search/external/jobs",
+                headers,
+                data=json.dumps(payload, separators=(",", ":")).encode(),
+            )
+        )["data"]
+        rows = data["requisitions"]
+        if not rows:
+            break
+        for row in rows:
+            url = (
+                f"{site}/ux/ats/careersite/2/home/requisition/"
+                f"{row['requisitionId']}?c=millenniumelearning"
+            )
+            cities = [
+                _polish_cities(place.get("city", ""))
+                for place in row["locations"]
+                if place.get("country") == "PL"
+            ]
+            descriptions[url] = row.get("externalDescription") or ""
+            postings[url] = Job(
+                title=row["displayJobTitle"],
+                employer="Bank Millennium",
+                location=", ".join(dict.fromkeys(filter(None, cities))),
+                category="",
+                updated="",
+                url=url,
+            )
+    return list(
+        _classify_postings(postings.values(), lambda url: descriptions[url]).values()
+    )
 
 
 def _pekao() -> list[Job]:
@@ -3086,6 +3152,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Warta": _warta,
     "JustJoin.it": _justjoin,
     "Bank Pekao": _pekao,
+    "Bank Millennium": _millennium,
     "Michael Page": _michael_page,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(

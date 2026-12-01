@@ -109,6 +109,10 @@ BOARDS = {
     "Warta": "https://www.warta.pl/kariera/oferty-pracy-warta/",
     "JustJoin.it": "https://justjoin.it/job-offers/all-locations/data",
     "Bank Pekao": "https://karieranabank.pl/search/",
+    "Bank Millennium": (
+        "https://millenniumelearning.csod.com/ux/ats/careersite/2/home"
+        "?c=millenniumelearning"
+    ),
     "Michael Page": "https://www.michaelpage.pl/en/jobs",
     "GTS": "https://careers-gtsx.icims.com/jobs/search",
     "Euroclear": "https://don.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1003/jobs",
