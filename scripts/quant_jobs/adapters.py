@@ -3210,6 +3210,14 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "IPOPEMA Securities": lambda: _pracuj(
         "IPOPEMA Securities", "ipopema securities", "ipopema"
     ),
+    "ENEQUANT": lambda: _pracuj("ENEQUANT", "enequant", "enequant"),
+    "E.ON Polska": lambda: _pracuj("E.ON Polska", "e.on polska", "e.on polska"),
+    "Veolia Energy Contracting": lambda: _pracuj(
+        "Veolia Energy Contracting", "veolia energy contracting", "veolia energy"
+    ),
+    "Tauron Nowa Energia": lambda: _pracuj(
+        "Tauron Nowa Energia", "tauron nowa energia", "tauron nowa energia"
+    ),
     "BNP Paribas Bank Polska": lambda: _pracuj(
         "BNP Paribas Bank Polska", "bnp paribas bank polska", "bnp paribas bank"
     ),
