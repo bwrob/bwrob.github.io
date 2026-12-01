@@ -2746,8 +2746,9 @@ def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> N
 
 
 def _refresh(
-    name: str, adapter: Callable[[], list[Job]], previous: Source | None
+    name: str, adapter: Callable[[], list[Job]], previous: Source | None, now: str
 ) -> Source:
+    """Fetch one board, stamped with the run's single UTC timestamp."""
     try:
         jobs = sorted(
             adapter(), key=lambda job: (job["updated"], job["title"]), reverse=True
@@ -2759,7 +2760,6 @@ def _refresh(
             if previous
             else Source(jobs=[], checked="", stale=True)
         )
-    now = datetime.now(UTC).isoformat(timespec="seconds")
     _carry_first_seen(jobs, previous, now[:10])
     # First-seen dates are only meaningful from the first run that recorded them.
     tracked_since = (previous or {}).get("tracked_since") or now
@@ -2773,6 +2773,9 @@ def main(
     ] = None,
 ) -> None:
     """Refresh each board independently and retain its last good results on failure."""
+    # One timestamp for the whole run, so a run crossing midnight UTC stamps
+    # every board, and the archive file, with the same day.
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
@@ -2853,7 +2856,7 @@ def main(
     }
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = {
-            name: pool.submit(_refresh, name, adapter, last.get(name))
+            name: pool.submit(_refresh, name, adapter, last.get(name), now)
             for name, adapter in adapters.items()
         }
         snapshot = {name: future.result() for name, future in pending.items()}

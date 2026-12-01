@@ -34,7 +34,15 @@ previous_archive=${JOBS_PANEL_SNAPSHOTS:-$output/public/snapshots}
 if [ -d "$previous_archive" ]; then
   cp -- "$previous_archive"/????-??-??.json "$archive/" 2>/dev/null || true
 fi
-cp -- "$build_dir/panel/public/jobs.json" "$archive/$(date -u +%F).json"
+# Name the file by the run's own UTC date (the newest fresh "checked" stamp),
+# so reruns on the same day overwrite it: the latest snapshot wins.
+snapshot_day=$(uv run --locked python -c '
+import json, sys
+sources = json.load(open(sys.argv[1], encoding="utf-8")).values()
+fresh = [s["checked"] for s in sources if s["checked"] and not s["stale"]]
+print(max(fresh)[:10] if fresh else "")
+' "$build_dir/panel/public/jobs.json")
+cp -- "$build_dir/panel/public/jobs.json" "$archive/${snapshot_day:-$(date -u +%F)}.json"
 
 uv run --locked python -m scripts.render_quant_jobs \
   "$build_dir/panel/public/jobs.json" "$build_dir/panel/index.html" \

@@ -93,6 +93,10 @@ jobs:
 
       - name: Build Jobs Panel
         run: |
+          # History lives only on gh-pages: never rebuild without it when it exists.
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1
+          fi
           git show origin/gh-pages:quant-jobs-watch/public/jobs.json > "$JOBS_PANEL_PREVIOUS" 2>/dev/null || true
           mkdir -p "$JOBS_PANEL_SNAPSHOTS"
           # Fail loudly rather than silently restart the snapshot archive.
