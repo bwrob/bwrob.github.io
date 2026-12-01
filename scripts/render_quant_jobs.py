@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import typer
 
 from scripts.refresh_quant_jobs import Job, Source
+from scripts.render_quant_trends import Counts, Day, trends
 
 BOARDS = {
     "UBS": "https://www.ubs.com/global/en/careers/about-us/locations/poland.html",
@@ -147,6 +148,8 @@ SENIOR_CAREERS = re.compile(
     re.IGNORECASE,
 )
 CAREER_STAGES = {"early": "Early careers", "regular": "Regular", "senior": "Senior"}
+NEW_WINDOW = timedelta(days=7)
+STATUS_ORDER = {"Unavailable": 0, "Stale": 1, "Current": 2}
 
 
 def source_type(job: Job) -> str:
@@ -170,7 +173,37 @@ def options(values: dict[str, str]) -> str:
     )
 
 
-def job_row(job: Job) -> str:
+def tracked_long_enough(source: Source, now: datetime) -> bool:
+    """Whether a source has a full window of first-seen history."""
+    since = source.get("tracked_since")
+    return bool(since) and now - datetime.fromisoformat(since) >= NEW_WINDOW
+
+
+def is_new(job: Job, source: Source, now: datetime) -> bool:
+    """Whether the listing's date falls within the last week.
+
+    Boards that publish a posting date use it. Otherwise the first-seen date
+    counts, but only once the source has a week of history, and never for
+    listings already on the board when tracking began.
+    """
+    cutoff = (now - NEW_WINDOW).date().isoformat()
+    if job["updated"]:
+        return job["updated"] >= cutoff
+    first_seen = job.get("first_seen", "")
+    since = source.get("tracked_since", "")
+    return (
+        tracked_long_enough(source, now)
+        and first_seen > since[:10]
+        and first_seen >= cutoff
+    )
+
+
+def shown_date(job: Job) -> str:
+    """Return the posting date, or the first-seen date when the board has none."""
+    return job["updated"] or job.get("first_seen", "")
+
+
+def job_row(job: Job, *, new: bool) -> str:
     """Render a listing with the fields used for browser filtering."""
     employer = escape(job["employer"])
     group = source_type(job)
@@ -181,38 +214,62 @@ def job_row(job: Job) -> str:
     location = escape(job["location"])
     title = escape(job["title"])
     updated = escape(job["updated"])
-    date = f'<time datetime="{updated}">{updated}</time>' if updated else ""
+    first_seen = escape(job.get("first_seen", ""))
+    shown = escape(shown_date(job))
+    date = ""
+    if updated:
+        date = f'<time datetime="{updated}" title="Posted">{updated}</time>'
+    elif first_seen:
+        date = (
+            f'<time class="quant-seen" datetime="{first_seen}" '
+            f'title="No posting date; first seen by this tracker">'
+            f"seen {first_seen}</time>"
+        )
     url = job["url"]
-    link = title
+    link = f'<span class="quant-title">{title}</span>'
     if urlsplit(url).scheme in {"http", "https"}:
         link = (
             f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer">'
-            f'{title} <span aria-hidden="true">↗</span></a>'
+            f'{link} <span class="quant-arrow" aria-hidden="true">↗</span></a>'
         )
+    badge = '<span class="quant-new">New</span>' if new else ""
     return (
         f'<li class="quant-job" data-employer="{employer}" data-group="{group}" '
         f'data-category="{category}" data-location="{location}" data-title="{title}"'
-        f' data-career-stage="{stage}">'
+        f' data-career-stage="{stage}" data-date="{shown}"'
+        f' data-new="{str(new).lower()}">'
         f'<span class="quant-employer">{employer}</span>'
-        f'<div class="quant-job-main">{link}'
+        f'<div class="quant-job-main">{badge}{link}'
         f'<div class="quant-job-meta">{location} · {category}'
         f"{source_label} · {career_label}</div>"
         f"</div>{date}</li>\n"
     )
 
 
+def source_status(source: Source | None, now: datetime) -> str:
+    """Classify a source as Current, Stale, or Unavailable."""
+    if not source or not source["checked"]:
+        return "Unavailable"
+    age = now - datetime.fromisoformat(source["checked"])
+    return "Stale" if source["stale"] or age > timedelta(hours=36) else "Current"
+
+
+def source_order(
+    name: str, source: Source | None, now: datetime
+) -> tuple[int, int, str]:
+    """Sort problems first, then the sources with the most positions."""
+    count = len(source["jobs"]) if source and source["checked"] else -1
+    return (STATUS_ORDER[source_status(source, now)], -count, name.casefold())
+
+
 def source_row(name: str, source: Source | None, now: datetime) -> str:
     """Render the last known status for one source."""
     count = "—"
     checked = ""
-    status = "Unavailable"
+    status = source_status(source, now)
     if source and source["checked"]:
         count = str(len(source["jobs"]))
         checked = source["checked"]
-        stale = source["stale"] or now - datetime.fromisoformat(checked) > timedelta(
-            hours=36
-        )
-        status = "Stale" if stale else "Current"
     return (
         f'<tr><th scope="row"><a href="{escape(BOARDS[name])}">{escape(name)}</a></th>'
         f'<td>{count}</td><td data-status="{status}" '
@@ -234,13 +291,54 @@ def bar_chart(title: str, counts: Counter[str]) -> str:
     return f'<section class="quant-chart"><h2>{title}</h2><ul>{bars}</ul></section>'
 
 
-def graph_panel(group: str, jobs: list[Job]) -> str:
-    """Render charts for one source group."""
+def added_on(job: Job, source: Source, day: str) -> bool:
+    """Whether the listing first appeared on this day, after tracking began."""
+    first_seen = job.get("first_seen", "")
+    return first_seen == day and first_seen > source.get("tracked_since", "")[:10]
+
+
+def day_counts(sources: dict[str, Source], day: str) -> Day:
+    """Count one snapshot's listings per group, role family, city, and stage."""
+    listed = [(job, source) for source in sources.values() for job in source["jobs"]]
+    groups: dict[str, Counts] = {}
+    for group in SOURCE_TYPES:
+        selected = [
+            (job, source)
+            for job, source in listed
+            if not group or source_type(job) == group
+        ]
+        jobs = [job for job, _ in selected]
+        groups[group] = Counts(
+            total=len(jobs),
+            added=sum(added_on(job, source, day) for job, source in selected),
+            role=dict(Counter(job["category"] for job in jobs)),
+            location=dict(
+                Counter(
+                    city for job in jobs for city in set(job["location"].split(", "))
+                )
+            ),
+            stage=dict(Counter(CAREER_STAGES[career_stage(job)] for job in jobs)),
+        )
+    return Day(date=day, groups=groups)
+
+
+def load_history(snapshots: Path | None) -> list[Day]:
+    """Read the daily snapshot archive (one YYYY-MM-DD.json per day)."""
+    if snapshots is None or not snapshots.is_dir():
+        return []
+    return [
+        day_counts(json.loads(path.read_text(encoding="utf-8")), path.stem)
+        for path in sorted(snapshots.glob("????-??-??.json"))
+    ]
+
+
+def graph_panel(group: str, jobs: list[Job], history: list[Day]) -> str:
+    """Render trends and today's charts for one source group."""
     selected = [job for job in jobs if not group or source_type(job) == group]
     hidden = " hidden" if group else ""
     if not selected:
         return (
-            f'<div data-graph-group="{group}"{hidden}>'
+            f'<div data-graph-group="{group}"{hidden}>{trends(history, group)}'
             '<p class="quant-empty">No listings for these sources.</p></div>'
         )
     roles = Counter(job["category"] for job in selected)
@@ -250,7 +348,7 @@ def graph_panel(group: str, jobs: list[Job]) -> str:
     stages = Counter(dict.fromkeys(CAREER_STAGES.values(), 0))
     stages.update(CAREER_STAGES[career_stage(job)] for job in selected)
     return (
-        f'<div data-graph-group="{group}"{hidden}>'
+        f'<div data-graph-group="{group}"{hidden}>{trends(history, group)}'
         f'<p class="quant-graph-count"><strong>{len(selected)}</strong> '
         'listings in this snapshot</p><div class="quant-charts">'
         f"{bar_chart('By role family', roles)}{bar_chart('By location', cities)}"
@@ -263,18 +361,30 @@ def graph_panel(group: str, jobs: list[Job]) -> str:
 def main(
     snapshot: Annotated[Path, typer.Argument(help="Jobs JSON snapshot.")],
     output: Annotated[Path, typer.Argument(help="Destination for the HTML page.")],
+    snapshots: Annotated[
+        Path | None, typer.Option(help="Directory of daily YYYY-MM-DD.json snapshots.")
+    ] = None,
 ) -> None:
     """Render Quant Jobs in Poland for GitHub Pages."""
     sources: dict[str, Source] = json.loads(snapshot.read_text(encoding="utf-8"))
-    jobs = sorted(
-        (job for source in sources.values() for job in source["jobs"]),
-        key=lambda job: (
-            job["title"].casefold(),
-            job["employer"].casefold(),
-            job["location"].casefold(),
+    now = datetime.now().astimezone()
+    history = load_history(snapshots)
+    listed = sorted(
+        (
+            (job, is_new(job, source, now))
+            for source in sources.values()
+            for job in source["jobs"]
+        ),
+        key=lambda item: (
+            item[0]["title"].casefold(),
+            item[0]["employer"].casefold(),
+            item[0]["location"].casefold(),
         ),
     )
-    now = datetime.now().astimezone()
+    # Newest first; the stable sort keeps titles alphabetical within a day.
+    listed.sort(key=lambda item: shown_date(item[0]), reverse=True)
+    jobs = [job for job, _ in listed]
+    new_ready = any(new for _, new in listed)
     checked_times = [
         datetime.fromisoformat(source["checked"])
         for source in sources.values()
@@ -282,6 +392,7 @@ def main(
     ]
     stamp = max(checked_times).strftime("%d %b %Y, %H:%M UTC") if checked_times else ""
     caption = f"Last successful refresh · {stamp}" if stamp else "Job sources"
+    updated = f" · updated {stamp}" if stamp else ""
     empty = "No matching roles on the boards we could check."
     if jobs:
         empty = "No listings match these filters."
@@ -292,14 +403,20 @@ def main(
     assets = (panel_dir / "panel.js").read_bytes() + (
         panel_dir / "panel.css"
     ).read_bytes()
-    source_names = sorted(BOARDS, key=str.casefold)
+    source_names = sorted(
+        BOARDS, key=lambda name: source_order(name, sources.get(name), now)
+    )
     employers = sorted({job["employer"] for job in jobs}, key=str.casefold)
     page = template.substitute(
         assets_version=sha256(assets).hexdigest()[:12],
         count=len(jobs),
+        updated=updated,
+        new_hidden="" if new_ready else " hidden",
         empty=empty,
         empty_hidden=" hidden" if jobs else "",
-        source_options=options(SOURCE_TYPES | {name: name for name in employers}),
+        source_options=options(
+            {"": "All sources"} | {name: name for name in employers}
+        ),
         career_options=options({"": "All stages"} | CAREER_STAGES),
         role_options=options(
             {role: role for role in sorted({job["category"] for job in jobs})}
@@ -312,7 +429,7 @@ def main(
                 )
             }
         ),
-        jobs="".join(map(job_row, jobs)),
+        jobs="".join(job_row(job, new=new) for job, new in listed),
         caption=caption,
         sources="".join(
             source_row(name, sources.get(name), now) for name in source_names
@@ -322,7 +439,7 @@ def main(
             f"{' checked' if not group else ''}> {label}</label>"
             for group, label in SOURCE_TYPES.items()
         ),
-        graphs="".join(graph_panel(group, jobs) for group in SOURCE_TYPES),
+        graphs="".join(graph_panel(group, jobs, history) for group in SOURCE_TYPES),
     )
     output.write_text(page, encoding="utf-8")
 

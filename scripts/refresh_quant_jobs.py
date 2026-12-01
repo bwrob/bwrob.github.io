@@ -57,6 +57,7 @@ class Job(TypedDict):
     updated: str
     url: str
     early_career: NotRequired[bool]
+    first_seen: NotRequired[str]
 
 
 class Source(TypedDict):
@@ -65,6 +66,7 @@ class Source(TypedDict):
     jobs: list[Job]
     checked: str
     stale: bool
+    tracked_since: NotRequired[str]
 
 
 class UbsSearchJob(TypedDict):
@@ -2728,6 +2730,21 @@ def _finqbit() -> list[Job]:
     return list(jobs.values())
 
 
+def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> None:
+    """Keep the date each listing first appeared, matching by URL or title."""
+    seen: dict[str, str] = {}
+    for job in previous["jobs"] if previous else []:
+        if first_seen := job.get("first_seen"):
+            seen.setdefault(job["url"], first_seen)
+            seen.setdefault(f"{job['title']}\n{job['location']}", first_seen)
+    for job in jobs:
+        job["first_seen"] = (
+            seen.get(job["url"])
+            or seen.get(f"{job['title']}\n{job['location']}")
+            or today
+        )
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None
 ) -> Source:
@@ -2742,9 +2759,11 @@ def _refresh(
             if previous
             else Source(jobs=[], checked="", stale=True)
         )
-    return Source(
-        jobs=jobs, checked=datetime.now(UTC).isoformat(timespec="seconds"), stale=False
-    )
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    _carry_first_seen(jobs, previous, now[:10])
+    # First-seen dates are only meaningful from the first run that recorded them.
+    tracked_since = (previous or {}).get("tracked_since") or now
+    return Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
 
 
 def main(

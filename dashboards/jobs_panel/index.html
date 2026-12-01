@@ -8,6 +8,17 @@
       name="description"
       content="Daily job listings for quantitative finance, risk modelling, valuation, and markets engineering in Poland."
     />
+    <script>
+      // Share the blog's Quarto theme choice; the site defaults to dark.
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("quarto-color-scheme") === "default"
+            ? "light"
+            : "dark";
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
     <link rel="stylesheet" href="../css/styles.css" />
     <link rel="stylesheet" href="./palette.css" />
     <link rel="stylesheet" href="./panel.css?v=$assets_version" />
@@ -15,13 +26,31 @@
   </head>
   <body>
     <main class="quant-panel">
-      <nav class="quant-breadcrumb" aria-label="Breadcrumb">
-        <a href="../">bwrob.dev</a><span aria-hidden="true"> / </span>Quant jobs
-      </nav>
+      <div class="quant-top">
+        <a class="quant-logo" href="../"
+          ><img src="./logo.webp" alt="bwrob.dev" width="28" height="28"
+        /></a>
+        <button
+          id="theme-toggle"
+          class="quant-theme-toggle"
+          type="button"
+          aria-label="Dark mode"
+          aria-pressed="true"
+          hidden
+        >
+          <svg class="quant-icon-moon" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"
+            />
+          </svg>
+          <svg class="quant-icon-sun" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0m0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13m8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5M3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8m10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0m-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0m9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707M4.464 4.465a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .708"
+            />
+          </svg>
+        </button>
+      </div>
       <header class="quant-hero">
-        <div class="quant-kicker">
-          <span aria-hidden="true"></span> POLAND · DAILY JOB WATCH
-        </div>
         <h1>Quant Jobs in Poland</h1>
         <p>
           Browse jobs in quantitative finance, risk modelling, model validation,
@@ -60,7 +89,7 @@
             Fetch status
           </button>
         </div>
-        <button id="copy-link" type="button">Copy link</button>
+        <button id="copy-link" type="button">Copy filter link</button>
       </div>
       <label id="share-fallback" class="quant-share-fallback" hidden>
         Share link
@@ -73,46 +102,78 @@
         aria-labelledby="jobs-tab"
         tabindex="0"
       >
-        <div class="quant-filters" hidden>
-          <div>
-            <label for="job-search">Search</label>
-            <input
-              id="job-search"
-              type="search"
-              placeholder="e.g. credit risk"
-            />
+        <div class="quant-filter-bar" hidden>
+          <button
+            id="filters-toggle"
+            class="quant-filters-toggle"
+            type="button"
+            aria-controls="job-filters"
+            aria-expanded="false"
+            hidden
+          >
+            Filters
+          </button>
+          <div id="job-filters" class="quant-filters">
+            <div>
+              <label for="job-search">Search</label>
+              <input
+                id="job-search"
+                type="search"
+                placeholder="e.g. credit risk"
+              />
+            </div>
+            <div>
+              <label for="job-source">Source</label>
+              <select id="job-source">
+                $source_options
+              </select>
+            </div>
+            <div>
+              <label for="job-role">Role family</label>
+              <select id="job-role">
+                <option value="">All roles</option>
+                $role_options
+              </select>
+            </div>
+            <div>
+              <label for="job-location">Location</label>
+              <select id="job-location">
+                <option value="">All locations</option>
+                $location_options
+              </select>
+            </div>
+            <div>
+              <label for="job-career">Career stage</label>
+              <select id="job-career">
+                $career_options
+              </select>
+            </div>
           </div>
-          <div>
-            <label for="job-source">Source</label>
-            <select id="job-source">
-              $source_options
-            </select>
-          </div>
-          <div>
-            <label for="job-role">Role family</label>
-            <select id="job-role">
-              <option value="">All role families</option>
-              $role_options
-            </select>
-          </div>
-          <div>
-            <label for="job-location">Location</label>
-            <select id="job-location">
-              <option value="">All locations</option>
-              $location_options
-            </select>
-          </div>
-          <div>
-            <label for="job-career">Career stage</label>
-            <select id="job-career">
-              $career_options
-            </select>
-          </div>
+          <div class="quant-chips" aria-label="Active filters" hidden></div>
         </div>
         <div class="quant-results">
           <div class="quant-results-heading">
-            <h2>Open roles</h2>
-            <span id="job-count" role="status">$count of $count listed</span>
+            <div>
+              <h2>Open roles</h2>
+              <p class="quant-results-meta">
+                <span id="job-count" role="status">$count of $count listed</span
+                >$updated
+              </p>
+            </div>
+            <div class="quant-results-tools" hidden>
+              <label class="quant-check" $new_hidden>
+                <input id="job-new" type="checkbox" />
+                New this week <span id="job-new-count"></span>
+              </label>
+              <label class="quant-sort">
+                Sort
+                <select id="job-sort">
+                  <option value="newest">Newest</option>
+                  <option value="title">Title A–Z</option>
+                  <option value="employer">Employer A–Z</option>
+                </select>
+              </label>
+            </div>
           </div>
           <p id="jobs-empty" class="quant-empty" $empty_hidden>$empty</p>
           <ul class="quant-jobs">

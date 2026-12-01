@@ -94,9 +94,16 @@ jobs:
       - name: Build Jobs Panel
         run: |
           git show origin/gh-pages:quant-jobs-watch/public/jobs.json > "$JOBS_PANEL_PREVIOUS" 2>/dev/null || true
+          mkdir -p "$JOBS_PANEL_SNAPSHOTS"
+          # Fail loudly rather than silently restart the snapshot archive.
+          if git cat-file -e origin/gh-pages:quant-jobs-watch/public/snapshots 2>/dev/null; then
+            git archive origin/gh-pages quant-jobs-watch/public/snapshots \
+              | tar -x --strip-components=3 -C "$JOBS_PANEL_SNAPSHOTS"
+          fi
           uvx --from poethepoet poe build-jobs-panel
         env:
           JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
+          JOBS_PANEL_SNAPSHOTS: ${{ runner.temp }}/jobs-panel-snapshots
 
       - name: Stage _freeze into _site for gh-pages persistence
         run: |
