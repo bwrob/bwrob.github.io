@@ -424,6 +424,20 @@ def load_history(snapshots: Path | None) -> list[Day]:
     return days
 
 
+def week_summary(history: list[Day], now: datetime) -> str:
+    """Headline for the Stats tab: roles added and closed in the last 7 days."""
+    cutoff = (now - timedelta(days=7)).date().isoformat()
+    recent = [day["groups"][""] for day in history[1:] if day["date"] > cutoff]
+    if not recent:
+        return ""
+    added = sum(counts["added"] for counts in recent)
+    removed = sum(counts["removed"] for counts in recent)
+    return (
+        f'<p class="quant-headline"><strong>{added}</strong> added · '
+        f"<strong>{removed}</strong> closed in the last 7 days</p>"
+    )
+
+
 def graph_panel(group: str, jobs: list[Job], history: list[Day]) -> str:
     """Render trends and today's charts for one source group."""
     selected = [job for job in jobs if not group or source_type(job) == group]
@@ -504,6 +518,7 @@ def main(
         new_hidden="" if new_ready else " hidden",
         empty=empty,
         empty_hidden=" hidden" if jobs else "",
+        headline=week_summary(history, now),
         source_options=options(
             {"": "All sources"} | {name: name for name in employers}
         ),

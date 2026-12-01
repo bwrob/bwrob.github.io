@@ -61,6 +61,7 @@ selectTab(
 const search = document.querySelector("#job-search");
 const count = document.querySelector("#job-count");
 const empty = document.querySelector("#jobs-empty");
+const clearFilters = document.querySelector("#clear-filters");
 const list = document.querySelector(".quant-jobs");
 const filterBar = document.querySelector(".quant-filter-bar");
 const filtersToggle = document.querySelector("#filters-toggle");
@@ -325,6 +326,7 @@ function filterJobs() {
   newCount.textContent = `(${jobs.filter((job) => job.isNew && passes(job, "new")).length})`;
   count.textContent = `${visible} of ${jobs.length} listed`;
   empty.hidden = visible > 0;
+  clearFilters.hidden = jobs.length === 0;
 }
 
 // Write the current filters, toggle and sort order into URL parameters.
@@ -344,15 +346,44 @@ function writeFilters(parameters) {
   );
 }
 
+function saveFilters() {
+  const saved = new URLSearchParams();
+  writeFilters(saved);
+  try {
+    localStorage.setItem(SAVED_KEY, saved.toString());
+  } catch {
+    // Storage can be blocked; the URL still carries the filters.
+  }
+}
+
 function update() {
   filterJobs();
   renderChips();
   writeFilters(url.searchParams);
+  saveFilters();
   if (url.href !== window.location.href) {
     window.history.replaceState(null, "", url);
   }
 }
 
+// A bare link restores the last filters used in this browser.
+const filterKeys = [
+  "q",
+  "new",
+  "sort",
+  ...filters.map((filter) => filter.name),
+];
+const SAVED_KEY = "quant-jobs-filters";
+if (!filterKeys.some((key) => url.searchParams.has(key))) {
+  try {
+    const saved = new URLSearchParams(localStorage.getItem(SAVED_KEY) ?? "");
+    for (const [key, value] of saved) {
+      if (filterKeys.includes(key)) url.searchParams.append(key, value);
+    }
+  } catch {
+    // Storage can be blocked; start with no filters.
+  }
+}
 search.value = url.searchParams.get("q") ?? "";
 newOnly.checked = newAvailable && url.searchParams.get("new") === "1";
 const sharedSort = url.searchParams.get("sort");
@@ -364,6 +395,12 @@ for (const filter of filters) {
   });
 }
 search.addEventListener("input", update);
+clearFilters.addEventListener("click", () => {
+  search.value = "";
+  newOnly.checked = false;
+  for (const filter of filters) filter.set([]);
+  update();
+});
 newOnly.addEventListener("change", update);
 sortSelect.addEventListener("change", () => {
   sortJobs();
