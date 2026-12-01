@@ -103,6 +103,7 @@ BOARDS = {
     "Globaldev Group": "https://apply.workable.com/globaldevgroup/",
     "finQbit": "https://finqbit.pl/career/",
     "Aviva": "https://aviva.wd1.myworkdayjobs.com/External",
+    "Bank Pekao": "https://karieranabank.pl/search/",
     "GTS": "https://careers-gtsx.icims.com/jobs/search",
     "Euroclear": "https://don.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1003/jobs",
 }

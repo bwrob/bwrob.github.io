@@ -34,6 +34,8 @@ STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
 ICIMS_MAX_PAGES = 20
+PEKAO_PAGE = 25
+PEKAO_MAX_ROWS = 1000
 SOURCE_ERRORS = (
     AttributeError,
     ET.ParseError,
@@ -1851,6 +1853,34 @@ def _successfactors(employer: str, root: str, query: str) -> list[Job]:
         offset = last
 
 
+def _pekao() -> list[Job]:
+    """Page through Pekao's SuccessFactors board, which shows no result totals."""
+    root = "https://karieranabank.pl"
+    postings: dict[str, Job] = {}
+    for offset in range(0, PEKAO_MAX_ROWS, PEKAO_PAGE):
+        found = {
+            link: title
+            for link, title in _links(
+                _get(f"{root}/search/?q=&startrow={offset}")
+            ).items()
+            if link.startswith("/job/")
+        }
+        if not found.keys() - {urlsplit(url).path for url in postings}:
+            break
+        for link, title in found.items():
+            slug = link.removeprefix("/job/").split("/", 1)[0]
+            url = urljoin(root, link)
+            postings[url] = Job(
+                title=title,
+                employer="Bank Pekao",
+                location=_polish_cities(unquote(slug).replace("-", " ")),
+                category="",
+                updated="",
+                url=url,
+            )
+    return list(_classify_postings(postings.values(), _html_description).values())
+
+
 def _nordea() -> list[Job]:
     return _successfactors(
         "Nordea", "https://careers.nordea.com", "q=&locationsearch=Poland"
@@ -2822,6 +2852,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Globaldev Group": _globaldev,
     "finQbit": _finqbit,
     "Aviva": _aviva,
+    "Bank Pekao": _pekao,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(
         "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
