@@ -24,6 +24,7 @@ dark_palette() {
 } > "$build_dir/panel/palette.css"
 cp "$source_dir/panel.css" "$source_dir/panel.js" "$build_dir/panel/"
 cp assets/logo/logo_full.webp "$build_dir/panel/logo.webp"
+cp assets/logo/favicon.webp "$build_dir/panel/favicon.webp"
 uv run --locked --with playwright==1.65.2 python -m scripts.quant_jobs.refresh "$build_dir/panel/public/jobs.json" \
   --previous "${JOBS_PANEL_PREVIOUS:-$output/public/jobs.json}"
 
