@@ -116,3 +116,44 @@ The repository includes specialized skills in `.agents/skills/`:
 5. **Technical Clarity & Controlled Language**: Use `asd-ste100` to eliminate ambiguity,
    overlong sentences, and misleading phrasing in prompt instructions, tool
    descriptions, or procedural docs using Simplified Technical English.
+
+## 5. Quant Jobs Watch
+
+A daily tracker of Polish quant, risk, and actuarial job listings, published at
+`/quant-jobs-watch/`. It is not a Quarto page: `poe build-jobs-panel` builds it.
+
+### Layout
+
+- `dashboards/jobs_panel/`: the page (`index.html` template, `panel.css`,
+  `panel.js`) and `build.sh`.
+- `scripts/quant_jobs/adapters.py`: one adapter per board, plus the `ADAPTERS`
+  registry. Add a source in `ADAPTERS` and give it a link in `BOARDS` in `render.py`.
+- `scripts/quant_jobs/refresh.py`: the run loop. It fetches every board, keeps the
+  last good data when one fails, and raises alerts for sources that look broken.
+- `scripts/quant_jobs/render.py` and `trends.py`: the page, the RSS feed, and the
+  Stats charts. Run them with `python -m scripts.quant_jobs.<module>`.
+
+### Data and History
+
+- Snapshots live only on `gh-pages`, under `quant-jobs-watch/public/`:
+  `jobs.json` is the latest, and `snapshots/YYYY-MM-DD.json` is one file per UTC day.
+  The deploy restores them before each build. Never rebuild without them.
+- A second run on the same UTC day overwrites that day's file: the latest wins.
+- `first_seen` is the date a listing first appeared. `tracked_since` is when a
+  source's history began. Listings already there on that day are baseline and never
+  count as New, and first-seen based New tags wait a week after a source starts.
+- Trends are computed from the snapshots when the page is rendered.
+
+### Schedule
+
+GitHub runs schedules from the default branch, which is `main` and holds only
+`.github/workflows/jobs-panel-refresh.yml`. It runs at 04:00 UTC and calls
+`deploy.yml@quarto-main`. Every push to `quarto-main` also runs a full refresh.
+A daily run goes red after publishing when a source looks broken.
+
+### Access Policy
+
+Read public career pages only. Respect `robots.txt`, send the QuantJobsWatch user
+agent, and never log in or get past bot protection. A site that blocks plain
+requests stays unfetched and shows as Unavailable. Use a browser only for sites
+that serve their listings to normal visitors.
