@@ -36,6 +36,7 @@ CITI_PORTAL = "https://jobs.citi.com"
 STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
+ICIMS_MAX_PAGES = 20
 SOURCE_ERRORS = (
     AttributeError,
     ET.ParseError,
@@ -577,6 +578,41 @@ def _lever(employer: str, board: str) -> list[Job]:
             .isoformat(),
             description=description,
         )
+    return list(jobs.values())
+
+
+def _icims(employer: str, portal: str) -> list[Job]:
+    """Read an iCIMS career portal's public search pages, keeping Polish roles."""
+    jobs: dict[str, Job] = {}
+    for page in range(ICIMS_MAX_PAGES):
+        markup = _get(f"{portal}/jobs/search?ss=1&in_iframe=1&pr={page}")
+        cards = markup.split('<li class="iCIMS_JobCardItem">')[1:]
+        if not cards:
+            break
+        for card in cards:
+            link = re.search(
+                r'href="([^"]+/jobs/\d+/[^"]+)"[^>]*>\s*<span[^>]*>.*?'
+                r"<h3[^>]*>\s*([^<]+)",
+                card,
+                re.DOTALL,
+            )
+            where = re.search(r'iCIMS_JobHeaderData">\s*<span[^>]*>\s*([^<]+)', card)
+            if not (link and where):
+                continue
+            places = [
+                _polish_cities(place) or ("Poland" if place.startswith("PL") else "")
+                for place in where.group(1).split("|")
+            ]
+            location = ", ".join(dict.fromkeys(place for place in places if place))
+            description = re.search(r'class="col-xs-12 description">\s*([^<]+)', card)
+            _add_job(
+                jobs,
+                employer,
+                link.group(2),
+                location,
+                link.group(1).split("?")[0],
+                description=description.group(1) if description else "",
+            )
     return list(jobs.values())
 
 
@@ -2850,6 +2886,7 @@ def main(
         "SEB": lambda: _lever("SEB", "seb"),
         "Globaldev Group": _globaldev,
         "finQbit": _finqbit,
+        "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
         "Euroclear": lambda: _oracle(
             "Euroclear", "https://don.fa.em2.oraclecloud.com", "CX_1003"
         ),
