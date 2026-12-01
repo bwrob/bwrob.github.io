@@ -3,7 +3,7 @@
 import json
 import re
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -307,10 +307,38 @@ def added_on(job: Job, source: Source, day: str) -> bool:
     return first_seen == day and first_seen > source.get("tracked_since", "")[:10]
 
 
-def day_counts(sources: dict[str, Source], day: str) -> Day:
-    """Count one snapshot's listings per group, role family, city, and stage."""
+def day_counts(
+    sources: dict[str, Source],
+    day: str,
+    before: dict[str, Source] | None = None,
+) -> Day:
+    """Count one snapshot's listings per group, role family, city, and stage.
+
+    With the previous snapshot, also count the listings that closed since then.
+    A listing counts as closed only when its source was fresh in both snapshots,
+    so a broken adapter does not look like a wave of closures.
+    """
     listed = [(job, source) for source in sources.values() for job in source["jobs"]]
+    gone: list[tuple[Job, int | None]] = []
+    if before:
+        for name, source in sources.items():
+            old = before.get(name)
+            if not old or source["stale"] or old["stale"] or not source["checked"]:
+                continue
+            current = {job["url"] for job in source["jobs"]}
+            since = old.get("tracked_since", "")[:10]
+            for job in old["jobs"]:
+                if job["url"] in current:
+                    continue
+                first_seen = job.get("first_seen", "")
+                lived = (
+                    (date.fromisoformat(day) - date.fromisoformat(first_seen)).days
+                    if first_seen and since and first_seen > since
+                    else None
+                )
+                gone.append((job, lived))
     groups: dict[str, Counts] = {}
+    closed: dict[str, list[tuple[str, int]]] = {}
     for group in SOURCE_TYPES:
         selected = [
             (job, source)
@@ -318,9 +346,18 @@ def day_counts(sources: dict[str, Source], day: str) -> Day:
             if not group or source_type(job) == group
         ]
         jobs = [job for job, _ in selected]
+        leaving = [
+            (job, lived)
+            for job, lived in gone
+            if not group or source_type(job) == group
+        ]
+        closed[group] = [
+            (job["category"], lived) for job, lived in leaving if lived is not None
+        ]
         groups[group] = Counts(
             total=len(jobs),
             added=sum(added_on(job, source, day) for job, source in selected),
+            removed=len(leaving),
             role=dict(Counter(job["category"] for job in jobs)),
             location=dict(
                 Counter(
@@ -328,18 +365,22 @@ def day_counts(sources: dict[str, Source], day: str) -> Day:
                 )
             ),
             stage=dict(Counter(CAREER_STAGES[career_stage(job)] for job in jobs)),
+            employer=dict(Counter(job["employer"] for job in jobs)),
         )
-    return Day(date=day, groups=groups)
+    return Day(date=day, groups=groups, closed=closed)
 
 
 def load_history(snapshots: Path | None) -> list[Day]:
     """Read the daily snapshot archive (one YYYY-MM-DD.json per day)."""
     if snapshots is None or not snapshots.is_dir():
         return []
-    return [
-        day_counts(json.loads(path.read_text(encoding="utf-8")), path.stem)
-        for path in sorted(snapshots.glob("????-??-??.json"))
-    ]
+    days: list[Day] = []
+    before: dict[str, Source] | None = None
+    for path in sorted(snapshots.glob("????-??-??.json")):
+        sources: dict[str, Source] = json.loads(path.read_text(encoding="utf-8"))
+        days.append(day_counts(sources, path.stem, before))
+        before = sources
+    return days
 
 
 def graph_panel(group: str, jobs: list[Job], history: list[Day]) -> str:

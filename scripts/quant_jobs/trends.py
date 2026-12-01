@@ -5,17 +5,21 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from html import escape
 from math import ceil, log10
+from statistics import median
 from typing import Literal, TypedDict
 
 WINDOW_DAYS = 90
-TOP_LOCATIONS = 8
+TOP_TILES = 8
 MIN_DAYS = 2
-type Dimension = Literal["role", "location", "stage"]
+MIN_CLOSED = 5
+type Dimension = Literal["role", "location", "stage", "employer"]
 DIMENSIONS: dict[Dimension, str] = {
     "role": "Role family",
     "location": "Location",
     "stage": "Career stage",
+    "employer": "Employer",
 }
+LONG_DIMENSIONS: set[Dimension] = {"location", "employer"}
 
 
 class Counts(TypedDict):
@@ -23,9 +27,11 @@ class Counts(TypedDict):
 
     total: int
     added: int
+    removed: int
     role: dict[str, int]
     location: dict[str, int]
     stage: dict[str, int]
+    employer: dict[str, int]
 
 
 class Day(TypedDict):
@@ -33,6 +39,8 @@ class Day(TypedDict):
 
     date: str
     groups: dict[str, Counts]
+    # Listings that closed since the previous snapshot: (role family, days listed).
+    closed: dict[str, list[tuple[str, int]]]
 
 
 def nice_max(value: int) -> int:
@@ -177,8 +185,8 @@ def small_multiples(days: list[Day], group: str, dimension: Dimension) -> str:
         for name in names
     }
     ranked = sorted(series, key=lambda name: (-series[name][-1], name.casefold()))
-    if dimension == "location":
-        ranked = ranked[:TOP_LOCATIONS]
+    if dimension in LONG_DIMENSIONS:
+        ranked = ranked[:TOP_TILES]
     tiles = "".join(
         f'<li><span class="quant-spark-name">{escape(name)}</span>'
         f'<span class="quant-spark-delta">{delta_text(series[name], dates)}</span>'
@@ -186,11 +194,39 @@ def small_multiples(days: list[Day], group: str, dimension: Dimension) -> str:
         f"{sparkline(series[name], dates)}</li>"
         for name in ranked
     )
-    note = f" · top {TOP_LOCATIONS}" if dimension == "location" else ""
+    note = f" · top {TOP_TILES}" if dimension in LONG_DIMENSIONS else ""
     return (
         f'<section class="quant-chart quant-multiples"><h2>{DIMENSIONS[dimension]}'
         f'<span class="quant-chart-sub">{note}</span></h2>'
         f'<ul class="quant-sparks">{tiles}</ul></section>'
+    )
+
+
+def lifetimes(days: list[Day], group: str) -> str:
+    """Render the median time listings stayed on their boards, once enough closed."""
+    closed = [item for day in days for item in day["closed"].get(group, [])]
+    if len(closed) < MIN_CLOSED:
+        return (
+            '<p class="quant-chart-note">Median time on the board appears once '
+            f"{MIN_CLOSED} listings have closed ({len(closed)} so far).</p>"
+        )
+    by_role: dict[str, list[int]] = {}
+    for role, lived in closed:
+        by_role.setdefault(role, []).append(lived)
+    rows = "".join(
+        f'<tr><th scope="row">{escape(role)}</th><td>{median(spans):g}</td>'
+        f"<td>{len(spans)}</td></tr>"
+        for role, spans in sorted(by_role.items(), key=lambda item: -len(item[1]))
+    )
+    everyone = median(lived for _, lived in closed)
+    return (
+        '<section class="quant-chart quant-lifetimes"><h2>Time on the board'
+        f'<span class="quant-chart-sub"> · median {everyone:g} days</span></h2>'
+        '<table class="quant-trend-data"><thead><tr><th scope="col">Role family</th>'
+        '<th scope="col">Median days</th><th scope="col">Closed</th></tr></thead>'
+        f"<tbody>{rows}</tbody></table>"
+        '<p class="quant-chart-note">Closed listings first seen after tracking '
+        "began, counted when a refresh no longer finds them.</p></section>"
     )
 
 
@@ -213,25 +249,33 @@ def trends(history: list[Day], group: str) -> str:
     open_roles = headline(
         "Open roles", totals, dates, "line", delta_text(totals, dates)
     )
+    removed = [day["groups"][group]["removed"] for day in days]
+    closed_chart = headline(
+        "Listings closed per day", removed, dates, "columns", week_total(removed, dates)
+    )
     added_chart = headline(
         "Listings added per day", added, dates, "columns", week_total(added, dates)
     )
     rows = "".join(
-        f'<tr><th scope="row">{d}</th><td>{t}</td><td>{a}</td></tr>'
-        for d, t, a in reversed(list(zip(dates, totals, added, strict=True)))
+        f'<tr><th scope="row">{d}</th><td>{t}</td><td>{a}</td><td>{r}</td></tr>'
+        for d, t, a, r in reversed(
+            list(zip(dates, totals, added, removed, strict=True))
+        )
     )
     return (
         '<div class="quant-trends">'
         f'<p class="quant-graph-count">Trends over <strong>{len(days)}</strong> daily '
         "snapshots</p>"
         '<div class="quant-trend-charts">'
-        f"{open_roles}{added_chart}"
+        f"{open_roles}{added_chart}{closed_chart}"
         "</div>"
         '<div class="quant-charts">'
         + "".join(small_multiples(days, group, dimension) for dimension in DIMENSIONS)
-        + '</div><details class="quant-trend-table"><summary>Daily numbers</summary>'
+        + f"</div>{lifetimes(days, group)}"
+        '<details class="quant-trend-table"><summary>Daily numbers</summary>'
         '<table class="quant-trend-data"><thead><tr><th scope="col">Date</th>'
-        '<th scope="col">Open roles</th><th scope="col">Added</th></tr></thead>'
+        '<th scope="col">Open roles</th><th scope="col">Added</th>'
+        '<th scope="col">Closed</th></tr></thead>'
         f"<tbody>{rows}</tbody></table></details>"
         '<h2 class="quant-section-title">Today</h2></div>'
     )
