@@ -34,12 +34,6 @@ STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
 ICIMS_MAX_PAGES = 20
-BNP_MAX_PAGES = 100
-BNP_CARD_LINES = 3
-BROWSER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/124.0 Safari/537.36"
-)
 JUSTJOIN = "https://justjoin.it"
 JUSTJOIN_MIN_KEY = 5
 JUSTJOIN_ALIASES = ("citigroup-", "jp-morgan", "jpmorgan")
@@ -602,60 +596,6 @@ def _icims(employer: str, portal: str) -> list[Job]:
                 link.group(1).split("?")[0],
                 description=description.group(1) if description else "",
             )
-    return list(jobs.values())
-
-
-def _bnp() -> list[Job]:
-    """Read BNP Paribas's Poland listing, which only loads in a real browser."""
-    try:
-        browser_api = import_module("playwright.sync_api")
-    except ImportError as error:
-        msg = "BNP Paribas public search requires Playwright"
-        raise OSError(msg) from error
-    root = "https://group.bnpparibas"
-    read_cards = """() => [...document.querySelectorAll(
-        'a[href*="/en/careers/job-offer/"]')].map(link => ({
-        href: link.getAttribute("href"),
-        lines: (link.closest("li, article") || link.parentElement.parentElement)
-            .innerText.split("\\n").map(line => line.trim()).filter(Boolean),
-    }))"""
-    jobs: dict[str, Job] = {}
-    seen: set[str] = set()
-    try:
-        with browser_api.sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            page = browser.new_page(user_agent=BROWSER_AGENT)
-            for number in range(1, BNP_MAX_PAGES + 1):
-                page.goto(
-                    f"{root}/en/careers/all-job-offers/poland?page={number}",
-                    wait_until="domcontentloaded",
-                    timeout=30000,
-                )
-                page.wait_for_selector(
-                    'a[href*="/en/careers/job-offer/"]', timeout=15000
-                )
-                cards = {
-                    card["href"]: card["lines"] for card in page.evaluate(read_cards)
-                }
-                if not cards.keys() - seen:
-                    break
-                seen |= cards.keys()
-                for href, lines in cards.items():
-                    if len(lines) < BNP_CARD_LINES:
-                        continue
-                    _add_job(
-                        jobs,
-                        "BNP Paribas",
-                        lines[-2],
-                        _polish_cities(lines[-1]),
-                        urljoin(root, href),
-                    )
-            else:
-                msg = "BNP Paribas listing did not end"
-                raise ValueError(msg)
-    except browser_api.Error as error:
-        msg = "BNP Paribas public search did not return results"
-        raise OSError(msg) from error
     return list(jobs.values())
 
 
@@ -3014,7 +2954,6 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "finQbit": _finqbit,
     "Aviva": _aviva,
     "JustJoin.it": _justjoin,
-    "BNP Paribas": _bnp,
     "Bank Pekao": _pekao,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(
