@@ -1264,6 +1264,45 @@ def _aviva() -> list[Job]:
     )
 
 
+def _nn() -> list[Job]:
+    return _workday(
+        "Nationale-Nederlanden",
+        "https://nngroup.wd3.myworkdayjobs.com/WDExternal",
+        "nngroup",
+        "locationCountry",
+    )
+
+
+_WARTA_ROW = re.compile(
+    r'<a href="(?P<url>[^"]+Offer\.aspx[^"]+)"[^>]*class="job-offers-listing__item">'
+    r'.*?__position">\s*(?P<title>.*?)\s*</div>'
+    r".*?</span>\s*(?P<date>\d{2}\.\d{2}\.\d{4})\s*</div>"
+    r".*?</span>\s*(?P<city>[^<]*?)\s*</div>",
+    re.DOTALL,
+)
+
+
+def _warta() -> list[Job]:
+    page = _get("https://www.warta.pl/kariera/oferty-pracy-warta/")
+    postings = [
+        Job(
+            title=row["title"],
+            employer="Warta",
+            location=_polish_cities(row["city"]),
+            category="",
+            updated=datetime.strptime(row["date"], "%d.%m.%Y")  # noqa: DTZ007
+            .date()
+            .isoformat(),
+            url=unescape(row["url"]),
+        )
+        for row in _WARTA_ROW.finditer(page)
+    ]
+    if not postings:
+        msg = "Warta listing rows missing"
+        raise ValueError(msg)
+    return list(_classify_postings(postings, _html_description).values())
+
+
 def _ig_group() -> list[Job]:
     return _workday(
         "IG Group", "https://ig.wd103.myworkdayjobs.com/EXT_IG", "ig", "locations"
@@ -2995,6 +3034,8 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Globaldev Group": _globaldev,
     "finQbit": _finqbit,
     "Aviva": _aviva,
+    "Nationale-Nederlanden": _nn,
+    "Warta": _warta,
     "JustJoin.it": _justjoin,
     "Bank Pekao": _pekao,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
