@@ -34,6 +34,12 @@ STATE_PORTAL = "https://statestreet.wd1.myworkdayjobs.com"
 COMMERZ_PORTAL = "https://recruitment-pl.commerzsystems.com"
 BAM_PORTAL = "https://bambusdev.my.site.com"
 ICIMS_MAX_PAGES = 20
+JUSTJOIN = "https://justjoin.it"
+JUSTJOIN_MIN_KEY = 5
+JUSTJOIN_ALIASES = ("citigroup-", "jp-morgan", "jpmorgan")
+JUSTJOIN_SLUGS = re.compile(
+    r"quant|actuar|risk|financ(?:ial)?-engineer|valuation|pricing|derivativ|xva|model|kwant"
+)
 PEKAO_PAGE = 25
 PEKAO_MAX_ROWS = 1000
 SOURCE_ERRORS = (
@@ -590,6 +596,101 @@ def _icims(employer: str, portal: str) -> list[Job]:
                 link.group(1).split("?")[0],
                 description=description.group(1) if description else "",
             )
+    return list(jobs.values())
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.casefold())
+
+
+def _justjoin_tracked(slug: str) -> bool:
+    """Whether a posting's company already has its own adapter."""
+    if slug.startswith(JUSTJOIN_ALIASES):
+        return True
+    for name in ADAPTERS:
+        key = _squash(name)
+        if slug.startswith(f"{name.casefold().replace(' ', '-')}-") or (
+            len(key) >= JUSTJOIN_MIN_KEY and _squash(slug).startswith(key)
+        ):
+            return True
+    return False
+
+
+def _justjoin_posting(url: str) -> dict[str, object] | None:
+    """Read the schema.org JobPosting that a JustJoin.it offer page embeds."""
+    markup = _get(url, {"User-Agent": "Mozilla/5.0"})
+    for block in re.findall(
+        r'<script type="application/ld\+json"[^>]*>(.*?)</script>', markup, re.DOTALL
+    ):
+        data = json.loads(block)
+        if isinstance(data, dict) and data.get("@type") == "JobPosting":
+            return data
+    return None
+
+
+def _justjoin() -> list[Job]:
+    """Find finance-modelling offers through JustJoin.it's public sitemap.
+
+    Companies with their own adapter are skipped, so this adds only employers
+    the other adapters do not cover.
+    """
+    index = _get(f"{JUSTJOIN}/sitemaps/active-jobs.xml", {"User-Agent": "Mozilla/5.0"})
+    urls: list[str] = []
+    for part in re.findall(r"<loc>([^<]+)</loc>", index):
+        urls += re.findall(
+            r"<loc>([^<]+/job-offer/[^<]+)</loc>",
+            _get(part, {"User-Agent": "Mozilla/5.0"}),
+        )
+    jobs: dict[str, Job] = {}
+    failures = 0
+    candidates = [
+        url
+        for url in urls
+        if JUSTJOIN_SLUGS.search(url.rsplit("/", 1)[1])
+        and not _justjoin_tracked(url.rsplit("/", 1)[1])
+    ]
+    for url in candidates:
+        try:
+            posting = _justjoin_posting(url)
+        except SOURCE_ERRORS as error:
+            LOGGER.warning("JustJoin.it offer %s failed: %s", url, error)
+            failures += 1
+            continue
+        if not posting:
+            continue
+        organization = cast("dict[str, str]", posting["hiringOrganization"])
+        employer = re.sub(
+            r"\s+(?:sp\.?\s*z\s*o\.?\s*o\.?|s\.a\.)$",
+            "",
+            organization["name"],
+            flags=re.IGNORECASE,
+        ).strip()
+        if _justjoin_tracked(f"{employer.casefold().replace(' ', '-')}-"):
+            continue
+        places = posting["jobLocation"]
+        places = places if isinstance(places, list) else [places]
+        address = [
+            cast("dict[str, dict[str, str]]", place)["address"] for place in places
+        ]
+        location = ", ".join(
+            dict.fromkeys(
+                _polish_cities(place.get("addressLocality", "")) or "Poland"
+                for place in address
+                if place.get("addressCountry") == "PL"
+            )
+        )
+        _add_job(
+            jobs,
+            employer,
+            cast("str", posting["title"]),
+            location,
+            url,
+            updated=cast("str", posting.get("datePosted", ""))[:10],
+            description=cast("str", posting.get("description", "")),
+        )
+    if candidates and failures == len(candidates):
+        msg = "JustJoin.it offer pages could not be read"
+        raise OSError(msg)
     return list(jobs.values())
 
 
@@ -2852,6 +2953,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Globaldev Group": _globaldev,
     "finQbit": _finqbit,
     "Aviva": _aviva,
+    "JustJoin.it": _justjoin,
     "Bank Pekao": _pekao,
     "GTS": lambda: _icims("GTS", "https://careers-gtsx.icims.com"),
     "Euroclear": lambda: _oracle(
