@@ -104,6 +104,7 @@ BOARDS = {
     "Globaldev Group": "https://apply.workable.com/globaldevgroup/",
     "finQbit": "https://finqbit.pl/career/",
     "Aviva": "https://aviva.wd1.myworkdayjobs.com/External",
+    "Pexapark": "https://jobs.pexapark.com/jobs",
     "Nationale-Nederlanden": "https://www.nn.pl/kariera",
     "Warta": "https://www.warta.pl/kariera/oferty-pracy-warta/",
     "JustJoin.it": "https://justjoin.it/job-offers/all-locations/data",

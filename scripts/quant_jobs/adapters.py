@@ -2324,9 +2324,8 @@ def _credit_agricole() -> list[Job]:
         page += 1
 
 
-def _axpo() -> list[Job]:
-    root = "https://careers.axpo.com"
-    xml = ET.fromstring(_get(f"{root}/pl/jobs.rss"))  # noqa: S314
+def _teamtailor(employer: str, root: str, feed: str = "jobs.rss") -> list[Job]:
+    xml = ET.fromstring(_get(f"{root}/{feed}"))  # noqa: S314
     jobs: dict[str, Job] = {}
     for item in xml.findall("./channel/item"):
         location = item.findtext(".//{https://teamtailor.com/locations}country", "")
@@ -2334,15 +2333,23 @@ def _axpo() -> list[Job]:
             continue
         link = item.findtext("link", "")
         city = item.findtext(".//{https://teamtailor.com/locations}city", "")
-        if urlsplit(link).hostname == "careers.axpo.com":
+        if urlsplit(link).hostname == urlsplit(root).hostname:
             _add_job(
                 jobs,
-                "Axpo",
+                employer,
                 item.findtext("title", ""),
                 _polish_cities(city) or "Poland",
                 link,
             )
     return list(jobs.values())
+
+
+def _axpo() -> list[Job]:
+    return _teamtailor("Axpo", "https://careers.axpo.com", "pl/jobs.rss")
+
+
+def _pexapark() -> list[Job]:
+    return _teamtailor("Pexapark", "https://jobs.pexapark.com")
 
 
 class RecruiterRows(HTMLParser):
@@ -3038,6 +3045,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Globaldev Group": _globaldev,
     "finQbit": _finqbit,
     "Aviva": _aviva,
+    "Pexapark": _pexapark,
     "Nationale-Nederlanden": _nn,
     "Warta": _warta,
     "JustJoin.it": _justjoin,
