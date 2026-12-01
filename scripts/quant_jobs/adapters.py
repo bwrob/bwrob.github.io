@@ -201,10 +201,27 @@ _ENGINEERING_DOMAIN = (
     r"model\w* ryzyka|analit\w* portfel\w*)\b"
 )
 _ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
+# What a generic developer title must show in its description to count as quant
+# work. Trading infrastructure alone (order gateways, market data feeds, trading
+# platforms) is ordinary software engineering and does not qualify.
+_QUANT_DOMAIN = (
+    r"\b(?:quant(?:itative)? (?:risk )?"
+    r"(?:developer|development|engineer\w*|research|finance|models?|libraries|analytics)|"
+    r"market microstructure|capital markets risk|financial risk|"
+    r"(?:market|counterparty(?: credit)?) risk (?:models?|engines?|calculations?|"
+    r"analytics|measures?)|"
+    r"(?:algo(?:rithmic)?|systematic|quantitative|high[- ]frequency) trading "
+    r"(?:strategies|research|models?|signals?)|"
+    r"portfolio (?:analytics|construction|optimi[sz]ation)|"
+    r"derivatives? (?:pricing|analytics|valuation)|"
+    r"(?:pricing|valuation) (?:engines?|libraries|models?)|"
+    r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
+    r"xva|frtb|monte carlo|stochastic|"
+    r"model\w* ryzyka|analit\w* portfel\w*)\b"
+)
 _ENGINEERING_RESPONSIBILITIES = re.compile(
     r"\b(?:build\w*|develop(?:s|ed|ing)?|design\w*|implement\w*|maintain\w*|"
-    r"evolv\w*|work on|work within|budow\w*|tworz\w*)\b[^.!?]{0,120}"
-    + _ENGINEERING_DOMAIN,
+    r"evolv\w*|work on|work within|budow\w*|tworz\w*)\b[^.!?]{0,120}" + _QUANT_DOMAIN,
     re.IGNORECASE,
 )
 _INVESTMENT_ENGINEERING = re.compile(
@@ -229,13 +246,6 @@ _TRADING_PLATFORM = re.compile(
 )
 _TRADING_PLATFORM_DEVELOPER = re.compile(
     r"\b(?:developer|programist\w*|software engineer|technical (?:lead|consultant))\b",
-    re.IGNORECASE,
-)
-_TRADING_PLATFORM_WORK = re.compile(
-    r"\bmarket data and order entry systems\b|\benhanc\w* (?:\w+ )?trading platforms\b|"
-    r"\b(?:development|enhancement|maintenance|moderni[sz]ation)\b[^.!?]{0,130}"
-    r"\bcharles river (?:development (?:modules|components)|"
-    r"investment management suite)\b",
     re.IGNORECASE,
 )
 _RESEARCH_TITLE = re.compile(
@@ -309,7 +319,6 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
     text = " ".join(" ".join(parser.parts).split())
     if engineering and (
         _ENGINEERING_RESPONSIBILITIES.search(text)
-        or _TRADING_PLATFORM_WORK.search(text)
         or (_RISK_SOFTWARE_WORK.search(text) and _MARKETS_CONTEXT.search(text))
         or (
             _INVESTMENT_ENGINEERING.search(text)
