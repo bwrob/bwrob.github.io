@@ -139,6 +139,7 @@ _NOT_QUANT_TITLE = re.compile(
 _CATEGORIES = {
     "Model validation": re.compile(
         r"model validat\w+|model risk|model review|model assurance|"
+        r"model\w* governance and validation|"
         r"walidacj\w+\s+(?:\w+\s+)?model\w*|ryzyk\w*\s+model\w*",
         re.IGNORECASE,
     ),
@@ -153,7 +154,8 @@ _CATEGORIES = {
         r"\bcredit loss\b.*\b(?:model\w*|forecast\w*)\b|"
         r"\b(?:model\w*|scoring)\b.*\bifrs[ -]?9\b|"
         r"\bifrs[ -]?9\b.*\b(?:model\w*|scoring)\b|"
-        r"credit scenario|transaction monitoring model|"
+        r"credit scenario|loss model\w*|budow\w* model\w*|scenario engineering|"
+        r"counterparty credit risk|"
         r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
         r"model\w*\s+(?:kredytow|scoringow)\w*|test\w*\s+warunków\s+skrajnych|"
         r"data scientist.*ryzyk\w*|market risk analyst|"
@@ -162,7 +164,7 @@ _CATEGORIES = {
     ),
     "Quant research & analysis": re.compile(
         r"\bquant\b|\bquantitative\b|systematic research|systematic strategist|"
-        r"\balgorithmic trader\b|"
+        r"\balgorithmic trader\b|(?<!sales )\btrader\b|"
         r"algorithmic trading.*\b(?:analyst|researcher|trader)\b|"
         r"\b(?:analyst|researcher|trader)\b.*algorithmic trading|"
         r"microstructure researcher|kwantytatywn\w*|ilościow\w*.*ryzyk\w*",
@@ -170,7 +172,7 @@ _CATEGORIES = {
     ),
     "Actuarial & insurance pricing": re.compile(
         r"\bactuar\w*|\baktuar\w*|\btaryfikacj\w*|reinsurance pricing|"
-        r"insurance pricing|head of pricing",
+        r"insurance pricing|head of pricing|wycen\w*\s+produkt\w*",
         re.IGNORECASE,
     ),
 }
@@ -181,7 +183,7 @@ _ENGINEERING_TITLE = re.compile(
     r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering|"
     r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
-    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops|"
+    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops|technology|"
     r"machine learning)|\.net)"
     r"\s+engineer\b|\b(?:it analyst|engineer, (?:execution|trading)|"
     r"c\+\+(?:\s+\d+)? specialist)\b|"
@@ -191,7 +193,8 @@ _ENGINEERING_TITLE = re.compile(
 _ENGINEERING_DOMAIN = (
     r"\b(?:quant(?:itative)? (?:risk )?"
     r"(?:developer|development|engineer\w*|research|finance)|"
-    r"market (?:microstructure|data|making|risk)|capital markets risk|financial risk|"
+    r"market (?:microstructure|data|making|risk)|capital markets\s*[-\u2013]?\s*risk|"
+    r"financial (?:risk|markets)|risk (?:developer|platform)|"
     r"counterparty (?:credit )?risk|"
     r"(?:algo(?:rithmic)?|systematic|quantitative|electronic|high[- ]frequency|live|"
     r"active and ongoing) trading|"
@@ -214,7 +217,9 @@ _ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
 _QUANT_TITLE_DOMAIN = re.compile(
     r"\b(?:quant(?:itative)? (?:risk )?"
     r"(?:developer|development|engineer\w*|research|finance)|"
-    r"market microstructure|capital markets risk|financial risk|market risk|"
+    r"market microstructure|capital markets\s*[-\u2013]?\s*risk|financial risk|"
+    r"market risk|"
+    r"risk (?:developer|platform)|"
     r"counterparty (?:credit )?risk|"
     r"(?:algo(?:rithmic)?|systematic|quantitative|high[- ]frequency) trading|"
     r"portfolio (?:analytics|analysis|construction|optimi[sz]ation)|"
