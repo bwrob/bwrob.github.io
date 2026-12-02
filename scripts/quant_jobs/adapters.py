@@ -2257,6 +2257,15 @@ def _sap_search_page(
     return data["totalJobs"], data["jobSearchResult"]
 
 
+def _sap_start_date(row: dict[str, str]) -> str:
+    """Return the posting date of an SAP listing (``dd/mm/yyyy``) as ISO."""
+    try:
+        parsed = datetime.strptime(row.get("unifiedStandardStart", ""), "%d/%m/%Y")  # noqa: DTZ007
+    except ValueError:
+        return ""
+    return parsed.date().isoformat()
+
+
 def _standard_chartered() -> list[Job]:
     root = "https://jobs.standardchartered.com"
     jobs: dict[str, Job] = {}
@@ -2268,7 +2277,14 @@ def _standard_chartered() -> list[Job]:
             continue
         city = _polish_cities(", ".join(locations)) or "Poland"
         link = f"{root}/job/{row['unifiedUrlTitle']}/{row['id']}-en_GB/"
-        _add_job(jobs, "Standard Chartered", row["unifiedStandardTitle"], city, link)
+        _add_job(
+            jobs,
+            "Standard Chartered",
+            row["unifiedStandardTitle"],
+            city,
+            link,
+            updated=_sap_start_date(row),
+        )
     return list(jobs.values())
 
 
@@ -2289,6 +2305,7 @@ def _engie() -> list[Job]:
                 row["unifiedStandardTitle"],
                 location,
                 f"{root}/job/{path}/{row['id']}-en_US/",
+                updated=_sap_start_date(row),
             )
     return list(jobs.values())
 
