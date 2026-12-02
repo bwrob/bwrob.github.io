@@ -51,7 +51,7 @@ class Position:
     value_usd: float
 ```
 
-## The Initial `Portfolio` Class
+## The Initial Portfolio Class
 
 We start with a standard class definition. To index our strategy efficiently, we'll
 store the positions in a dictionary keyed by their symbol. We name it `_contents` to
@@ -104,7 +104,7 @@ except TypeError as e:
 
 To enable the `len()` function, we implement `__len__`.
 
-### `__len__`
+### Length
 
 ```{python}
 # Inheriting to add methods incrementally for this post
@@ -119,7 +119,7 @@ print(f"Portfolio size: {len(p)}")
 
 Now `len(p)` delegates to the underlying `self._contents` dictionary.
 
-### `__getitem__`
+### Item Access
 
 Instead of writing a custom `get_position()` helper, `__getitem__` allows instances to
 support Python's standard square bracket indexing: `portfolio["AAPL"]`.
@@ -144,7 +144,7 @@ expected to raise `KeyError` when a key does not exist. Returning `None` silentl
 bugs and causes confusing `AttributeError` failures downstream. If callers need a safe
 fallback without exceptions, provide an explicit `.get()` method.
 
-### Enabling Iteration: `__iter__`
+### Enabling Iteration
 
 Iterating through a collection is fundamental. Since we backed our portfolio with a
 dictionary, default iteration would just give us the keys (symbols). But when we loop
@@ -167,7 +167,7 @@ for pos in p:
 Now, `for pos in p` yields the positions directly. We have full control over the
 traversal.
 
-## Membership and Truthiness: `__contains__` and `__bool__`
+## Membership and Truthiness
 
 We can already check membership via `__iter__`, but that's O(N). Since we have a
 dictionary underneath, `__contains__` gives us O(1) lookup.
@@ -199,7 +199,7 @@ empty_p = Portfolio("Empty", ("Nobody",))
 print(f"Is empty_p truthy? {bool(empty_p)}")
 ```
 
-## Operator Overloading: `__add__` (Combining Portfolios)
+## Operator Overloading: Combining Portfolios
 
 In Python, objects can be combined using operators. If we have two portfolios, it makes
 intuitive sense to "add" them together using `+`.
@@ -244,7 +244,7 @@ print(f"Merged Portfolio: {p3}")
 print(f"Merged AAPL: {p3['AAPL']}")
 ```
 
-## String Representation: `__repr__` Vs `__str__`
+## String Representation: Repr Vs Str
 
 Finally, we need to decide how our portfolio presents itself to the world.
 

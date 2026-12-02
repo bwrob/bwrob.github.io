@@ -43,7 +43,7 @@ All technical blog posts reside in `posts/`, and course curricula reside in
 - **Drafts Drawer**: Staged drafts, benchmarks, and prototype notes live in
   `_drafts/`. When ready, promote them using `create-post-stub --from-drafts`.
 
-### Required Frontmatter (`index.qmd`)
+### Required Frontmatter
 
 ```yaml
 ---

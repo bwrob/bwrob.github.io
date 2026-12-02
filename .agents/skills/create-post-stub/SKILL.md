@@ -106,7 +106,7 @@ mkdir -p "$POST_DIR"
 cp .agents/skills/create-post-stub/resources/placeholder-cover.webp "$POST_DIR/cover.webp"
 ```
 
-#### 3. Render `index.qmd` from Template
+#### 3. Render the Post from the Template
 
 Copy and substitute variables from
 `.agents/skills/create-post-stub/resources/post-template.qmd`:
