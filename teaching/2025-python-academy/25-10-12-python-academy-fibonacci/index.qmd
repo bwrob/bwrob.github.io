@@ -178,9 +178,7 @@ def fibonacci_iterative(n: int) -> int:
 ```
 
 This is a clean, linear-time $O(n)$ solution with constant $O(1)$ space. As we will see
-in the benchmarks, while matrix exponentiation can reduce time complexity to
-$O(\log n)$, a tight iterative loop in Python or Numba is hard to beat for practical
-integer sizes.
+in the benchmarks, a tight iterative loop is hard to beat for practical integer sizes.
 
 ## Performance Comparison
 
@@ -192,7 +190,6 @@ It allows us to easily benchmark different functions over a range of input sizes
 # | code-summary: "Show the code"
 
 import perfplot
-import numpy as np
 
 
 def fibonacci_internal_cached_decorator(n: int) -> int:
@@ -213,21 +210,7 @@ def fibonacci_internal_cached_decorator(n: int) -> int:
 
     return helper(n)
 
-
-def fibonacci_linalg_numpy(n):
-    """Calculate the nth Fibonacci number using matrix exponentiation with NumPy."""
-
-    if n <= 0:
-        return 0
-    if n == 1:
-        return 1
-
-    Q = np.array([[1, 1], [1, 0]], dtype=np.uint64)
-    result_matrix = np.linalg.matrix_power(Q, n - 1)  # <1>
-    return result_matrix[0, 0]
 ```
-
-1. Binary matrix exponentiation reduces theoretical time complexity to $O(\log n)$.
 
 ```{python}
 # | code-fold: true
@@ -253,33 +236,6 @@ perfplot.show(
     logx=False,
     logy=True,
 )
-```
-
-There are more advanced techniques and algorithms to compute Fibonacci numbers, below is
-a sneak peek for the future at a more efficient method: matrix exponentiation with
-NumPy.
-
-```{python}
-# | code-fold: true
-# | code-summary: "Show the code"
-perfplot.show(
-    setup=lambda n: n,
-    kernels=[
-        fibonacci_iterative,
-        fibonacci_linalg_numpy,
-    ],
-    n_range=[2**i for i in range(10)],
-    xlabel="n",
-    labels=[
-        "iterative (native)",
-        "matrix (numpy linalg)",
-    ],
-    equality_check=False,
-    show_progress=False,
-    logx=False,
-    logy=True,
-)
-
 ```
 
 In the [next post](../25-10-23-python-academy-functions-closures-decorators/), we'll use
