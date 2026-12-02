@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from scripts.quant_jobs.adapters import ADAPTERS, SOURCE_ERRORS
+from scripts.quant_jobs.adapters import ADAPTERS, SOURCE_ERRORS, set_unfiltered
 from scripts.quant_jobs.models import Job, Source
 
 LOGGER = logging.getLogger(__name__)
@@ -110,8 +111,17 @@ def main(
     previous: Annotated[
         Path | None, typer.Option(help="Previously published snapshot.")
     ] = None,
+    *,
+    unfiltered: Annotated[
+        bool,
+        typer.Option(
+            help="Review mode: keep every listing, labelled Unmatched or Excluded "
+            "when the heuristics reject it. Never publish this output."
+        ),
+    ] = False,
 ) -> None:
     """Refresh each board independently and retain its last good results on failure."""
+    set_unfiltered(enabled=unfiltered)
     # One timestamp for the whole run, so a run crossing midnight UTC stamps
     # every board, and the archive file, with the same day.
     now = datetime.now(UTC).isoformat(timespec="seconds")
@@ -129,6 +139,14 @@ def main(
     for name, source in snapshot.items():
         status = "stale" if source["stale"] else "fresh"
         typer.echo(f"{name}: {len(source['jobs'])} matches ({status})")
+    if unfiltered:
+        counts = Counter(
+            job["category"] for source in snapshot.values() for job in source["jobs"]
+        )
+        typer.echo("\nUnfiltered review, listings per category:")
+        for category, count in counts.most_common():
+            typer.echo(f"  {category}: {count}")
+        return
     report(alerts(last, snapshot, now), weak_matches(snapshot))
 
 

@@ -369,7 +369,24 @@ def _description_category(title: str, description: str, *, engineering: bool) ->
     return ""
 
 
+UNFILTERED = False
+"""Keep every listing, labelled by what the heuristics made of it (review mode)."""
+
+
+def set_unfiltered(*, enabled: bool) -> None:
+    """Turn review mode on or off for every adapter."""
+    global UNFILTERED  # noqa: PLW0603
+    UNFILTERED = enabled
+
+
 def _category(title: str, *, description: str = "") -> str:
+    category = _heuristic_category(title, description=description)
+    if category or not UNFILTERED:
+        return category
+    return "Excluded" if _NOT_QUANT_TITLE.search(title) else "Unmatched"
+
+
+def _heuristic_category(title: str, *, description: str = "") -> str:
     if _NOT_QUANT_TITLE.search(title):
         return ""
     engineering = bool(_ENGINEERING_TITLE.search(title))
@@ -1491,7 +1508,7 @@ def _yard() -> list[Job]:
         url = f"{root}{link[1]}"
         title = unescape(heading[1]).strip()
         description = ""
-        if _ENGINEERING_TITLE.search(title) and not _category(title):
+        if _ENGINEERING_TITLE.search(title) and not _heuristic_category(title):
             try:
                 detail = _get(url)
                 _, marker, body = detail.partition(
@@ -1594,7 +1611,7 @@ def _verita() -> list[Job]:
             title = unescape(cast("dict[str, str]", row["title"])["rendered"])
             date = cast("str", row["date"])[:10]
             city = _polish_cities(place.get("city", "")) or "Poland"
-            if not _category(title) and _ENGINEERING_TITLE.search(title):
+            if not _heuristic_category(title) and _ENGINEERING_TITLE.search(title):
                 pending.append(
                     (title, city, url, date, pool.submit(_verita_description, url))
                 )
@@ -1687,7 +1704,11 @@ def _mindbox() -> list[Job]:
                     continue
                 title = unescape(heading[1]).strip()
                 city = _polish_cities(location[1])
-                if city and not _category(title) and _ENGINEERING_TITLE.search(title):
+                if (
+                    city
+                    and not _heuristic_category(title)
+                    and _ENGINEERING_TITLE.search(title)
+                ):
                     pending.append(
                         (
                             title,

@@ -133,6 +133,13 @@ A daily tracker of Polish quant, risk, and actuarial job listings, published at
 - `scripts/quant_jobs/render.py` and `trends.py`: the page, the RSS feed, and the
   Stats charts. Run them with `python -m scripts.quant_jobs.<module>`.
 
+### Reviewing the Heuristics
+
+`poe review-jobs` fetches every board without the quant filter and writes
+`/tmp/jobs-unfiltered.json`. Rejected listings get the category `Unmatched`, or
+`Excluded` when the not-quant title rule caught them. It never writes the published
+snapshot, so never deploy its output.
+
 ### Data and History
 
 - Snapshots live only on `gh-pages`, under `quant-jobs-watch/public/`:
