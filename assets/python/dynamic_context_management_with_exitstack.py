@@ -6,7 +6,7 @@ from enum import StrEnum
 from logging import getLogger
 from uuid import uuid4
 
-import pandas as pd
+import polars as pl
 
 logger = getLogger(__name__)
 
@@ -148,7 +148,7 @@ def analysis_results(
     *,
     analysis_uuid: str,
     portfolio_uuid: str,
-) -> pd.DataFrame:
+) -> pl.DataFrame:
     """Mock running the analysis on given portfolio.
 
     Returns empty dataframe.
@@ -161,10 +161,10 @@ def analysis_results(
     """
     msg = f"Running analysis {analysis_uuid} on portfolio {portfolio_uuid}."
     logger.info(msg)
-    return pd.DataFrame()
+    return pl.DataFrame()
 
 
-def run_analysis() -> pd.DataFrame:
+def run_analysis() -> pl.DataFrame:
     """Mock running the analysis using with clauses."""
     with (
         otc_products() as otc_uuid,
@@ -183,7 +183,7 @@ def run_analysis() -> pd.DataFrame:
         )
 
 
-def run_analysis_with_exit_stack() -> pd.DataFrame:
+def run_analysis_with_exit_stack() -> pl.DataFrame:
     """Mock running the analysis using exit stack."""
     with ExitStack() as stack:
         otc_uuid = stack.enter_context(otc_products())
@@ -208,7 +208,7 @@ def run_analysis_with_exit_stack() -> pd.DataFrame:
 def run_analysis_with_exit_stack_2(
     *,
     clean_up: bool = True,
-) -> pd.DataFrame:
+) -> pl.DataFrame:
     """Mock running the analysis using exit stack.
 
     Args:
@@ -243,7 +243,7 @@ def run_analysis_with_exit_stack_2(
 def run_analysis_with_exit_stack_3(
     *,
     clean_up: bool = True,
-) -> pd.DataFrame:
+) -> pl.DataFrame:
     """Mock running the analysis for multiple portfolios using exit stack.
 
     Args:
@@ -275,7 +275,7 @@ def run_analysis_with_exit_stack_3(
             )
             for portfolio_uuid in portfolio_uuids
         ]
-        results = pd.concat(result_parts)
+        results = pl.concat(result_parts)
 
         if not clean_up:
             _ = stack.pop_all()

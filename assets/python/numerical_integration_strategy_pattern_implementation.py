@@ -141,15 +141,12 @@ class Integrator:
 if __name__ == "__main__":
     # The example usage of the `Integrator` class.
 
-    from scipy.integrate import quad
-
     start, end = 0, np.pi / 2.0
 
     def f(x: float) -> float:  # noqa: D103
         return np.sin(x) + np.cos(x)
 
-    scipy_quad, err = quad(f, start, end)
-    logger.info(scipy_quad)
+    logger.info("Exact value: 2.0")
 
     integrator = Integrator(
         f,
