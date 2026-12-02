@@ -220,14 +220,14 @@ No stress or complexity here, to run the analysis we need to specify which analy
 run on which portfolio.
 
 ```{python}
-import pandas as pd
+import polars as pl
 
 
 def analysis_results(
     *,
     analysis_uuid: str,
     portfolio_uuid: str,
-) -> pd.DataFrame:
+) -> pl.DataFrame:
     """Mock running the analysis.
 
     Args:
@@ -235,7 +235,7 @@ def analysis_results(
         portfolio_uuid: Uuid of the portfolio.
     """
     print(f"Running analysis {analysis_uuid} on portfolio {portfolio_uuid}.")
-    return pd.DataFrame()
+    return pl.DataFrame()
 ```
 
 ## Running Mock Risk Analysis
@@ -435,7 +435,7 @@ def run_analysis_with_exit_stack(clean_up: bool = True):
             )
             for portfolio_uuid in portfolio_uuids
         ]
-        results = pd.concat(result_parts)
+        results = pl.concat(result_parts)
 
         if not clean_up:
             _ = stack.pop_all()

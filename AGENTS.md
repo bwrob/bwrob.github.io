@@ -155,9 +155,10 @@ snapshot, so never deploy its output.
 
 GitHub runs schedules from the default branch, which is `main` and holds only
 `.github/workflows/jobs-panel-refresh.yml`. It runs at 04:00 UTC and calls
-`deploy.yml@quarto-main`. A push to `quarto-main` rebuilds the page from the last `jobs.json` on
-`gh-pages` (`JOBS_PANEL_REUSE=1`): it fetches no board and writes no snapshot. Only the
-daily run fetches. A daily run goes red after publishing when a source looks broken.
+`deploy.yml@quarto-main`. A push to `quarto-main` rebuilds the page from the last
+`jobs.json` on `gh-pages` (`JOBS_PANEL_REUSE=1`): it fetches no board and writes no
+snapshot. Only the daily run fetches. A daily run goes red after publishing when a
+source looks broken.
 
 ### Access Policy
 
