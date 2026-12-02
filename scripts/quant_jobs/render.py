@@ -202,29 +202,18 @@ def options(values: dict[str, str]) -> str:
     )
 
 
-def tracked_long_enough(source: Source, now: datetime) -> bool:
-    """Whether a source has a full window of first-seen history."""
-    since = source.get("tracked_since")
-    return bool(since) and now - datetime.fromisoformat(since) >= NEW_WINDOW
-
-
 def is_new(job: Job, source: Source, now: datetime) -> bool:
     """Whether the listing's date falls within the last week.
 
     Boards that publish a posting date use it. Otherwise the first-seen date
-    counts, but only once the source has a week of history, and never for
-    listings already on the board when tracking began.
+    counts, but never for listings already on the board when tracking began.
     """
     cutoff = (now - NEW_WINDOW).date().isoformat()
     if job["updated"]:
         return job["updated"] >= cutoff
     first_seen = job.get("first_seen", "")
     since = source.get("tracked_since", "")
-    return (
-        tracked_long_enough(source, now)
-        and first_seen > since[:10]
-        and first_seen >= cutoff
-    )
+    return first_seen > since[:10] and first_seen >= cutoff
 
 
 PAGE_URL = "https://bwrob.dev/quant-jobs-watch/"

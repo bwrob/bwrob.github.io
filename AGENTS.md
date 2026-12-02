@@ -141,7 +141,7 @@ A daily tracker of Polish quant, risk, and actuarial job listings, published at
 - A second run on the same UTC day overwrites that day's file: the latest wins.
 - `first_seen` is the date a listing first appeared. `tracked_since` is when a
   source's history began. Listings already there on that day are baseline and never
-  count as New, and first-seen based New tags wait a week after a source starts.
+  count as New. Later listings count as New for a week from the date seen.
 - Trends are computed from the snapshots when the page is rendered.
 
 ### Schedule
