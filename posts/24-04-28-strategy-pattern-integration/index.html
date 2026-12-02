@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-539786d0436c64e5bfb8d368241a5b32.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-480c2f5f2ca236c7402ee78f087fc85e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -472,7 +472,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="cover.jpg" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Numerical integration schemes"><img src="cover.jpg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Numerical integration schemes"></a></p>
+<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Numerical integration schemes"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Numerical integration schemes"></a></p>
 </figure>
 </div>
 <figcaption>Numerical integration schemes</figcaption>
@@ -492,7 +492,7 @@ window.Quarto = {
 </section>
 <section id="strategy-pattern" class="level2">
 <h2 class="anchored" data-anchor-id="strategy-pattern">Strategy Pattern</h2>
-<p>We know the stage now — one problem statement, multiple strategies to tackle. Important observation here is that we don’t actually care which one is used. When you substitute the integral value to client code — a formula or further algorithm — it’s irrelevant how it was computed, as long its correct to required level of accuracy. This means that the problem should be decoupled from algorithms to solve it. We should target a implementation where you can state a problem <em>Calculate the integral of</em> <span class="math inline">\(\\sin(x)\)</span> <em>from</em> <span class="math inline">\(0\)</span> <em>to</em> <span class="math inline">\(\\pi\)</span> and then just throw different algorithms at it to obtain a solution. So let’s get coding!</p>
+<p>We know the stage now — one problem statement, multiple strategies to tackle. An important observation is that we do not care which numerical method is used. When you pass the integral value to client code — a formula or downstream algorithm — how the system computed it is irrelevant, as long as it satisfies the required level of accuracy. This means the problem should be decoupled from the algorithms that solve it. We want an implementation where you can state a problem (<em>Calculate the integral of</em> <span class="math inline">\(\\sin(x)\)</span> <em>from</em> <span class="math inline">\(0\)</span> <em>to</em> <span class="math inline">\(\\pi\)</span>) and apply different algorithms to solve it. So let’s get coding!</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -510,7 +510,7 @@ Note
 <section id="abstract-schema" class="level2">
 <h2 class="anchored" data-anchor-id="abstract-schema">Abstract Schema</h2>
 <p>Each scheme that we’d come up with, even the most complex ones, would have the same main purpose — ‘integrate’. To make the implementation for it, we create a template class that all concrete schemes will inherit from.</p>
-<div id="6831b4d4" class="cell" data-execution_count="1">
+<div id="811c4827" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">from</span> abc <span class="im">import</span> ABC, abstractmethod</span>
@@ -534,7 +534,7 @@ Note
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="5" data-code-annotation="1"><code>ABC</code> defines abstract classes, serving as a template. Concrete subclasses inherit from it; abstract classes cannot be instantiated.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="5" data-code-annotation="1"><code>ABC</code> defines abstract classes that serve as templates. Concrete subclasses inherit from it, while abstract classes cannot be instantiated directly.</span>
 </dd>
 <dt data-target-cell="annotated-cell-1" data-target-annotation="2">2</dt>
 <dd>
@@ -560,12 +560,12 @@ Note
 <p>It’s the simplest way of estimating the area under a curve you can think of — cover it with smaller and smaller rectangles with the value of a function at the leftmost point as height constant width.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="../../assets/images/posts/24-04-28-strategy-pattern-integration/Rectangle_rule.gif" class="img-fluid figure-img" style="width:100.0%"></p>
+<p><img src="../../assets/images/posts/24-04-28-strategy-pattern-integration/Rectangle_rule.webp" class="img-fluid figure-img" style="width:100.0%"></p>
 <figcaption>Approximation of an integral via rectangle rule</figcaption>
 </figure>
 </div>
 <p>Implementing this idea is trivial when using <a href="https://numpy.org/">NumPy</a>, but let’s add some syntactic sugar so the class is sweeter to work with.</p>
-<div id="5be6eaa3" class="cell" data-execution_count="2">
+<div id="52c9094e" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -616,7 +616,7 @@ Note
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="4">4</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="20" data-code-annotation="4"><code>integrate</code> performs the calculation: linear spacing, function evaluation, and summing area elements.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="20" data-code-annotation="4"><code>integrate</code> executes the algorithm: generates linearly spaced points, evaluates the integrand, and sums the area elements.</span>
 </dd>
 </dl>
 </div>
@@ -624,8 +624,8 @@ Note
 </section>
 <section id="simple-monte-carlo" class="level3">
 <h3 class="anchored" data-anchor-id="simple-monte-carlo">Simple Monte Carlo</h3>
-<p>This guy sounds fancy with its luxurious Monaco vibes, but it’s just a peasant in a nice suit. Instead of looking at equaly-spaced points, we shuffle them from uniform distribution on the interval of integration. We calculate the integrand function values at those points and sum them up. Then multiply the sum by the average distance between points and through the magic of probability theory (and not opening actual probability textbook in 10 years) you get a good probabilistic estimator of the integral value. The implementation is analogous to the <code>RectangleScheme</code>.</p>
-<div id="6ddc2ed1" class="cell" data-execution_count="3">
+<p>This guy sounds fancy with its luxurious Monaco vibes, but it’s just a peasant in a nice suit. Instead of looking at equally-spaced points, we shuffle them from uniform distribution on the interval of integration. We calculate the integrand function values at those points and sum them up. Then multiply the sum by the average distance between points and through the magic of probability theory (and not opening actual probability textbook in 10 years) you get a good probabilistic estimator of the integral value. The implementation is analogous to the <code>RectangleScheme</code>.</p>
+<div id="56b4b7d5" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> Optional</span>
@@ -696,7 +696,7 @@ Note
 <section id="integrator" class="level2">
 <h2 class="anchored" data-anchor-id="integrator">Integrator</h2>
 <p>What’s left is to have a way of defining the problem to solve and define how our schemes (strategies) interact with it.</p>
-<div id="c7a167c3" class="cell" data-execution_count="4">
+<div id="2ff125e3" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-4"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-4-1"><a href="#annotated-cell-4-1" aria-label="1"></a><span class="co">"""An integrator class that allows to perform integration using different schemas."""</span></span>
@@ -755,7 +755,7 @@ Note
 <section id="lets-integrate" class="level2">
 <h2 class="anchored" data-anchor-id="lets-integrate">Let’s Integrate</h2>
 <p>Ok, now to the integrating! Let’s set up the stage:</p>
-<div id="4543fadb" class="cell" data-execution_count="5">
+<div id="c067ad35" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a>start, end <span class="op">=</span> <span class="dv">0</span>, np.pi <span class="op">/</span> <span class="fl">2.0</span></span>
@@ -766,37 +766,25 @@ Note
 </details>
 </div>
 <p>Excited? Don’t be… yet.</p>
-<p>We should get some benchmark value first. As none of us would bother to integrate this by hand, we’ll use SciPy. Unexpectedly (SciPy uses C and Fortran underneath), we get the result in a breeze and it is very close to <a href="https://www.wolframalpha.com/input?i=integrate+sin%28x%29+%2B+cos%28x%29+over+0+to+pi%2F2">actual value of 2.0</a>.</p>
-<div id="fd623354" class="cell" data-execution_count="6">
-<details open="" class="code-fold">
-<summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="im">from</span> scipy.integrate <span class="im">import</span> quad</span>
-<span id="cb2-2"><a href="#cb2-2" aria-label="2"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-label="3"></a>scipy_quad, err <span class="op">=</span> quad(f, start, end)</span>
-<span id="cb2-4"><a href="#cb2-4" aria-label="4"></a><span class="bu">print</span>(scipy_quad)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</details>
-<div class="cell-output cell-output-stdout">
-<pre><code>1.9999999999999998</code></pre>
-</div>
-</div>
+<p>We should get some benchmark value first. Luckily, this one integrates by hand: the antiderivative of <span class="math inline">\(\sin x + \cos x\)</span> is <span class="math inline">\(\sin x - \cos x\)</span>, so the exact value is <span class="math inline">\((1 - 0) - (0 - 1) = 2\)</span> (<a href="https://www.wolframalpha.com/input?i=integrate+sin%28x%29+%2B+cos%28x%29+over+0+to+pi%2F2">Wolfram Alpha agrees</a>).</p>
 <p>Now let’s use our <code>Integrator</code> class and see.</p>
-<div id="049676fb" class="cell" data-execution_count="7">
+<div id="0460c7c7" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a>integrator <span class="op">=</span> Integrator(</span>
-<span id="cb4-2"><a href="#cb4-2" aria-label="2"></a>    f,</span>
-<span id="cb4-3"><a href="#cb4-3" aria-label="3"></a>    interval_start<span class="op">=</span>start,</span>
-<span id="cb4-4"><a href="#cb4-4" aria-label="4"></a>    interval_end<span class="op">=</span>end,</span>
-<span id="cb4-5"><a href="#cb4-5" aria-label="5"></a>)</span>
-<span id="cb4-6"><a href="#cb4-6" aria-label="6"></a></span>
-<span id="cb4-7"><a href="#cb4-7" aria-label="7"></a>iterations <span class="op">=</span> [<span class="dv">2</span><span class="op">**</span>i <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">0</span>, <span class="dv">21</span>, <span class="dv">5</span>)]</span>
-<span id="cb4-8"><a href="#cb4-8" aria-label="8"></a>rectangle_results <span class="op">=</span> [integrator(RectangleScheme(steps<span class="op">=</span>i)) <span class="cf">for</span> i <span class="kw">in</span> iterations]</span>
-<span id="cb4-9"><a href="#cb4-9" aria-label="9"></a>mc_results <span class="op">=</span> [</span>
-<span id="cb4-10"><a href="#cb4-10" aria-label="10"></a>    integrator(MonteCarloScheme(random_points<span class="op">=</span>i)) <span class="cf">for</span> i <span class="kw">in</span> iterations</span>
-<span id="cb4-11"><a href="#cb4-11" aria-label="11"></a>]</span>
-<span id="cb4-12"><a href="#cb4-12" aria-label="12"></a></span>
-<span id="cb4-13"><a href="#cb4-13" aria-label="13"></a><span class="bu">print</span>(<span class="ss">f"Rectangle scheme results:</span><span class="ch">\n</span><span class="sc">{</span>rectangle_results<span class="sc">}</span><span class="ss">."</span>)</span>
-<span id="cb4-14"><a href="#cb4-14" aria-label="14"></a><span class="bu">print</span>(<span class="ss">f"Monte Carlo scheme results:</span><span class="ch">\n</span><span class="sc">{</span>mc_results<span class="sc">}</span><span class="ss">."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a>integrator <span class="op">=</span> Integrator(</span>
+<span id="cb2-2"><a href="#cb2-2" aria-label="2"></a>    f,</span>
+<span id="cb2-3"><a href="#cb2-3" aria-label="3"></a>    interval_start<span class="op">=</span>start,</span>
+<span id="cb2-4"><a href="#cb2-4" aria-label="4"></a>    interval_end<span class="op">=</span>end,</span>
+<span id="cb2-5"><a href="#cb2-5" aria-label="5"></a>)</span>
+<span id="cb2-6"><a href="#cb2-6" aria-label="6"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-label="7"></a>iterations <span class="op">=</span> [<span class="dv">2</span><span class="op">**</span>i <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">0</span>, <span class="dv">21</span>, <span class="dv">5</span>)]</span>
+<span id="cb2-8"><a href="#cb2-8" aria-label="8"></a>rectangle_results <span class="op">=</span> [integrator(RectangleScheme(steps<span class="op">=</span>i)) <span class="cf">for</span> i <span class="kw">in</span> iterations]</span>
+<span id="cb2-9"><a href="#cb2-9" aria-label="9"></a>mc_results <span class="op">=</span> [</span>
+<span id="cb2-10"><a href="#cb2-10" aria-label="10"></a>    integrator(MonteCarloScheme(random_points<span class="op">=</span>i)) <span class="cf">for</span> i <span class="kw">in</span> iterations</span>
+<span id="cb2-11"><a href="#cb2-11" aria-label="11"></a>]</span>
+<span id="cb2-12"><a href="#cb2-12" aria-label="12"></a></span>
+<span id="cb2-13"><a href="#cb2-13" aria-label="13"></a><span class="bu">print</span>(<span class="ss">f"Rectangle scheme results:</span><span class="ch">\n</span><span class="sc">{</span>rectangle_results<span class="sc">}</span><span class="ss">."</span>)</span>
+<span id="cb2-14"><a href="#cb2-14" aria-label="14"></a><span class="bu">print</span>(<span class="ss">f"Monte Carlo scheme results:</span><span class="ch">\n</span><span class="sc">{</span>mc_results<span class="sc">}</span><span class="ss">."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Using Rectangle schema with 1 steps.
@@ -812,7 +800,7 @@ Using Monte Carlo schema with 1048576 random points.
 Rectangle scheme results:
 [np.float64(1.5707963267948966), np.float64(1.986172817555692), np.float64(1.9995804632216618), np.float64(1.9999869013603688), np.float64(1.9999995906791064)].
 Monte Carlo scheme results:
-[np.float64(1.9090181082516768), np.float64(2.0326418966261413), np.float64(1.9864796407984007), np.float64(2.00008414937565), np.float64(1.9997837198557311)].</code></pre>
+[np.float64(2.2127473213094304), np.float64(2.033839875913596), np.float64(2.0032481720054918), np.float64(2.000139553352465), np.float64(1.9999829003316958)].</code></pre>
 </div>
 </div>
 <p>The convergence of these simple numerical implementations is relatively slow. For production systems, intensive numerical integration is offloaded to vectorized C/Rust extensions or compiled with Numba. Furthermore, production libraries like SciPy employ adaptive quadrature algorithms refined over decades.</p>
