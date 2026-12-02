@@ -191,7 +191,6 @@ It allows us to easily benchmark different functions over a range of input sizes
 # | code-fold: true
 # | code-summary: "Show the code"
 
-import numba
 import perfplot
 import numpy as np
 
@@ -215,11 +214,6 @@ def fibonacci_internal_cached_decorator(n: int) -> int:
     return helper(n)
 
 
-fibonacci_iterative_jit = numba.njit(fibonacci_iterative)
-
-_ = fibonacci_iterative_jit(10)  # <1>
-
-
 def fibonacci_linalg_numpy(n):
     """Calculate the nth Fibonacci number using matrix exponentiation with NumPy."""
 
@@ -229,12 +223,11 @@ def fibonacci_linalg_numpy(n):
         return 1
 
     Q = np.array([[1, 1], [1, 0]], dtype=np.uint64)
-    result_matrix = np.linalg.matrix_power(Q, n - 1)  # <2>
+    result_matrix = np.linalg.matrix_power(Q, n - 1)  # <1>
     return result_matrix[0, 0]
 ```
 
-1. Warm-up call to trigger JIT compilation before benchmarking.
-2. Binary matrix exponentiation reduces theoretical time complexity to $O(\log n)$.
+1. Binary matrix exponentiation reduces theoretical time complexity to $O(\log n)$.
 
 ```{python}
 # | code-fold: true
@@ -263,8 +256,8 @@ perfplot.show(
 ```
 
 There are more advanced techniques and algorithms to compute Fibonacci numbers, below is
-a sneak peek for the future at two more efficient methods: using Numba's JIT compilation
-and matrix exponentiation with NumPy.
+a sneak peek for the future at a more efficient method: matrix exponentiation with
+NumPy.
 
 ```{python}
 # | code-fold: true
@@ -273,14 +266,12 @@ perfplot.show(
     setup=lambda n: n,
     kernels=[
         fibonacci_iterative,
-        fibonacci_iterative_jit,
         fibonacci_linalg_numpy,
     ],
     n_range=[2**i for i in range(10)],
     xlabel="n",
     labels=[
         "iterative (native)",
-        "iterative (numba jit)",
         "matrix (numpy linalg)",
     ],
     equality_check=False,
