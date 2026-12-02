@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import datetime
+import datetime as dt
 import re
 import shutil
 import sys
@@ -109,14 +109,14 @@ def validate_slug(slug: str) -> None:
         raise ValueError(msg)
 
 
-def resolve_post_date(date_str: str | None) -> datetime.date:
+def resolve_post_date(date_str: str | None) -> dt.date:
     """Parse string date or return today's date."""
     if date_str:
         try:
-            return datetime.date.fromisoformat(date_str)
+            return dt.date.fromisoformat(date_str)
         except ValueError:
             sys.exit(f"Error: Invalid date format '{date_str}'. Expected YYYY-MM-DD.")
-    return datetime.datetime.now(tz=datetime.UTC).date()
+    return dt.datetime.now(tz=dt.UTC).date()
 
 
 def validate_categories(categories: list[str]) -> None:

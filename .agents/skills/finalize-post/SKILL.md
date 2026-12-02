@@ -46,6 +46,7 @@ Read `posts/<post-slug>/index.qmd`:
 In `posts/<post-slug>/index.qmd` frontmatter (and `index-pl.qmd` if bilingual):
 
 1. Remove `draft: true` (or change to `draft: false`).
+
 2. Update `date-modified` to today's date:
 
    ```yaml

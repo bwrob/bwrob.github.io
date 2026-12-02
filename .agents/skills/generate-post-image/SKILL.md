@@ -20,8 +20,10 @@ the **[Style Guide](./references/style-guide.md)**.
 - **Destination File Path**: Must **always** be placed directly inside the post folder:
   `posts/<post-slug>/cover.webp`. Never place covers in `assets/` or other shared
   directories.
+
 - **Dimensions & Format**: **900 × 600** pixels (3:2 horizontal aspect ratio), WebP
   format optimized at quality ~85 (target file size: 20–60 KB).
+
 - **Frontmatter Configuration**: `posts/<post-slug>/index.qmd` must declare:
 
   ```yaml
