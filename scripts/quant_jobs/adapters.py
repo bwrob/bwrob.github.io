@@ -111,14 +111,25 @@ class Preload(HTMLParser):
             self.data = attributes.get("value")
 
 
+# Shared CI runner addresses hit rate limits that a home connection never sees.
+RETRY_DELAYS = (5, 15, 40)
+
+
 def _get(
     url: str, headers: dict[str, str] | None = None, *, data: bytes | None = None
 ) -> str:
     request = Request(  # noqa: S310  # Fixed HTTPS boards.
         url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})}
     )
-    with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
-        return response.read().decode("utf-8-sig")
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
+                return response.read().decode("utf-8-sig")
+        except HTTPError as error:
+            if error.code not in (429, 503) or delay is None:
+                raise
+            time.sleep(delay)
+    raise AssertionError  # pragma: no cover
 
 
 def _ubs_data(params: dict[str, str]) -> dict[str, object]:
@@ -1099,26 +1110,31 @@ def _workday_request(url: str, *, payload: str = "") -> str:
         raise OSError(msg)
     post = ["--header", "Content-Type: application/json", "--data", payload]
     # The Workday endpoint can rate-limit the Python HTTP client.
-    result = subprocess.run(  # noqa: S603  # Fixed command and public host.
-        [
-            curl,
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--max-time",
-            "15",
-            "--user-agent",
-            USER_AGENT,
-            *(post if payload else []),
-            url,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode:
-        raise OSError(result.stderr.strip())
-    return result.stdout
+    for delay in (*RETRY_DELAYS, None):
+        result = subprocess.run(  # noqa: S603  # Fixed command and public host.
+            [
+                curl,
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--max-time",
+                "15",
+                "--user-agent",
+                USER_AGENT,
+                *(post if payload else []),
+                url,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not result.returncode:
+            return result.stdout
+        throttled = any(code in result.stderr for code in ("429", "503"))
+        if delay is None or not throttled:
+            raise OSError(result.stderr.strip())
+        time.sleep(delay)
+    raise AssertionError  # pragma: no cover
 
 
 class WorkdayFacet(TypedDict):
@@ -3015,8 +3031,12 @@ def _met_group() -> list[Job]:
 
 def _deloitte_page(keyword: str, offset: int) -> tuple[int, list[str]]:
     root = "https://apply.deloittece.com/en_US/careers/SearchJobs"
-    html = _get(f"{root}/{quote(keyword)}/?jobRecordsPerPage=10&jobOffset={offset}")
-    total = re.search(r"Displaying\s+\d+\s*-\s*\d+\s+of\s+([\d,]+)\s+results", html)
+    url = f"{root}/{quote(keyword)}/?jobRecordsPerPage=10&jobOffset={offset}"
+    html = _get(url)
+    # A single page of results says "10 results" rather than "Displaying 1 - 10 of N".
+    total = re.search(
+        r"(?:Displaying\s+\d+\s*-\s*\d+\s+of\s+)?([\d,]+)\s+results\s*</div>", html
+    )
     if not total:
         if not offset and "No jobs found" in html:
             return 0, []

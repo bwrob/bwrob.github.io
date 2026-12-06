@@ -128,7 +128,7 @@ def main(
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         pending = {
             name: pool.submit(_refresh, name, adapter, last.get(name), now)
             for name, adapter in ADAPTERS.items()
