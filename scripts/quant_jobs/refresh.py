@@ -17,6 +17,10 @@ from scripts.quant_jobs.models import Job, Source
 
 LOGGER = logging.getLogger(__name__)
 STALE_DAYS = 3
+# Boards that turn away GitHub's runners but serve ordinary visitors. Per the
+# access policy they stay unfetched in CI and show as Unavailable, so their
+# staleness raises no alert. A drop in listings still does.
+CI_BLOCKED = frozenset({"Respect Energy"})
 DROP_MIN_PREVIOUS = 6
 DROP_RATIO = 0.5
 
@@ -93,6 +97,8 @@ def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> li
     for name, source in snapshot.items():
         before = len(last[name]["jobs"]) if name in last else 0
         after = len(source["jobs"])
+        if source["stale"] and name in CI_BLOCKED:
+            continue
         if source["stale"]:
             checked = source["checked"]
             age = (today - datetime.fromisoformat(checked)).days if checked else None

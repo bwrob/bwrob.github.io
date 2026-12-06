@@ -119,8 +119,11 @@ RETRY_AFTER_MAX = 120
 THROTTLED = (429, 503)
 # Workday serves many employers from one cluster (wd1, wd3, ...): pace each one.
 WORKDAY_GAP = 1.0
-_workday_next: dict[str, float] = {}
-_workday_lock = Lock()
+# Hosts that several boards share, and the gap between requests to each.
+# Pracuj.pl turns away bursts with 403 Forbidden.
+HOST_GAPS = {"www.pracuj.pl": 2.0}
+_next_start: dict[str, float] = {}
+_pace_lock = Lock()
 
 
 def _backoff(delay: float, retry_after: str | None = None) -> None:
@@ -130,15 +133,20 @@ def _backoff(delay: float, retry_after: str | None = None) -> None:
     time.sleep(delay * random.uniform(1, 1.5))  # noqa: S311  # Jitter, not crypto.
 
 
+def _pace(key: str, gap: float) -> None:
+    """Start at most one request per gap for each key, across all threads."""
+    with _pace_lock:
+        now = time.monotonic()
+        start = max(now, _next_start.get(key, 0.0))
+        _next_start[key] = start + gap
+    time.sleep(start - now)
+
+
 def _workday_pace(url: str) -> None:
     """Start at most one request per WORKDAY_GAP on each Workday cluster."""
     host = urlsplit(url).hostname or ""
     cluster = host.split(".")[1] if host.count(".") >= 2 else host  # noqa: PLR2004
-    with _workday_lock:
-        now = time.monotonic()
-        start = max(now, _workday_next.get(cluster, 0.0))
-        _workday_next[cluster] = start + WORKDAY_GAP
-    time.sleep(start - now)
+    _pace(f"workday:{cluster}", WORKDAY_GAP)
 
 
 def _get(
@@ -147,7 +155,10 @@ def _get(
     request = Request(  # noqa: S310  # Fixed HTTPS boards.
         url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})}
     )
+    host = urlsplit(url).hostname or ""
     for delay in (*RETRY_DELAYS, None):
+        if gap := HOST_GAPS.get(host):
+            _pace(host, gap)
         try:
             with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
                 return response.read().decode("utf-8-sig")
@@ -2255,7 +2266,6 @@ def _pracuj(employer: str, keyword: str, company: str) -> list[Job]:
                     updated="",
                     url=url,
                 )
-        time.sleep(1)  # Stay polite: one search page per second.
     if not postings:
         msg = f"{employer} has no listings on Pracuj.pl"
         raise ValueError(msg)
