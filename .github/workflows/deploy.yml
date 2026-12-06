@@ -103,6 +103,7 @@ jobs:
             git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1
           fi
           git show origin/gh-pages:quant-jobs-watch/public/jobs.json > "$JOBS_PANEL_PREVIOUS" 2>/dev/null || true
+          git show origin/gh-pages:quant-jobs-watch/public/verdicts.json > "$JOBS_PANEL_VERDICTS" 2>/dev/null || true
           mkdir -p "$JOBS_PANEL_SNAPSHOTS"
           # Fail loudly rather than silently restart the snapshot archive.
           if git cat-file -e origin/gh-pages:quant-jobs-watch/public/snapshots 2>/dev/null; then
@@ -112,6 +113,7 @@ jobs:
           uvx --from poethepoet poe build-jobs-panel
         env:
           JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
+          JOBS_PANEL_VERDICTS: ${{ runner.temp }}/jobs-panel-verdicts.json
           JOBS_PANEL_SNAPSHOTS: ${{ runner.temp }}/jobs-panel-snapshots
           JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt
           # Only the daily run fetches the boards; a push reuses the last data.

@@ -146,6 +146,9 @@ snapshot, so never deploy its output.
   `jobs.json` is the latest, and `snapshots/YYYY-MM-DD.json` is one file per UTC day.
   The deploy restores them before each build. Never rebuild without them.
 - A second run on the same UTC day overwrites that day's file: the latest wins.
+- `verdicts.json` sits next to `jobs.json`. It records what each listing's
+  description said, so each description is read once and not every day. A
+  verdict expires after 30 days. Any change to `adapters.py` clears the file.
 - `first_seen` is the date a listing first appeared. `tracked_since` is when a
   source's history began. Listings already there on that day are baseline and never
   count as New. Later listings count as New for a week from the date seen.

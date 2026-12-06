@@ -37,11 +37,18 @@ cp assets/logo/logo_full.webp "$build_dir/panel/logo.webp"
 cp assets/logo/favicon.webp "$build_dir/panel/favicon.webp"
 cp assets/logo/quant-jobs-social.png "$build_dir/panel/social.png"
 mkdir -p -- "$build_dir/panel/public"
+# Description verdicts carry over between runs, rebuilds included, so each
+# listing's description is read once rather than every day.
+verdicts="$build_dir/panel/public/verdicts.json"
+previous_verdicts=${JOBS_PANEL_VERDICTS:-$output/public/verdicts.json}
+if [ -s "$previous_verdicts" ]; then
+  cp -- "$previous_verdicts" "$verdicts"
+fi
 if [ "$reuse" = 1 ]; then
   cp -- "$previous_jobs" "$build_dir/panel/public/jobs.json"
 else
   uv run --locked --with playwright==1.65.2 python -m scripts.quant_jobs.refresh "$build_dir/panel/public/jobs.json" \
-    --previous "$previous_jobs"
+    --previous "$previous_jobs" --verdicts "$verdicts"
 fi
 
 # Keep every day's full snapshot; trends are computed from the archive.

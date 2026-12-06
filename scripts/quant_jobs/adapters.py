@@ -11,7 +11,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from html import unescape
 from html.parser import HTMLParser
@@ -148,11 +148,30 @@ def board_budget(seconds: float) -> Generator[None]:
         _deadline.reset(token)
 
 
+class BudgetExceededError(TimeoutError):
+    """A board ran past its time budget; retrying it soon would not help."""
+
+
 def _check_budget() -> None:
     deadline = _deadline.get()
     if deadline is not None and time.monotonic() > deadline:
         msg = "board time budget used up"
-        raise TimeoutError(msg)
+        raise BudgetExceededError(msg)
+
+
+def is_transient(error: BaseException) -> bool:
+    """Tell whether a failed board is worth another try later in the run."""
+    if isinstance(error, BudgetExceededError):
+        return False
+    if isinstance(error, HTTPError):
+        return error.code in RETRYABLE_STATUS
+    if isinstance(error, (URLError, TimeoutError, ConnectionError)):
+        return True
+    # Workday requests go through curl, which reports the status in its message.
+    if status := re.search(r"returned error: (\d{3})", str(error)):
+        return int(status[1]) in RETRYABLE_STATUS
+    exit_code = re.match(r"curl: \((\d+)\)", str(error))
+    return exit_code is not None and int(exit_code[1]) in CURL_NETWORK_ERRORS
 
 
 class ContextPool(ThreadPoolExecutor):
@@ -479,6 +498,53 @@ def set_unfiltered(*, enabled: bool) -> None:
     UNFILTERED = enabled
 
 
+# What a listing's description said about it, kept between runs so that each
+# board's descriptions are read once rather than every day.
+VERDICT_DAYS = 30
+
+
+class Verdict(TypedDict):
+    """The category a description gave a listing ("" if rejected), and when."""
+
+    category: str
+    checked: str
+
+
+_verdicts: dict[str, Verdict] = {}
+_verdict_lock = Lock()
+
+
+def set_verdicts(verdicts: dict[str, Verdict]) -> None:
+    """Use these stored verdicts, and record new ones into the same mapping."""
+    global _verdicts  # noqa: PLW0603
+    _verdicts = verdicts
+
+
+def _verdict_key(job: Job) -> str:
+    return f"{job['url']}\n{job['title']}"
+
+
+def _cached_verdict(job: Job) -> str | None:
+    if UNFILTERED:
+        return None
+    with _verdict_lock:
+        entry = _verdicts.get(_verdict_key(job))
+    if entry is None:
+        return None
+    oldest = datetime.now(UTC).date() - timedelta(days=VERDICT_DAYS)
+    if datetime.fromisoformat(entry["checked"]).date() < oldest:
+        return None
+    return entry["category"]
+
+
+def _remember_verdict(job: Job, category: str) -> None:
+    if UNFILTERED:
+        return
+    today = datetime.now(UTC).date().isoformat()
+    with _verdict_lock:
+        _verdicts[_verdict_key(job)] = Verdict(category=category, checked=today)
+
+
 def _category(title: str, *, description: str = "") -> str:
     category = _heuristic_category(title, description=description)
     if category or not UNFILTERED:
@@ -533,6 +599,12 @@ def _classify_postings(
                     _RESEARCH_TITLE,
                 )
             ):
+                if (cached := _cached_verdict(job)) is not None:
+                    if cached:
+                        job["category"] = cached
+                        job["weak"] = True
+                        jobs[job["url"]] = job
+                    continue
                 pending.append((job, pool.submit(read_description, job["url"])))
         for job, detail in pending:
             try:
@@ -546,6 +618,7 @@ def _classify_postings(
                 jobs[job["url"]] = job
                 continue
             category = _category(job["title"], description=description)
+            _remember_verdict(job, category)
             if category:
                 job["category"] = category
                 job["weak"] = True
@@ -564,13 +637,18 @@ def _read_html_description(url: str) -> str:
     )
 
 
-def _html_description(url: str) -> str:
+def _or_empty(read: Callable[[str], str], url: str) -> str:
     """Read a listing page, or return nothing when it cannot be read."""
     try:
-        return _read_html_description(url)
+        return read(url)
     except SOURCE_ERRORS as error:
         LOGGER.warning("Could not check listing description for %s: %s", url, error)
         return ""
+
+
+def _html_description(url: str) -> str:
+    """Read a listing page, or return nothing when it cannot be read."""
+    return _or_empty(_read_html_description, url)
 
 
 def _ubs_listing(link_id: str) -> list[UbsSearchJob]:
@@ -2007,11 +2085,11 @@ def _commerzbank() -> list[Job]:
                 url=url.geturl(),
                 updated=row["published_date"][:10],
             )
-    description = cache(_html_description)
+    description = cache(_read_html_description)
     selected = _classify_postings(jobs.values(), description)
     for job in selected.values():
         parser = DescriptionText()
-        parser.feed(description(job["url"]))
+        parser.feed(_or_empty(description, job["url"]))
         text = " ".join(" ".join(parser.parts).split())
         work_location = re.search(r"\bhybrid in ([^.!?]{1,60})", text, re.IGNORECASE)
         if work_location:
@@ -2815,14 +2893,14 @@ def _ergo_technology_services() -> list[Job]:
         if page >= int(page_count[2]):
             break
         page += 1
-    description = cache(_html_description)
+    description = cache(_read_html_description)
     selected = _classify_postings(postings.values(), description)
     jobs: dict[str, Job] = {}
     for job in selected.values():
         application = next(
             (
                 link
-                for link in _links(description(job["url"]))
+                for link in _links(_or_empty(description, job["url"]))
                 if link.startswith(
                     "https://system.erecruiter.pl/FormTemplates/RecruitmentForm.aspx?"
                 )

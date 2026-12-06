@@ -1,9 +1,12 @@
 """Offline tests for the Quant Jobs Watch fetch and refresh logic."""
 
+import json
 import threading
 import time
+from collections import Counter
 from email.message import Message
 from io import BytesIO
+from pathlib import Path
 from typing import Self
 from urllib.error import HTTPError
 
@@ -245,3 +248,111 @@ def test_workday_retries_by_failure(
     with pytest.raises(OSError, match="curl"):
         adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
     assert len(calls) == attempts
+
+
+def test_verdict_cache_skips_known_descriptions() -> None:
+    """A stored verdict replaces the description fetch, match or not."""
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    matched, rejected, new = _job("u1"), _job("u2"), _job("u3")
+    adapters.set_verdicts(
+        {
+            adapters._verdict_key(matched): {"category": "Quant Dev", "checked": today},
+            adapters._verdict_key(rejected): {"category": "", "checked": today},
+        }
+    )
+    fetched: list[str] = []
+
+    def read(url: str) -> str:
+        fetched.append(url)
+        return "nothing quantitative here"
+
+    try:
+        jobs = adapters._classify_postings([matched, rejected, new], read)
+    finally:
+        adapters.set_verdicts({})
+    assert fetched == ["u3"]
+    assert jobs["u1"]["category"] == "Quant Dev"
+    assert jobs["u1"].get("weak") is True
+    assert "u2" not in jobs
+
+
+def test_failed_fetch_is_not_remembered_as_a_rejection() -> None:
+    """Only a description that was read becomes a verdict."""
+    store: dict[str, adapters.Verdict] = {}
+    adapters.set_verdicts(store)
+
+    def unreadable(_: str) -> str:
+        raise TimeoutError
+
+    try:
+        adapters._classify_postings([_job("u1")], unreadable)
+        adapters._classify_postings([_job("u2")], lambda _: "plain web work")
+    finally:
+        adapters.set_verdicts({})
+    assert list(store) == [adapters._verdict_key(_job("u2"))]
+
+
+def test_saved_verdicts_expire_and_reset_with_the_heuristics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old verdicts are dropped on save; a heuristics change discards them all."""
+    path = tmp_path / "verdicts.json"
+    refresh.save_verdicts(
+        path,
+        {
+            "fresh": {"category": "", "checked": "2026-12-01"},
+            "old": {"category": "", "checked": "2026-10-01"},
+        },
+        "2026-12-06T04:17:00+00:00",
+    )
+    assert list(refresh.load_verdicts(path)) == ["fresh"]
+    monkeypatch.setattr(refresh, "_verdicts_version", lambda: "changed")
+    assert refresh.load_verdicts(path) == {}
+
+
+@pytest.mark.parametrize(
+    ("error", "transient"),
+    [
+        (OSError("curl: (22) The requested URL returned error: 429"), True),
+        (OSError("curl: (28) Operation timed out after 15001 milliseconds"), True),
+        (OSError("curl: (22) The requested URL returned error: 404"), False),
+        (_http_error(503), True),
+        (_http_error(403), False),
+        (TimeoutError(), True),
+        (adapters.BudgetExceededError(), False),
+        (ValueError("Deloitte did not return pagination"), False),
+    ],
+)
+def test_transient_failures(error: Exception, *, transient: bool) -> None:
+    """Rate limits and network trouble are worth a later try; the rest are not."""
+    assert adapters.is_transient(error) is transient
+
+
+def test_second_pass_retries_only_transient_failures(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A rate-limited board is fetched again; a broken board is not."""
+    calls: Counter[str] = Counter()
+
+    def limited_once() -> list[Job]:
+        calls["limited"] += 1
+        if calls["limited"] == 1:
+            raise _http_error(429)
+        return [_job("u1", title="Quant Analyst", category="Quant")]
+
+    def broken() -> list[Job]:
+        calls["broken"] += 1
+        msg = "layout changed"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(refresh, "ADAPTERS", {"A": limited_once, "B": broken})
+    monkeypatch.setattr(refresh, "RETRY_PASS_DELAY_SECONDS", 0)
+    monkeypatch.setattr(refresh.time, "sleep", lambda _: None)
+    monkeypatch.delenv("JOBS_PANEL_ALERTS", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    output = tmp_path / "jobs.json"
+    refresh.main(output)
+    assert calls == {"limited": 2, "broken": 1}
+    snapshot = json.loads(output.read_text(encoding="utf-8"))
+    assert snapshot["A"]["stale"] is False
+    assert snapshot["B"]["stale"] is True

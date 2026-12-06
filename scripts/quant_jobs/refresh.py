@@ -1,22 +1,29 @@
 """Refresh every board and write the Jobs Panel snapshot."""
 
+import hashlib
 import json
 import logging
 import os
+import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from scripts.quant_jobs import adapters
 from scripts.quant_jobs.adapters import (
     ADAPTERS,
     SOURCE_ERRORS,
+    VERDICT_DAYS,
+    Verdict,
     board_budget,
+    is_transient,
     set_unfiltered,
+    set_verdicts,
 )
 from scripts.quant_jobs.models import Job, Source
 
@@ -30,6 +37,9 @@ BOARD_BUDGET_SECONDS = 300
 # staleness raises no alert. A drop in listings still does.
 CI_BLOCKED = frozenset({"Respect Energy"})
 DROP_MIN_PREVIOUS = 6
+# Boards refused by a rate limit or a network error get one more try once every
+# other board is done: the refusals come and go within minutes.
+RETRY_PASS_DELAY_SECONDS = 90
 DROP_RATIO = 0.5
 
 
@@ -77,8 +87,11 @@ def _resolve_unchecked(
 
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None, now: str
-) -> Source:
-    """Fetch one board, stamped with the run's single UTC timestamp."""
+) -> tuple[Source, bool]:
+    """Fetch one board, stamped with the run's single UTC timestamp.
+
+    Also tell whether a failure looked temporary and is worth another try.
+    """
     try:
         with board_budget(BOARD_BUDGET_SECONDS):
             fetched = adapter()
@@ -89,15 +102,58 @@ def _refresh(
         )
     except SOURCE_ERRORS as error:
         LOGGER.warning("%s refresh failed: %s", name, error)
-        return (
+        stale: Source = (
             {**previous, "stale": True}
             if previous
             else Source(jobs=[], checked="", stale=True)
         )
+        return stale, is_transient(error)
     _carry_first_seen(jobs, previous, now[:10])
     # First-seen dates are only meaningful from the first run that recorded them.
     tracked_since = (previous or {}).get("tracked_since") or now
-    return Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
+    fresh = Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
+    return fresh, False
+
+
+def _refresh_all(
+    names: list[str], last: dict[str, Source], now: str, *, workers: int
+) -> dict[str, tuple[Source, bool]]:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = {
+            name: pool.submit(_refresh, name, ADAPTERS[name], last.get(name), now)
+            for name in names
+        }
+        return {name: future.result() for name, future in pending.items()}
+
+
+def _verdicts_version() -> str:
+    """Name the heuristics in use: any change to the adapters resets the cache."""
+    source = Path(adapters.__file__).read_bytes()
+    return hashlib.sha256(source).hexdigest()[:16]
+
+
+def load_verdicts(path: Path | None) -> dict[str, Verdict]:
+    """Read stored description verdicts, unless the heuristics have changed."""
+    if path is None or not path.is_file() or not path.stat().st_size:
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("version") != _verdicts_version():
+        LOGGER.info("Heuristics changed: reading every description again")
+        return {}
+    return data["verdicts"]
+
+
+def save_verdicts(path: Path, verdicts: dict[str, Verdict], now: str) -> None:
+    """Write the verdicts, dropping those too old to be trusted."""
+    oldest = (datetime.fromisoformat(now) - timedelta(days=VERDICT_DAYS)).date()
+    kept = {
+        key: verdict
+        for key, verdict in sorted(verdicts.items())
+        if datetime.fromisoformat(verdict["checked"]).date() >= oldest
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"version": _verdicts_version(), "verdicts": kept}
+    path.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> list[str]:
@@ -162,21 +218,31 @@ def main(
             "when the heuristics reject it. Never publish this output."
         ),
     ] = False,
+    verdicts: Annotated[
+        Path | None,
+        typer.Option(
+            help="Description verdicts kept between runs: read, then updated."
+        ),
+    ] = None,
 ) -> None:
     """Refresh each board independently and retain its last good results on failure."""
     set_unfiltered(enabled=unfiltered)
+    known_verdicts = load_verdicts(verdicts)
+    set_verdicts(known_verdicts)
     # One timestamp for the whole run, so a run crossing midnight UTC stamps
     # every board, and the archive file, with the same day.
     now = datetime.now(UTC).isoformat(timespec="seconds")
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        pending = {
-            name: pool.submit(_refresh, name, adapter, last.get(name), now)
-            for name, adapter in ADAPTERS.items()
-        }
-        snapshot = {name: future.result() for name, future in pending.items()}
+    results = _refresh_all(list(ADAPTERS), last, now, workers=4)
+    if retry := [name for name, (_, transient) in results.items() if transient]:
+        typer.echo(f"Trying again in {RETRY_PASS_DELAY_SECONDS} s: {', '.join(retry)}")
+        time.sleep(RETRY_PASS_DELAY_SECONDS)
+        results |= _refresh_all(retry, last, now, workers=2)
+    snapshot = {name: source for name, (source, _) in results.items()}
+    if verdicts is not None and not unfiltered:
+        save_verdicts(verdicts, known_verdicts, now)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
     for name, source in snapshot.items():
