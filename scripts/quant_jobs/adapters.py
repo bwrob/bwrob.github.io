@@ -2,6 +2,7 @@
 
 import json
 import logging
+import random
 import re
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from functools import cache
 from html import unescape
 from html.parser import HTMLParser
 from importlib import import_module
+from threading import Lock
 from typing import NotRequired, TypedDict, cast, override
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
@@ -113,6 +115,30 @@ class Preload(HTMLParser):
 
 # Shared CI runner addresses hit rate limits that a home connection never sees.
 RETRY_DELAYS = (5, 15, 40)
+RETRY_AFTER_MAX = 120
+THROTTLED = (429, 503)
+# Workday serves many employers from one cluster (wd1, wd3, ...): pace each one.
+WORKDAY_GAP = 1.0
+_workday_next: dict[str, float] = {}
+_workday_lock = Lock()
+
+
+def _backoff(delay: float, retry_after: str | None = None) -> None:
+    """Wait before a retry, honouring Retry-After and spreading out the threads."""
+    if retry_after and retry_after.isdigit():
+        delay = max(delay, min(int(retry_after), RETRY_AFTER_MAX))
+    time.sleep(delay * random.uniform(1, 1.5))  # noqa: S311  # Jitter, not crypto.
+
+
+def _workday_pace(url: str) -> None:
+    """Start at most one request per WORKDAY_GAP on each Workday cluster."""
+    host = urlsplit(url).hostname or ""
+    cluster = host.split(".")[1] if host.count(".") >= 2 else host  # noqa: PLR2004
+    with _workday_lock:
+        now = time.monotonic()
+        start = max(now, _workday_next.get(cluster, 0.0))
+        _workday_next[cluster] = start + WORKDAY_GAP
+    time.sleep(start - now)
 
 
 def _get(
@@ -126,9 +152,9 @@ def _get(
             with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
                 return response.read().decode("utf-8-sig")
         except HTTPError as error:
-            if error.code not in (429, 503) or delay is None:
+            if error.code not in THROTTLED or delay is None:
                 raise
-            time.sleep(delay)
+            _backoff(delay, error.headers.get("Retry-After"))
     raise AssertionError  # pragma: no cover
 
 
@@ -451,7 +477,17 @@ def _classify_postings(
             ):
                 pending.append((job, pool.submit(read_description, job["url"])))
         for job, detail in pending:
-            category = _category(job["title"], description=detail.result())
+            try:
+                description = detail.result()
+            except SOURCE_ERRORS as error:
+                # Let the refresh keep the last known category for this listing.
+                LOGGER.warning(
+                    "Could not check description for %s: %s", job["url"], error
+                )
+                job["unchecked"] = True
+                jobs[job["url"]] = job
+                continue
+            category = _category(job["title"], description=description)
             if category:
                 job["category"] = category
                 job["weak"] = True
@@ -459,16 +495,21 @@ def _classify_postings(
     return jobs
 
 
+def _read_html_description(url: str) -> str:
+    html = _get(url, {"User-Agent": USER_AGENT})
+    main = re.search(r"<main\b[^>]*>(.*?)</main>", html, re.DOTALL | re.IGNORECASE)
+    return re.sub(
+        r"<(script|style|nav)\b[^>]*>.*?</\1>",
+        " ",
+        main[1] if main else html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+
 def _html_description(url: str) -> str:
+    """Read a listing page, or return nothing when it cannot be read."""
     try:
-        html = _get(url, {"User-Agent": USER_AGENT})
-        main = re.search(r"<main\b[^>]*>(.*?)</main>", html, re.DOTALL | re.IGNORECASE)
-        return re.sub(
-            r"<(script|style|nav)\b[^>]*>.*?</\1>",
-            " ",
-            main[1] if main else html,
-            flags=re.DOTALL | re.IGNORECASE,
-        )
+        return _read_html_description(url)
     except SOURCE_ERRORS as error:
         LOGGER.warning("Could not check listing description for %s: %s", url, error)
         return ""
@@ -831,14 +872,8 @@ def _hsbc() -> list[Job]:
 
 def _hsbc_description(url: str) -> str:
     endpoint = url.replace("/careers/job/", "/api/apply/v2/jobs/", 1)
-    try:
-        data = json.loads(_get(endpoint, {"User-Agent": USER_AGENT}))
-        return cast("str", data["job_description"])
-    except SOURCE_ERRORS as error:
-        LOGGER.warning(
-            "Could not check HSBC listing description for %s: %s", url, error
-        )
-        return ""
+    data = json.loads(_get(endpoint, {"User-Agent": USER_AGENT}))
+    return cast("str", data["job_description"])
 
 
 def _oracle_page(portal: str, site: str, offset: int) -> tuple[int, list[BnyPosition]]:
@@ -1111,6 +1146,7 @@ def _workday_request(url: str, *, payload: str = "") -> str:
     post = ["--header", "Content-Type: application/json", "--data", payload]
     # The Workday endpoint can rate-limit the Python HTTP client.
     for delay in (*RETRY_DELAYS, None):
+        _workday_pace(url)
         result = subprocess.run(  # noqa: S603  # Fixed command and public host.
             [
                 curl,
@@ -1130,10 +1166,10 @@ def _workday_request(url: str, *, payload: str = "") -> str:
         )
         if not result.returncode:
             return result.stdout
-        throttled = any(code in result.stderr for code in ("429", "503"))
+        throttled = any(f"error: {code}" in result.stderr for code in THROTTLED)
         if delay is None or not throttled:
             raise OSError(result.stderr.strip())
-        time.sleep(delay)
+        _backoff(delay)
     raise AssertionError  # pragma: no cover
 
 
@@ -1176,16 +1212,17 @@ def _workday_page(
 
 
 def _workday_description(url: str) -> str:
-    try:
-        detail = json.loads(_workday_request(url))
-        return cast("str", detail["jobPostingInfo"]["jobDescription"])
-    except SOURCE_ERRORS as error:
-        LOGGER.warning("Could not check Workday description for %s: %s", url, error)
-        return ""
+    detail = json.loads(_workday_request(url))
+    return cast("str", detail["jobPostingInfo"]["jobDescription"])
 
 
 def _workday_locations(url: str) -> str:
-    data = json.loads(_workday_request(url))["jobPostingInfo"]
+    """List a posting's Polish cities, or nothing when its details cannot be read."""
+    try:
+        data = json.loads(_workday_request(url))["jobPostingInfo"]
+    except SOURCE_ERRORS as error:
+        LOGGER.warning("Could not check Workday locations for %s: %s", url, error)
+        return ""
     return _polish_cities(
         ", ".join([data["location"], *(data.get("additionalLocations") or [])])
     )
@@ -1345,7 +1382,7 @@ def _warta() -> list[Job]:
     if not postings:
         msg = "Warta listing rows missing"
         raise ValueError(msg)
-    return list(_classify_postings(postings, _html_description).values())
+    return list(_classify_postings(postings, _read_html_description).values())
 
 
 def _ig_group() -> list[Job]:
@@ -2079,7 +2116,7 @@ def _successfactors(employer: str, root: str, query: str) -> list[Job]:
             )
         if last >= total:
             return list(
-                _classify_postings(postings.values(), _html_description).values()
+                _classify_postings(postings.values(), _read_html_description).values()
             )
         offset = last
 
@@ -2114,7 +2151,7 @@ def _michael_page() -> list[Job]:
                 updated="",
                 url=url,
             )
-    return list(_classify_postings(postings.values(), _html_description).values())
+    return list(_classify_postings(postings.values(), _read_html_description).values())
 
 
 def _millennium() -> list[Job]:
@@ -2252,7 +2289,7 @@ def _pekao() -> list[Job]:
                 updated="",
                 url=url,
             )
-    return list(_classify_postings(postings.values(), _html_description).values())
+    return list(_classify_postings(postings.values(), _read_html_description).values())
 
 
 def _nordea() -> list[Job]:
@@ -2446,7 +2483,7 @@ def _stratslab() -> list[Job]:
         )
         for link, title in listings.items()
     )
-    return list(_classify_postings(postings, _html_description).values())
+    return list(_classify_postings(postings, _read_html_description).values())
 
 
 def _cantor() -> list[Job]:
@@ -2645,7 +2682,7 @@ def _erecruiter(employer: str, cfg: str) -> list[Job]:
             )
         if page >= listing.pages:
             return _merge_erecruiter_locations(
-                _classify_postings(postings.values(), _html_description)
+                _classify_postings(postings.values(), _read_html_description)
             )
         page += 1
 
@@ -3078,7 +3115,7 @@ def _deloitte() -> list[Job]:
                         updated="",
                         url=link,
                     )
-    return list(_classify_postings(postings.values(), _html_description).values())
+    return list(_classify_postings(postings.values(), _read_html_description).values())
 
 
 def _bream_trading() -> list[Job]:
@@ -3121,7 +3158,7 @@ def _vistulo() -> list[Job]:
         for link, title in _links(html).items()
         if re.fullmatch(r"/roles/[0-9a-f-]{36}/[\w-]+/", link)
     )
-    return list(_classify_postings(postings, _html_description).values())
+    return list(_classify_postings(postings, _read_html_description).values())
 
 
 def _capco() -> list[Job]:

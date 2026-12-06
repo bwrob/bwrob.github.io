@@ -15,6 +15,8 @@ class Job(TypedDict):
     early_career: NotRequired[bool]
     first_seen: NotRequired[str]
     weak: NotRequired[bool]
+    # Set by adapters when the description could not be read; never published.
+    unchecked: NotRequired[bool]
 
 
 class Source(TypedDict):

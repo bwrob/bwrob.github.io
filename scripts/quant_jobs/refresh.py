@@ -38,13 +38,40 @@ def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> N
         )
 
 
+def _resolve_unchecked(
+    name: str, jobs: list[Job], previous: Source | None
+) -> list[Job]:
+    """Keep a listing whose description could not be read if it was listed before.
+
+    Its category comes from the last snapshot. A listing never seen before cannot
+    be classified, so it waits for the next run.
+    """
+    known = {job["url"]: job for job in previous["jobs"]} if previous else {}
+    kept: list[Job] = []
+    dropped = 0
+    for job in jobs:
+        if job.pop("unchecked", False):
+            if (last := known.get(job["url"])) is None:
+                dropped += 1
+                continue
+            job["category"] = last["category"]
+            if last.get("weak"):
+                job["weak"] = True
+        kept.append(job)
+    if dropped:
+        LOGGER.warning("%s: %d new listings left unclassified", name, dropped)
+    return kept
+
+
 def _refresh(
     name: str, adapter: Callable[[], list[Job]], previous: Source | None, now: str
 ) -> Source:
     """Fetch one board, stamped with the run's single UTC timestamp."""
     try:
         jobs = sorted(
-            adapter(), key=lambda job: (job["updated"], job["title"]), reverse=True
+            _resolve_unchecked(name, adapter(), previous),
+            key=lambda job: (job["updated"], job["title"]),
+            reverse=True,
         )
     except SOURCE_ERRORS as error:
         LOGGER.warning("%s refresh failed: %s", name, error)
