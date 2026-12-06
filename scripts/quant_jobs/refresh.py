@@ -12,11 +12,19 @@ from typing import Annotated
 
 import typer
 
-from scripts.quant_jobs.adapters import ADAPTERS, SOURCE_ERRORS, set_unfiltered
+from scripts.quant_jobs.adapters import (
+    ADAPTERS,
+    SOURCE_ERRORS,
+    board_budget,
+    set_unfiltered,
+)
 from scripts.quant_jobs.models import Job, Source
 
 LOGGER = logging.getLogger(__name__)
 STALE_DAYS = 3
+# A board still fetching after this long counts as stale, so one slow board
+# cannot push the whole run past the job's time limit.
+BOARD_BUDGET_SECONDS = 300
 # Boards that turn away GitHub's runners but serve ordinary visitors. Per the
 # access policy they stay unfetched in CI and show as Unavailable, so their
 # staleness raises no alert. A drop in listings still does.
@@ -72,8 +80,10 @@ def _refresh(
 ) -> Source:
     """Fetch one board, stamped with the run's single UTC timestamp."""
     try:
+        with board_budget(BOARD_BUDGET_SECONDS):
+            fetched = adapter()
         jobs = sorted(
-            _resolve_unchecked(name, adapter(), previous),
+            _resolve_unchecked(name, fetched, previous),
             key=lambda job: (job["updated"], job["title"]),
             reverse=True,
         )

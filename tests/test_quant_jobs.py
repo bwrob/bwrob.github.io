@@ -175,3 +175,73 @@ def test_deloitte_reads_both_result_counts(
     html = f'<div class="list-controls__text__legend">{legend}\n</div>{card}'
     monkeypatch.setattr(adapters, "_get", lambda *_, **__: html)
     assert adapters._deloitte_page("Credit Risk", 0) == (total, ["card"])
+
+
+def test_get_retries_network_errors_fewer_times(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A timeout is retried, but less often than a rate limit."""
+    calls: list[str] = []
+
+    def timeout(*_: object, **__: object) -> _Response:
+        calls.append("timeout")
+        raise TimeoutError
+
+    monkeypatch.setattr(adapters, "urlopen", timeout)
+    with pytest.raises(TimeoutError):
+        adapters._get("https://example.com")
+    assert len(calls) == adapters.NETWORK_RETRIES + 1
+
+
+def test_board_budget_stops_requests_and_reaches_worker_threads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Once a board's budget is used up, its requests fail, in pool threads too."""
+    monkeypatch.setattr(adapters, "urlopen", lambda *_, **__: _Response(b"ok"))
+    with adapters.board_budget(-1), adapters.ContextPool(max_workers=2) as pool:
+        with pytest.raises(TimeoutError):
+            adapters._get("https://example.com")
+        with pytest.raises(TimeoutError):
+            pool.submit(adapters._get, "https://example.com").result()
+    assert adapters._get("https://example.com") == "ok"
+
+
+def test_wd3_cluster_gets_a_longer_gap(no_sleep: list[float]) -> None:
+    """The busiest Workday cluster is paced more slowly than the others."""
+    for _ in range(2):
+        adapters._workday_pace("https://simcorp.wd3.myworkdayjobs.com/x")
+    for _ in range(2):
+        adapters._workday_pace("https://aviva.wd1.myworkdayjobs.com/x")
+    assert [round(wait) for wait in no_sleep] == [0, 3, 0, 1]
+
+
+class _Completed:
+    def __init__(self, code: int, stderr: str = "") -> None:
+        self.returncode = code
+        self.stderr = stderr
+        self.stdout = "{}"
+
+
+@pytest.mark.parametrize(
+    ("failure", "attempts"),
+    [
+        (_Completed(22, "curl: (22) The requested URL returned error: 429"), 4),
+        (_Completed(22, "curl: (22) The requested URL returned error: 504"), 4),
+        (_Completed(28, "curl: (28) Operation timed out"), 3),
+        (_Completed(22, "curl: (22) The requested URL returned error: 404"), 1),
+    ],
+)
+def test_workday_retries_by_failure(
+    monkeypatch: pytest.MonkeyPatch, failure: _Completed, attempts: int
+) -> None:
+    """Rate limits and gateway errors retry fully, timeouts less, a 404 never."""
+    calls: list[int] = []
+
+    def run(*_: object, **__: object) -> _Completed:
+        calls.append(failure.returncode)
+        return failure
+
+    monkeypatch.setattr(adapters.subprocess, "run", run)
+    with pytest.raises(OSError, match="curl"):
+        adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
+    assert len(calls) == attempts

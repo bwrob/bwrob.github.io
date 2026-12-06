@@ -7,8 +7,10 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from datetime import UTC, datetime
 from functools import cache
 from html import unescape
@@ -16,7 +18,7 @@ from html.parser import HTMLParser
 from importlib import import_module
 from threading import Lock
 from typing import NotRequired, TypedDict, cast, override
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
@@ -116,9 +118,16 @@ class Preload(HTMLParser):
 # Shared CI runner addresses hit rate limits that a home connection never sees.
 RETRY_DELAYS = (5, 15, 40)
 RETRY_AFTER_MAX = 120
-THROTTLED = (429, 503)
+RETRYABLE_STATUS = (429, 502, 503, 504)
+# Timeouts and dropped connections get fewer retries than a rate limit: a host
+# that is down should not use up the board's time budget.
+NETWORK_RETRIES = 2
+# curl exit codes for DNS, connect, timeout, TLS handshake, empty reply, receive.
+CURL_NETWORK_ERRORS = frozenset({6, 7, 28, 35, 52, 56})
 # Workday serves many employers from one cluster (wd1, wd3, ...): pace each one.
+# wd3 hosts six of the boards and still answered 429 at one request a second.
 WORKDAY_GAP = 1.0
+WORKDAY_GAPS = {"wd3": 3.0}
 # Hosts that several boards share, and the gap between requests to each.
 # Pracuj.pl turns away bursts with 403 Forbidden.
 HOST_GAPS = {"www.pracuj.pl": 2.0}
@@ -126,11 +135,44 @@ _next_start: dict[str, float] = {}
 _pace_lock = Lock()
 
 
+_deadline: ContextVar[float | None] = ContextVar("board_deadline", default=None)
+
+
+@contextmanager
+def board_budget(seconds: float) -> Generator[None]:
+    """Make every request of one board fail once the board has run this long."""
+    token = _deadline.set(time.monotonic() + seconds)
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def _check_budget() -> None:
+    deadline = _deadline.get()
+    if deadline is not None and time.monotonic() > deadline:
+        msg = "board time budget used up"
+        raise TimeoutError(msg)
+
+
+class ContextPool(ThreadPoolExecutor):
+    """A thread pool whose tasks run within the submitter's board budget."""
+
+    @override
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        return super().submit(copy_context().run, fn, *args, **kwargs)
+
+
 def _backoff(delay: float, retry_after: str | None = None) -> None:
     """Wait before a retry, honouring Retry-After and spreading out the threads."""
     if retry_after and retry_after.isdigit():
         delay = max(delay, min(int(retry_after), RETRY_AFTER_MAX))
-    time.sleep(delay * random.uniform(1, 1.5))  # noqa: S311  # Jitter, not crypto.
+    wait = delay * random.uniform(1, 1.5)  # noqa: S311  # Jitter, not crypto.
+    if (deadline := _deadline.get()) is not None:
+        wait = min(wait, max(0.0, deadline - time.monotonic()))
+    time.sleep(wait)
 
 
 def _pace(key: str, gap: float) -> None:
@@ -146,7 +188,7 @@ def _workday_pace(url: str) -> None:
     """Start at most one request per WORKDAY_GAP on each Workday cluster."""
     host = urlsplit(url).hostname or ""
     cluster = host.split(".")[1] if host.count(".") >= 2 else host  # noqa: PLR2004
-    _pace(f"workday:{cluster}", WORKDAY_GAP)
+    _pace(f"workday:{cluster}", WORKDAY_GAPS.get(cluster, WORKDAY_GAP))
 
 
 def _get(
@@ -156,16 +198,21 @@ def _get(
         url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})}
     )
     host = urlsplit(url).hostname or ""
-    for delay in (*RETRY_DELAYS, None):
+    for attempt, delay in enumerate((*RETRY_DELAYS, None)):
         if gap := HOST_GAPS.get(host):
             _pace(host, gap)
+        _check_budget()
         try:
             with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
                 return response.read().decode("utf-8-sig")
         except HTTPError as error:
-            if error.code not in THROTTLED or delay is None:
+            if error.code not in RETRYABLE_STATUS or delay is None:
                 raise
             _backoff(delay, error.headers.get("Retry-After"))
+        except (URLError, TimeoutError, ConnectionError):
+            if delay is None or attempt >= NETWORK_RETRIES:
+                raise
+            _backoff(delay)
     raise AssertionError  # pragma: no cover
 
 
@@ -466,7 +513,7 @@ def _classify_postings(
     postings: Iterable[Job], read_description: Callable[[str], str]
 ) -> dict[str, Job]:
     jobs: dict[str, Job] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ContextPool(max_workers=4) as pool:
         pending: list[tuple[Job, Future[str]]] = []
         for posting in postings:
             title = unescape(posting["title"]).strip()
@@ -599,7 +646,7 @@ def _ubs() -> list[Job]:
             )
             if category:
                 candidates[request_id] = (fields, category)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ContextPool(max_workers=4) as pool:
         futures = [
             pool.submit(_ubs_job, key, *value) for key, value in candidates.items()
         ]
@@ -1156,8 +1203,9 @@ def _workday_request(url: str, *, payload: str = "") -> str:
         raise OSError(msg)
     post = ["--header", "Content-Type: application/json", "--data", payload]
     # The Workday endpoint can rate-limit the Python HTTP client.
-    for delay in (*RETRY_DELAYS, None):
+    for attempt, delay in enumerate((*RETRY_DELAYS, None)):
         _workday_pace(url)
+        _check_budget()
         result = subprocess.run(  # noqa: S603  # Fixed command and public host.
             [
                 curl,
@@ -1177,8 +1225,10 @@ def _workday_request(url: str, *, payload: str = "") -> str:
         )
         if not result.returncode:
             return result.stdout
-        throttled = any(f"error: {code}" in result.stderr for code in THROTTLED)
-        if delay is None or not throttled:
+        status = re.search(r"returned error: (\d{3})", result.stderr)
+        throttled = status is not None and int(status[1]) in RETRYABLE_STATUS
+        network = result.returncode in CURL_NETWORK_ERRORS
+        if delay is None or not (throttled or (network and attempt < NETWORK_RETRIES)):
             raise OSError(result.stderr.strip())
         _backoff(delay)
     raise AssertionError  # pragma: no cover
@@ -1663,7 +1713,7 @@ def _verita() -> list[Job]:
     root = "https://veritahr.com"
     today = datetime.now(UTC).strftime("%Y%m%d")
     jobs: dict[str, Job] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ContextPool(max_workers=4) as pool:
         pending: list[tuple[str, str, str, str, Future[str]]] = []
         for row in _wordpress_jobs(
             f"{root}/wp-json/wp/v2/jobs",
@@ -1739,7 +1789,7 @@ def _mindbox_description(url: str) -> str:
 def _mindbox() -> list[Job]:
     root = "https://mindboxgroup.com"
     jobs: dict[str, Job] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ContextPool(max_workers=4) as pool:
         pending: list[tuple[str, str, str, Future[str]]] = []
         page = 1
         while True:
