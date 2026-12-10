@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-07-02">
-<meta name="description" content="How to catch Python and C-extension memory spikes with virtual memory limits so Memray can save the profile before SIGKILL.">
+<meta name="description" content="How to catch Python and C/C++ memory blowups before Linux kills your process, so Memray can actually save the profile.">
 
 <title>Profiling Python OOMs – bwrob.dev</title>
 <style>
@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-480c2f5f2ca236c7402ee78f087fc85e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-22c8b083b6f715e016d2e4dece5276bf.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-4745788831acbfa5c8f188196f5f4574.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -412,7 +412,7 @@ window.Quarto = {
       <h1 class="title">Profiling Python OOMs</h1>
                   <div>
         <div class="description">
-          How to catch Python and C-extension memory spikes with virtual memory limits so Memray can save the profile before SIGKILL.
+          How to catch Python and C/C++ memory blowups before Linux kills your process, so Memray can actually save the profile.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -450,10 +450,10 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#reproducing-an-oom-safely" id="toc-reproducing-an-oom-safely" class="nav-link active" data-scroll-target="#reproducing-an-oom-safely">Reproducing an OOM Safely</a></li>
-  <li><a href="#profiling-with-memray" id="toc-profiling-with-memray" class="nav-link" data-scroll-target="#profiling-with-memray">Profiling with Memray</a></li>
-  <li><a href="#inspecting-the-capture" id="toc-inspecting-the-capture" class="nav-link" data-scroll-target="#inspecting-the-capture">Inspecting the Capture</a></li>
-  <li><a href="#when-you-cant-touch-the-code" id="toc-when-you-cant-touch-the-code" class="nav-link" data-scroll-target="#when-you-cant-touch-the-code">When You Can’t Touch the Code</a></li>
+  <li><a href="#testing-it-without-crashing-your-machine" id="toc-testing-it-without-crashing-your-machine" class="nav-link active" data-scroll-target="#testing-it-without-crashing-your-machine">Testing It Without Crashing Your Machine</a></li>
+  <li><a href="#recording-the-crash-with-memray" id="toc-recording-the-crash-with-memray" class="nav-link" data-scroll-target="#recording-the-crash-with-memray">Recording the Crash with Memray</a></li>
+  <li><a href="#exploring-the-profile" id="toc-exploring-the-profile" class="nav-link" data-scroll-target="#exploring-the-profile">Exploring the Profile</a></li>
+  <li><a href="#setting-the-cap-without-editing-code" id="toc-setting-the-cap-without-editing-code" class="nav-link" data-scroll-target="#setting-the-cap-without-editing-code">Setting the Cap Without Editing Code</a></li>
   </ul>
 </nav>
     </div>
@@ -471,18 +471,20 @@ window.Quarto = {
 <figcaption>Profiling Python OOMs cover</figcaption>
 </figure>
 </div>
-<p>Your Python worker dies in production and leaves behind a single word: <code>Killed</code>. No traceback, no log line, and no <code>MemoryError</code>.</p>
-<p>That silence comes from the Linux Out-of-Memory (OOM) killer. When physical memory runs out, the kernel sends <code>SIGKILL</code> (signal 9) straight to your process. User-space code can’t catch signal 9, so the process vanishes immediately.</p>
-<p>That also breaks <strong>Memray</strong>. Because <code>SIGKILL</code> skips normal interpreter shutdown, Memray never gets to flush its trace buffer to disk, and the profile dies with the process.</p>
-<p>So how do we get Python to fail on our terms <em>before</em> the kernel steps in?</p>
-<p>Set a virtual memory ceiling with Python’s built-in <code>resource</code> module. Once the process hits that ceiling, the OS refuses the next allocation instead of killing the PID. Python turns that failed allocation into a standard <code>MemoryError</code>, which you can catch so Memray exits cleanly.</p>
-<section id="reproducing-an-oom-safely" class="level2">
-<h2 class="anchored" data-anchor-id="reproducing-an-oom-safely">Reproducing an OOM Safely</h2>
-<p>Whether you’re chasing a slow leak or one oversized allocation spike, it helps to test how both pure Python objects and compiled C extensions behave when allocations start failing.</p>
-<section id="capping-virtual-memory" class="level3">
-<h3 class="anchored" data-anchor-id="capping-virtual-memory">Capping Virtual Memory</h3>
-<p><code>resource.setrlimit</code> wraps the POSIX <code>setrlimit(2)</code> syscall directly:</p>
-<div id="ff639198" class="cell" data-execution_count="1">
+<p>A while back, one of our UAT (staging) servers, a machine with <strong>128 GB of RAM</strong>, crashed while running a single trade valuation through a tree pricing engine. All it left behind in the logs was one word: <code>Killed</code>. No Python traceback, no error message, and no <code>MemoryError</code>.</p>
+<p>That happens when a process runs the machine (or container) out of RAM. To keep the whole system from freezing, the Linux Out-of-Memory (OOM) killer steps in and terminates the process immediately with <code>SIGKILL</code> (signal 9). Unlike normal exceptions, Python can’t catch signal 9 with <code>try/except</code>, so the worker disappears on the spot.</p>
+<p>Normally, when a Python service eats too much RAM, you reach for <a href="https://bloomberg.github.io/memray/"><strong>Memray</strong></a>, Bloomberg’s open-source memory profiler for Python (available on Linux and macOS). Python’s built-in <code>tracemalloc</code> only sees memory managed by Python itself, which makes it blind to allocations happening inside compiled C or C++ engines (like our pricer, or libraries like NumPy and Polars). Memray tracks memory requests at the C and OS level too: you run your script under <code>memray run</code>, and it saves a recording you can turn into visual flamegraphs or terminal reports.</p>
+<p>Try that on a real OOM crash, though, and you hit a catch-22. Because <code>SIGKILL</code> kills the process with zero cleanup time, Memray never gets a chance to flush its recording to disk. Wait for the 128 GB crash, and your profile dies right along with the process.</p>
+<p>So how do we get Python to stop <em>before</em> Linux pulls the plug?</p>
+<p>We put a much smaller memory cap on Python itself using the standard library <code>resource</code> module. When the process hits that cap (say at a few gigabytes instead of 128 GB), the OS simply says “no” to the next memory request instead of killing the process. Python turns that refusal into a regular <code>MemoryError</code>, which we can catch so Memray finishes saving its report.</p>
+<p>On that UAT crash, capping memory early and profiling native frames pointed straight to a single C++ method inside the tree builder. In a normal <em>recombining</em> pricing tree, an “up-then-down” price move merges back onto the same node as a “down-then-up” move, so a tree with <span class="math inline">\(n\)</span> time steps grows at a tame <span class="math inline">\(n^2\)</span> rate (usually just megabytes). Under one very specific set of inputs, tiny floating-point rounding differences stopped those neighboring paths from matching up. The tree stopped recombining and started branching exponentially instead of growing as <span class="math inline">\(n^2\)</span>, chewing through 128 GB of C++ memory on a single trade.</p>
+<section id="testing-it-without-crashing-your-machine" class="level2">
+<h2 class="anchored" data-anchor-id="testing-it-without-crashing-your-machine">Testing It Without Crashing Your Machine</h2>
+<p>I obviously can’t paste proprietary C++ pricing code here, so let’s build a small standalone script that reproduces the same failure mode using pure Python objects and NumPy (which allocates its arrays in C).</p>
+<section id="setting-a-memory-cap" class="level3">
+<h3 class="anchored" data-anchor-id="setting-a-memory-cap">Setting a Memory Cap</h3>
+<p>First, here is a helper that caps how much memory the current Python process is allowed to reserve:</p>
+<div id="51da81d3" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> os</span>
@@ -500,30 +502,16 @@ window.Quarto = {
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="10" data-code-annotation="1"><code>RLIMIT_AS</code> caps the total virtual address space (<code>(soft, hard)</code>) of the process. When a new allocation would cross <code>max_bytes</code>, <code>malloc</code> or <code>mmap</code> returns <code>NULL</code> and Python raises <code>MemoryError</code>.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="10" data-code-annotation="1"><code>setrlimit</code> expects a two-item tuple: <code>(current_limit, max_limit)</code>. Passing <code>max_bytes</code> for both caps the process’s virtual memory (<code>RLIMIT_AS</code>) right away and prevents any code from raising that ceiling later.</span>
 </dd>
 </dl>
 </div>
 </div>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Tip</span>Virtual Memory Is Not RSS
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p><code>RLIMIT_AS</code> restricts <em>virtual address space</em>, not physical RAM (RSS). Data libraries like NumPy (via OpenBLAS) or PyArrow routinely reserve hundreds of megabytes of virtual address space on import without touching physical RAM. Size your cap well above your process’s baseline virtual footprint, while keeping it below your machine or container limit.</p>
-</div>
-</div>
 </section>
-<section id="pure-python-and-c-extensions" class="level3">
-<h3 class="anchored" data-anchor-id="pure-python-and-c-extensions">Pure Python and C Extensions</h3>
-<p>Standard library <code>tracemalloc</code> hooks Python’s internal allocator (<code>PyMem_*</code>). That works for pure Python objects like <code>bytes</code>, where even large buffers still route through Python’s allocator domain. Compiled extensions like NumPy or Polars call C <code>malloc</code> directly, so <code>tracemalloc</code> only sees a tiny Python wrapper object and misses the gigabytes underneath. Memray intercepts system allocations directly, which lets us catch both.</p>
-<p>Here are two loops that grow a single allocation by 50% on each pass until one request crosses the ceiling:</p>
-<div id="66a5f5bc" class="cell" data-execution_count="2">
+<section id="allocating-in-python-and-in-numpy" class="level3">
+<h3 class="anchored" data-anchor-id="allocating-in-python-and-in-numpy">Allocating in Python and in NumPy</h3>
+<p>To test both worlds, one function below grows a pure Python <code>bytes</code> object by 50% on each pass, and the other grows a NumPy <code>float64</code> array allocated in C:</p>
+<div id="cdc1ebff" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="kw">def</span> leak_python() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
@@ -562,24 +550,24 @@ window.Quarto = {
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-2" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="9" data-code-annotation="1">Freeing the previous buffer isolates a single spike rather than gradual accumulation. This shows up as a clean staircase in Memray’s memory timeline.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="9" data-code-annotation="1">Deleting the previous buffer on each pass isolates a single oversized spike rather than a gradual pile-up. You’ll see this show up as a neat staircase in Memray’s timeline.</span>
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="2">2</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="13" data-code-annotation="2"><code>os.urandom</code> fills the buffer with random bytes so OS zero-page optimizations don’t mask the real footprint.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="13" data-code-annotation="2">If you ask for an empty block of memory, Linux is lazy and won’t hand over real RAM until you actually write data into it. Filling the buffer with random bytes via <code>os.urandom</code> forces real allocation right away.</span>
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="3">3</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="30" data-code-annotation="3"><code>np.ones</code> allocates a contiguous buffer in C and writes <code>1.0</code> across every page.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="30" data-code-annotation="3"><code>np.ones</code> does the same thing on the C side by filling the new array with <code>1.0</code>s.</span>
 </dd>
 </dl>
 </div>
 </div>
 </section>
-<section id="catching-memoryerror-cleanly" class="level3">
-<h3 class="anchored" data-anchor-id="catching-memoryerror-cleanly">Catching MemoryError Cleanly</h3>
-<p>In the entrypoint, we set the cap and catch <code>MemoryError</code> at the top level:</p>
-<div id="9edac6d3" class="cell" data-execution_count="3">
+<section id="catching-memoryerror" class="level3">
+<h3 class="anchored" data-anchor-id="catching-memoryerror">Catching MemoryError</h3>
+<p>In the main block, we set a <code>1 GiB</code> cap and wrap the run in <code>try/except MemoryError</code>:</p>
+<div id="38a5cd9e" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
@@ -601,33 +589,51 @@ window.Quarto = {
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-3" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-3" data-code-lines="2" data-code-annotation="1">A <code>1 GiB</code> cap keeps the script safe to run on a laptop. Because Python and OpenBLAS map roughly 600 MB of virtual address space upfront, the NumPy branch hits <code>MemoryError</code> right around the 384 MB array.</span>
+<span data-code-cell="annotated-cell-3" data-code-lines="2" data-code-annotation="1"><code>1 * 1024**3</code> sets a <code>1 GiB</code> ceiling, which is small enough to test safely on any laptop.</span>
 </dd>
 <dt data-target-cell="annotated-cell-3" data-target-annotation="2">2</dt>
 <dd>
-<span data-code-cell="annotated-cell-3" data-code-lines="9" data-code-annotation="2">Catching the exception lets the interpreter exit normally instead of aborting mid-run.</span>
+<span data-code-cell="annotated-cell-3" data-code-lines="9" data-code-annotation="2">Catching <code>MemoryError</code> lets Python exit normally instead of dying mid-run.</span>
 </dd>
 </dl>
 </div>
 </div>
+<p>If you run this locally and hit the NumPy branch, you’ll notice something odd right away: we set a <code>1 GiB</code> limit, yet the script fails while trying to allocate a <strong>384 MB</strong> array! Where did the other ~600 MB go?</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Virtual Memory (“On Paper”) and Physical RAM
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>RLIMIT_AS</code> caps <strong>virtual memory</strong>: the total address space a process reserves <em>on paper</em>, not the physical RAM it is actively filling. Data libraries like NumPy (and its math backend, OpenBLAS) pre-book hundreds of megabytes of address space on import just in case they need it later, without actually using that much physical RAM. Because reserved space counts toward <code>RLIMIT_AS</code>, always set your cap well above your app’s startup footprint, while keeping it below your machine or container limit.</p>
+</div>
+</div>
 </section>
 </section>
-<section id="profiling-with-memray" class="level2">
-<h2 class="anchored" data-anchor-id="profiling-with-memray">Profiling with Memray</h2>
-<p>Run the simulator under Memray with <code>--native</code>:</p>
+<section id="recording-the-crash-with-memray" class="level2">
+<h2 class="anchored" data-anchor-id="recording-the-crash-with-memray">Recording the Crash with Memray</h2>
+<p>Install Memray into your environment (<code>uv pip install memray</code> or <code>pip install memray</code>) and run the script with <code>--native</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="ex">memray</span> run <span class="at">--native</span> oom_simulator.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Memray tracks C <code>malloc</code> calls even without <code>--native</code>, attributing them to whatever Python line triggered the call. Adding <code>--native</code> unwinds the C and C++ stack frames inside the extension itself, so you can see the exact native call path rather than stopping at <code>np.ones</code>. When the process exits, Memray writes a capture file like <code>memray-oom_simulator.py.12345.bin</code>.</p>
-<p>For the screenshots below, I bumped the cap to <code>8 GiB</code> on my workstation so the staircase is easier to see. The NumPy branch made it to a <code>6.89 GB</code> array before the next 1.5× jump tripped <code>MemoryError</code>.</p>
+<p>Even without <code>--native</code>, Memray tracks <em>how much</em> memory C libraries allocate and pins it on the Python line that made the call. Adding <code>--native</code> lets Memray look <em>inside</em> the compiled C and C++ functions too, so you get the full call path instead of stopping at <code>np.ones</code> (this is the flag that pinpointed that runaway C++ tree method on UAT).</p>
+<p>For the screenshots below, I bumped the cap to <code>8 GiB</code> on my workstation so the staircase has room to climb. On that run, the NumPy loop made it to a <code>6.89 GB</code> array before the next 1.5× jump hit <code>MemoryError</code> and wrote out <code>memray-oom_simulator.py.12345.bin</code>.</p>
 </section>
-<section id="inspecting-the-capture" class="level2">
-<h2 class="anchored" data-anchor-id="inspecting-the-capture">Inspecting the Capture</h2>
-<p>Depending on whether you’re working locally or debugging over SSH, a few different Memray views come in handy.</p>
-<section id="flamegraph" class="level3">
-<h3 class="anchored" data-anchor-id="flamegraph">Flamegraph</h3>
-<p>When you have a browser nearby, start with the flamegraph:</p>
+<section id="exploring-the-profile" class="level2">
+<h2 class="anchored" data-anchor-id="exploring-the-profile">Exploring the Profile</h2>
+<p>How you inspect that <code>.bin</code> file depends on whether you’re working on your own machine or logged into a remote server over SSH.</p>
+<section id="visual-flamegraph-in-the-browser" class="level3">
+<h3 class="anchored" data-anchor-id="visual-flamegraph-in-the-browser">Visual Flamegraph in the Browser</h3>
+<p>On a local machine, start by generating an HTML flamegraph:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="ex">memray</span> flamegraph memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Because the allocation that raises <code>MemoryError</code> fails (<code>malloc</code> returns <code>NULL</code>), the flamegraph shows the <strong>high-water mark</strong>: the heap snapshot at peak usage right before the fatal request.</p>
-<p>Check out the orange and blue timeline across the top of the report. You can see each <code>del</code> dropping memory back to baseline before the next 1.5× step climbs higher. Below it, the stack runs from <code>leak_numpy()</code> through <code>np.ones</code> right down into NumPy’s C allocator (<code>PyDataMem_UserNEW</code> <span class="math inline">\(\rightarrow\)</span> <code>default_malloc</code>). On the pure Python path, you’d see one wide bar under <code>os.urandom</code> instead.</p>
+<p>Because the request that triggers <code>MemoryError</code> gets rejected, it never allocates memory. What the flamegraph shows you instead is the <strong>peak</strong> snapshot of memory right before that final failed request.</p>
+<p>If you haven’t read a Memray flamegraph before, break it into two halves:</p>
+<ul>
+<li><strong>The line chart across the top</strong> tracks memory usage over time. You can see each step climbing 1.5× higher and dropping back down whenever <code>del</code> frees the old array.</li>
+<li><strong>The stacked bars below</strong> show which functions were holding memory at the peak. Read from <code>&lt;root&gt;</code> at the <strong>bottom</strong> upward: <code>leak_numpy()</code> calls <code>np.ones</code>, which calls into NumPy’s internal C allocator (<code>PyDataMem_UserNEW</code> <span class="math inline">\(\rightarrow\)</span> <code>default_malloc</code>) at the top. Wider bars mean more memory; here, nearly 100% of the <code>6.89 GB</code> peak sits inside that one array. (On the pure Python path, you’d see one wide bar under <code>os.urandom</code> instead.)</li>
+</ul>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -639,32 +645,16 @@ window.Quarto = {
 </figure>
 </div>
 </section>
-<section id="live-terminal-ui" class="level3">
-<h3 class="anchored" data-anchor-id="live-terminal-ui">Live Terminal UI</h3>
-<p>If you’re watching a suspect worker over SSH and want <code>htop</code> for Python memory, run Memray in live mode:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a><span class="ex">memray</span> run <span class="at">--native</span> <span class="at">--live</span> oom_simulator.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>One quirk worth knowing: <code>--live</code> displays <em>currently resident</em> allocations and doesn’t save a <code>.bin</code> file. In the screenshot below, once <code>MemoryError</code> unwinds the stack and frees the array, the live table drops back to <code>5.28 MB</code>, while the heap sparkline in the top right still preserves the staircase up to the <code>6.89 GB</code> peak.</p>
+<section id="quick-terminal-summary-over-ssh" class="level3">
+<h3 class="anchored" data-anchor-id="quick-terminal-summary-over-ssh">Quick Terminal Summary Over SSH</h3>
+<p>If your <code>.bin</code> file is sitting on a remote server, you don’t have to copy a big HTML report back to your laptop just to see the culprit. Run <code>stats</code> for a quick terminal readout:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a><span class="ex">memray</span> stats memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>One detail that trips people up at first: unlike the flamegraph (which shows a single peak moment), <code>stats</code> adds up <em>every</em> allocation made across the entire run. That’s why <code>np.ones</code> reports <code>20.64 GB</code> total across all passes of our <code>while</code> loop, while the size histogram confirms the single biggest allocation topped out at <code>6.89 GB</code>.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-live.webp" class="lightbox" data-glightbox="description: .lightbox-desc-2;title:Memray Live TUI;" data-gallery="memray" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
-</figure>
-</div>
-<figcaption>Memray Live TUI</figcaption>
-</figure>
-</div>
-</section>
-<section id="quick-terminal-stats" class="level3">
-<h3 class="anchored" data-anchor-id="quick-terminal-stats">Quick Terminal Stats</h3>
-<p>Before copying a large HTML report off a remote server, <code>memray stats</code> gives you a quick readout right in the terminal:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="ex">memray</span> stats memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Unlike the high-water-mark flamegraph, <code>stats</code> totals <em>every</em> allocation across the whole run. That’s why <code>np.ones</code> logs <code>20.64 GB</code> cumulative across all loop iterations, while the size histogram confirms the largest single allocation topped out at <code>6.89 GB</code>.</p>
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="memray-stats.webp" class="lightbox" data-glightbox="description: .lightbox-desc-3;title:Memray Stats;" data-gallery="memray" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
+<p><a href="memray-stats.webp" class="lightbox" data-glightbox="description: .lightbox-desc-2;title:Memray Stats;" data-gallery="memray" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
 </figure>
 </div>
 <figcaption>Memray Stats</figcaption>
@@ -673,26 +663,42 @@ window.Quarto = {
 </section>
 <section id="terminal-call-tree" class="level3">
 <h3 class="anchored" data-anchor-id="terminal-call-tree">Terminal Call Tree</h3>
-<p>When you want the flamegraph’s call hierarchy without leaving your SSH session, use <code>tree</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="ex">memray</span> tree memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This renders an interactive top-down call tree starting from <code>&lt;ROOT&gt;</code>, letting you drill down through <code>leak_numpy</code> and <code>numpy._core.numeric:ones</code> to the C <code>default_malloc</code> call.</p>
+<p>When you want the flamegraph’s full call stack without leaving your SSH session, use <code>tree</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="ex">memray</span> tree memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Unlike the bottom-up flamegraph screenshot above, <code>tree</code> reads top-down from <code>&lt;ROOT&gt;</code>, letting you expand branches through <code>leak_numpy</code> and <code>numpy._core.numeric:ones</code> right down to the C allocation call.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-tree.webp" class="lightbox" data-glightbox="description: .lightbox-desc-4;title:Memray Tree;" data-gallery="memray" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
+<p><a href="memray-tree.webp" class="lightbox" data-glightbox="description: .lightbox-desc-3;title:Memray Tree;" data-gallery="memray" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
 </figure>
 </div>
 <figcaption>Memray Tree</figcaption>
 </figure>
 </div>
 </section>
+<section id="watching-a-running-process-live" class="level3">
+<h3 class="anchored" data-anchor-id="watching-a-running-process-live">Watching a Running Process Live</h3>
+<p>What if the job hasn’t crashed yet and you want to watch its memory in real time, like <code>htop</code> for Python? Skip the <code>.bin</code> file and run Memray with <code>--live</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="ex">memray</span> run <span class="at">--native</span> <span class="at">--live</span> oom_simulator.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Keep in mind that <code>--live</code> only displays memory that is <em>currently in use</em> (and doesn’t save a capture file when it finishes). In the screenshot below, once <code>MemoryError</code> is caught and Python cleans up the huge array on exit, the live table drops back down to <code>5.28 MB</code>, while the small chart in the top-right corner still shows the staircase climbing to the <code>6.89 GB</code> peak.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="memray-live.webp" class="lightbox" data-glightbox="description: .lightbox-desc-4;title:Memray Live TUI;" data-gallery="memray" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
+</figure>
+</div>
+<figcaption>Memray Live TUI</figcaption>
+</figure>
+</div>
 </section>
-<section id="when-you-cant-touch-the-code" class="level2">
-<h2 class="anchored" data-anchor-id="when-you-cant-touch-the-code">When You Can’t Touch the Code</h2>
-<p>Sometimes you’re profiling a third-party CLI or a production entrypoint you don’t want to edit just to add <code>resource.setrlimit</code>. You can set the same <code>RLIMIT_AS</code> ceiling from bash with <code>ulimit -v</code> (in KiB):</p>
+</section>
+<section id="setting-the-cap-without-editing-code" class="level2">
+<h2 class="anchored" data-anchor-id="setting-the-cap-without-editing-code">Setting the Cap Without Editing Code</h2>
+<p>Sometimes you’re profiling a third-party CLI or a production service you don’t want to edit just to add <code>resource.setrlimit</code>. You can put the exact same virtual memory cap on the command from bash using <code>ulimit -v</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">(</span><span class="bu">ulimit</span> <span class="at">-v</span> <span class="va">$((</span><span class="dv">8</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span><span class="va">))</span> <span class="kw">&amp;&amp;</span> <span class="ex">memray</span> run <span class="at">--native</span> your_app.py<span class="kw">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Keep the subshell parentheses <code>(...)</code>. By default, <code>ulimit -v</code> lowers both the soft and hard virtual memory limits, so running it directly in your interactive shell will starve your terminal session as soon as you run anything heavier than <code>ls</code>.</p>
+<p><code>ulimit -v</code> measures memory in kilobytes, so <code>$((8 * 1024 * 1024))</code> works out to <code>8 GiB</code>. Make sure to keep the outer parentheses <code>(...)</code>: they run the command inside a disposable subshell, so the 8 GiB cap only applies to this one run instead of locking down the rest of your terminal window.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -713,13 +719,13 @@ Note
 <p>HTML flamegraph showing the call stack of the NumPy allocation.</p>
 </div>
 <div class="glightbox-desc lightbox-desc-2">
-<p>Terminal UI monitoring memory usage.</p>
-</div>
-<div class="glightbox-desc lightbox-desc-3">
 <p>Terminal statistics summary of memory usage.</p>
 </div>
-<div class="glightbox-desc lightbox-desc-4">
+<div class="glightbox-desc lightbox-desc-3">
 <p>Call graph tree showing allocation hierarchy.</p>
+</div>
+<div class="glightbox-desc lightbox-desc-4">
+<p>Terminal UI monitoring memory usage.</p>
 </div>
 </div>
 </section>
