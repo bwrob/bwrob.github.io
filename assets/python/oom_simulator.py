@@ -8,12 +8,12 @@ import numpy as np
 
 
 def limit_memory(max_bytes: int) -> None:
-    """Set a virtual memory limit to trigger a Python MemoryError before OS SIGKILL."""
+    """Cap virtual memory so Python raises MemoryError before OS SIGKILL."""
     resource.setrlimit(resource.RLIMIT_AS, (max_bytes, max_bytes))
 
 
 def leak_python() -> None:
-    """Trigger an OOM error by allocating progressively larger Python bytes objects."""
+    """Allocate progressively larger Python bytes objects until OOM."""
     print("Triggering OOM with a single pure Python bytes object...")
     current_size = 10 * 1024 * 1024  # Start at 10 MB
     data = None
@@ -22,13 +22,14 @@ def leak_python() -> None:
         if data is not None:
             del data  # Explicitly free memory before the next allocation
 
-        print(f"Attempting to allocate {current_size // (1024**2)} MB bytes object...")
+        mb_size = current_size // (1024**2)
+        print(f"Attempting to allocate {mb_size} MB bytes object...")
         data = os.urandom(current_size)
         current_size = int(current_size * 1.5)  # Grow by 50% each iteration
 
 
 def leak_numpy() -> None:
-    """Trigger an OOM error by allocating progressively larger NumPy float64 arrays."""
+    """Allocate progressively larger NumPy float64 arrays until OOM."""
     print("Triggering OOM with a single native NumPy array...")
     current_elements = (10 * 1024 * 1024) // 8  # 8 bytes per float64
     arr = None

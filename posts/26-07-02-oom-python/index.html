@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-07-02">
-<meta name="description" content="Using Memray and resource limits to profile memory leaks and Out of Memory (OOM) errors in Python and compiled extensions.">
+<meta name="description" content="How to catch Python and C-extension memory spikes with virtual memory limits so Memray can save the profile before SIGKILL.">
 
 <title>Profiling Python OOMs – bwrob.dev</title>
 <style>
@@ -117,6 +117,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 }</script>
 <style>html{ scroll-behavior: smooth; }</style>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 <link rel="stylesheet" href="../../css/styles.css">
 <meta property="og:title" content="bwrob.dev">
@@ -383,7 +412,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">Profiling Python OOMs</h1>
                   <div>
         <div class="description">
-          Using Memray and resource limits to profile memory leaks and Out of Memory (OOM) errors in Python and compiled extensions.
+          How to catch Python and C-extension memory spikes with virtual memory limits so Memray can save the profile before SIGKILL.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -406,7 +435,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">July 2, 2026</p>
+        <p class="date-modified">December 10, 2026</p>
       </div>
     </div>
       
@@ -421,9 +450,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#a-memory-leak-example" id="toc-a-memory-leak-example" class="nav-link active" data-scroll-target="#a-memory-leak-example">A Memory Leak Example</a></li>
-  <li><a href="#running-the-profiler" id="toc-running-the-profiler" class="nav-link" data-scroll-target="#running-the-profiler">Running the Profiler</a></li>
-  <li><a href="#analyzing-the-results" id="toc-analyzing-the-results" class="nav-link" data-scroll-target="#analyzing-the-results">Analyzing the Results</a></li>
+  <li><a href="#reproducing-an-oom-safely" id="toc-reproducing-an-oom-safely" class="nav-link active" data-scroll-target="#reproducing-an-oom-safely">Reproducing an OOM Safely</a></li>
+  <li><a href="#profiling-with-memray" id="toc-profiling-with-memray" class="nav-link" data-scroll-target="#profiling-with-memray">Profiling with Memray</a></li>
+  <li><a href="#inspecting-the-capture" id="toc-inspecting-the-capture" class="nav-link" data-scroll-target="#inspecting-the-capture">Inspecting the Capture</a></li>
+  <li><a href="#when-you-cant-touch-the-code" id="toc-when-you-cant-touch-the-code" class="nav-link" data-scroll-target="#when-you-cant-touch-the-code">When You Can’t Touch the Code</a></li>
   </ul>
 </nav>
     </div>
@@ -441,173 +471,163 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Profiling Python OOMs cover</figcaption>
 </figure>
 </div>
-<p>Your Python process crashes in production with an unceremonious <code>Killed</code>. No traceback, no log entry, no <code>MemoryError</code>.</p>
-<p>Why? Because the Linux Out-of-Memory (OOM) killer operates at the kernel level: it fires a <code>SIGKILL</code> (signal 9) directly at your PID. User-space applications cannot catch or intercept signal 9.</p>
-<p>Even worse: when the kernel pulls the trigger, memory profilers like <strong>Memray</strong> never get the chance to flush their trace buffers to disk. Your profile data simply evaporates.</p>
-<p>How do we force Python to blow up with a catchable exception <em>before</em> the OS terminates the process?</p>
-<p>By setting a virtual memory ceiling with Python’s built-in POSIX <code>resource</code> module. This forces the runtime to raise a standard <code>MemoryError</code> when reaching the limit, allowing Memray to exit cleanly and preserve its profile dump.</p>
-<section id="a-memory-leak-example" class="level2">
-<h2 class="anchored" data-anchor-id="a-memory-leak-example">A Memory Leak Example</h2>
-<p>Below is an example script that triggers an OOM using either a Python bytes object or a NumPy array.</p>
-<section id="setting-the-limit" class="level3">
-<h3 class="anchored" data-anchor-id="setting-the-limit">Setting the Limit</h3>
-<p>First, we define a utility function to set the virtual memory limit.</p>
-<div id="7b691317" class="cell" data-execution_count="1">
+<p>Your Python worker dies in production and leaves behind a single word: <code>Killed</code>. No traceback, no log line, and no <code>MemoryError</code>.</p>
+<p>That silence comes from the Linux Out-of-Memory (OOM) killer. When physical memory runs out, the kernel sends <code>SIGKILL</code> (signal 9) straight to your process. User-space code can’t catch signal 9, so the process vanishes immediately.</p>
+<p>That also breaks <strong>Memray</strong>. Because <code>SIGKILL</code> skips normal interpreter shutdown, Memray never gets to flush its trace buffer to disk, and the profile dies with the process.</p>
+<p>So how do we get Python to fail on our terms <em>before</em> the kernel steps in?</p>
+<p>Set a virtual memory ceiling with Python’s built-in <code>resource</code> module. Once the process hits that ceiling, the OS refuses the next allocation instead of killing the PID. Python turns that failed allocation into a standard <code>MemoryError</code>, which you can catch so Memray exits cleanly.</p>
+<section id="reproducing-an-oom-safely" class="level2">
+<h2 class="anchored" data-anchor-id="reproducing-an-oom-safely">Reproducing an OOM Safely</h2>
+<p>Whether you’re chasing a slow leak or one oversized allocation spike, it helps to test how both pure Python objects and compiled C extensions behave when allocations start failing.</p>
+<section id="capping-virtual-memory" class="level3">
+<h3 class="anchored" data-anchor-id="capping-virtual-memory">Capping Virtual Memory</h3>
+<p><code>resource.setrlimit</code> wraps the POSIX <code>setrlimit(2)</code> syscall directly:</p>
+<div id="ff639198" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> os</span>
 <span id="annotated-cell-1-2"><a href="#annotated-cell-1-2" aria-label="2"></a><span class="im">import</span> resource</span>
 <span id="annotated-cell-1-3"><a href="#annotated-cell-1-3" aria-label="3"></a><span class="im">import</span> secrets</span>
-<span id="annotated-cell-1-4"><a href="#annotated-cell-1-4" aria-label="4"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
-<span id="annotated-cell-1-5"><a href="#annotated-cell-1-5" aria-label="5"></a></span>
+<span id="annotated-cell-1-4"><a href="#annotated-cell-1-4" aria-label="4"></a></span>
+<span id="annotated-cell-1-5"><a href="#annotated-cell-1-5" aria-label="5"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="annotated-cell-1-6"><a href="#annotated-cell-1-6" aria-label="6"></a></span>
-<span id="annotated-cell-1-7"><a href="#annotated-cell-1-7" aria-label="7"></a><span class="kw">def</span> limit_memory(max_bytes: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
-<span id="annotated-cell-1-8"><a href="#annotated-cell-1-8" aria-label="8"></a>    <span class="co">"""Set a virtual memory limit to trigger a Python MemoryError before OS SIGKILL."""</span></span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-9" class="code-annotation-target"><a href="#annotated-cell-1-9" aria-label="9"></a>    resource.setrlimit(resource.RLIMIT_AS, (max_bytes, max_bytes))</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="annotated-cell-1-7"><a href="#annotated-cell-1-7" aria-label="7"></a></span>
+<span id="annotated-cell-1-8"><a href="#annotated-cell-1-8" aria-label="8"></a><span class="kw">def</span> limit_memory(max_bytes: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="annotated-cell-1-9"><a href="#annotated-cell-1-9" aria-label="9"></a>    <span class="co">"""Cap virtual memory so Python raises MemoryError before OS SIGKILL."""</span></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-10" class="code-annotation-target"><a href="#annotated-cell-1-10" aria-label="10"></a>    resource.setrlimit(resource.RLIMIT_AS, (max_bytes, max_bytes))</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-annotation">
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="9" data-code-annotation="1">The <code>resource.setrlimit</code> function caps the virtual memory (<code>RLIMIT_AS</code>) available to the process. When memory usage exceeds this limit, the OS denies further allocations, raising a <code>MemoryError</code> instead of terminating the process.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="10" data-code-annotation="1"><code>RLIMIT_AS</code> caps the total virtual address space (<code>(soft, hard)</code>) of the process. When a new allocation would cross <code>max_bytes</code>, <code>malloc</code> or <code>mmap</code> returns <code>NULL</code> and Python raises <code>MemoryError</code>.</span>
 </dd>
 </dl>
 </div>
 </div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Virtual Memory Is Not RSS
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>RLIMIT_AS</code> restricts <em>virtual address space</em>, not physical RAM (RSS). Data libraries like NumPy (via OpenBLAS) or PyArrow routinely reserve hundreds of megabytes of virtual address space on import without touching physical RAM. Size your cap well above your process’s baseline virtual footprint, while keeping it below your machine or container limit.</p>
+</div>
+</div>
 </section>
-<section id="pure-python-allocation" class="level3">
-<h3 class="anchored" data-anchor-id="pure-python-allocation">Pure Python Allocation</h3>
-<p>Next, we define a function that allocates memory using Python bytes.</p>
-<div id="c801a82f" class="cell" data-execution_count="2">
+<section id="pure-python-and-c-extensions" class="level3">
+<h3 class="anchored" data-anchor-id="pure-python-and-c-extensions">Pure Python and C Extensions</h3>
+<p>Standard library <code>tracemalloc</code> hooks Python’s internal allocator (<code>PyMem_*</code>). That works for pure Python objects like <code>bytes</code>, where even large buffers still route through Python’s allocator domain. Compiled extensions like NumPy or Polars call C <code>malloc</code> directly, so <code>tracemalloc</code> only sees a tiny Python wrapper object and misses the gigabytes underneath. Memray intercepts system allocations directly, which lets us catch both.</p>
+<p>Here are two loops that grow a single allocation by 50% on each pass until one request crosses the ceiling:</p>
+<div id="66a5f5bc" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="kw">def</span> leak_python() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
-<span id="annotated-cell-2-2"><a href="#annotated-cell-2-2" aria-label="2"></a>    <span class="co">"""Trigger an OOM error by allocating progressively larger Python bytes objects."""</span></span>
+<span id="annotated-cell-2-2"><a href="#annotated-cell-2-2" aria-label="2"></a>    <span class="co">"""Allocate progressively larger Python bytes objects until OOM."""</span></span>
 <span id="annotated-cell-2-3"><a href="#annotated-cell-2-3" aria-label="3"></a>    <span class="bu">print</span>(<span class="st">"Triggering OOM with a single pure Python bytes object..."</span>)</span>
 <span id="annotated-cell-2-4"><a href="#annotated-cell-2-4" aria-label="4"></a>    current_size <span class="op">=</span> <span class="dv">10</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span>  <span class="co"># Start at 10 MB</span></span>
 <span id="annotated-cell-2-5"><a href="#annotated-cell-2-5" aria-label="5"></a>    data <span class="op">=</span> <span class="va">None</span></span>
 <span id="annotated-cell-2-6"><a href="#annotated-cell-2-6" aria-label="6"></a></span>
 <span id="annotated-cell-2-7"><a href="#annotated-cell-2-7" aria-label="7"></a>    <span class="cf">while</span> <span class="va">True</span>:</span>
 <span id="annotated-cell-2-8"><a href="#annotated-cell-2-8" aria-label="8"></a>        <span class="cf">if</span> data <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span>:</span>
-<span id="annotated-cell-2-9"><a href="#annotated-cell-2-9" aria-label="9"></a>            <span class="kw">del</span> (</span>
-<span id="annotated-cell-2-10"><a href="#annotated-cell-2-10" aria-label="10"></a>                data</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-2-11" class="code-annotation-target"><a href="#annotated-cell-2-11" aria-label="11"></a>            )  <span class="co"># Explicitly free memory before the next allocation</span></span>
-<span id="annotated-cell-2-12"><a href="#annotated-cell-2-12" aria-label="12"></a></span>
-<span id="annotated-cell-2-13"><a href="#annotated-cell-2-13" aria-label="13"></a>        <span class="bu">print</span>(</span>
-<span id="annotated-cell-2-14"><a href="#annotated-cell-2-14" aria-label="14"></a>            <span class="ss">f"Attempting to allocate </span><span class="sc">{</span>current_size <span class="op">//</span> (<span class="dv">1024</span><span class="op">**</span><span class="dv">2</span>)<span class="sc">}</span><span class="ss"> MB bytes object..."</span></span>
-<span id="annotated-cell-2-15"><a href="#annotated-cell-2-15" aria-label="15"></a>        )</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-2-16" class="code-annotation-target"><a href="#annotated-cell-2-16" aria-label="16"></a>        data <span class="op">=</span> os.urandom(current_size)</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-2-17" class="code-annotation-target"><a href="#annotated-cell-2-17" aria-label="17"></a>        current_size <span class="op">=</span> <span class="bu">int</span>(current_size <span class="op">*</span> <span class="fl">1.5</span>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-2-9" class="code-annotation-target"><a href="#annotated-cell-2-9" aria-label="9"></a>            <span class="kw">del</span> data</span>
+<span id="annotated-cell-2-10"><a href="#annotated-cell-2-10" aria-label="10"></a></span>
+<span id="annotated-cell-2-11"><a href="#annotated-cell-2-11" aria-label="11"></a>        mb_size <span class="op">=</span> current_size <span class="op">//</span> (<span class="dv">1024</span><span class="op">**</span><span class="dv">2</span>)</span>
+<span id="annotated-cell-2-12"><a href="#annotated-cell-2-12" aria-label="12"></a>        <span class="bu">print</span>(<span class="ss">f"Attempting to allocate </span><span class="sc">{</span>mb_size<span class="sc">}</span><span class="ss"> MB bytes object..."</span>)</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-2-13" class="code-annotation-target"><a href="#annotated-cell-2-13" aria-label="13"></a>        data <span class="op">=</span> os.urandom(current_size)</span>
+<span id="annotated-cell-2-14"><a href="#annotated-cell-2-14" aria-label="14"></a>        current_size <span class="op">=</span> <span class="bu">int</span>(current_size <span class="op">*</span> <span class="fl">1.5</span>)</span>
+<span id="annotated-cell-2-15"><a href="#annotated-cell-2-15" aria-label="15"></a></span>
+<span id="annotated-cell-2-16"><a href="#annotated-cell-2-16" aria-label="16"></a></span>
+<span id="annotated-cell-2-17"><a href="#annotated-cell-2-17" aria-label="17"></a><span class="kw">def</span> leak_numpy() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="annotated-cell-2-18"><a href="#annotated-cell-2-18" aria-label="18"></a>    <span class="co">"""Allocate progressively larger NumPy float64 arrays until OOM."""</span></span>
+<span id="annotated-cell-2-19"><a href="#annotated-cell-2-19" aria-label="19"></a>    <span class="bu">print</span>(<span class="st">"Triggering OOM with a single native NumPy array..."</span>)</span>
+<span id="annotated-cell-2-20"><a href="#annotated-cell-2-20" aria-label="20"></a>    current_elements <span class="op">=</span> (<span class="dv">10</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span>) <span class="op">//</span> <span class="dv">8</span>  <span class="co"># 8 bytes per float64</span></span>
+<span id="annotated-cell-2-21"><a href="#annotated-cell-2-21" aria-label="21"></a>    arr <span class="op">=</span> <span class="va">None</span></span>
+<span id="annotated-cell-2-22"><a href="#annotated-cell-2-22" aria-label="22"></a></span>
+<span id="annotated-cell-2-23"><a href="#annotated-cell-2-23" aria-label="23"></a>    <span class="cf">while</span> <span class="va">True</span>:</span>
+<span id="annotated-cell-2-24"><a href="#annotated-cell-2-24" aria-label="24"></a>        <span class="cf">if</span> arr <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span>:</span>
+<span id="annotated-cell-2-25"><a href="#annotated-cell-2-25" aria-label="25"></a>            <span class="kw">del</span> arr</span>
+<span id="annotated-cell-2-26"><a href="#annotated-cell-2-26" aria-label="26"></a></span>
+<span id="annotated-cell-2-27"><a href="#annotated-cell-2-27" aria-label="27"></a>        mb_size <span class="op">=</span> (current_elements <span class="op">*</span> <span class="dv">8</span>) <span class="op">//</span> (<span class="dv">1024</span><span class="op">**</span><span class="dv">2</span>)</span>
+<span id="annotated-cell-2-28"><a href="#annotated-cell-2-28" aria-label="28"></a>        <span class="bu">print</span>(<span class="ss">f"Attempting to allocate </span><span class="sc">{</span>mb_size<span class="sc">}</span><span class="ss"> MB float64 array..."</span>)</span>
+<span id="annotated-cell-2-29"><a href="#annotated-cell-2-29" aria-label="29"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-2-30" class="code-annotation-target"><a href="#annotated-cell-2-30" aria-label="30"></a>        arr <span class="op">=</span> np.ones(current_elements, dtype<span class="op">=</span>np.float64)</span>
+<span id="annotated-cell-2-31"><a href="#annotated-cell-2-31" aria-label="31"></a>        current_elements <span class="op">=</span> <span class="bu">int</span>(current_elements <span class="op">*</span> <span class="fl">1.5</span>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-annotation">
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-2" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="11" data-code-annotation="1">Freeing the previous allocation ensures the OOM is triggered by a single large allocation failing, rather than gradual accumulation.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="9" data-code-annotation="1">Freeing the previous buffer isolates a single spike rather than gradual accumulation. This shows up as a clean staircase in Memray’s memory timeline.</span>
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="2">2</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="16" data-code-annotation="2"><code>os.urandom</code> generates uncompressible bytes, preventing OS memory compression from masking the size of the allocation.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="13" data-code-annotation="2"><code>os.urandom</code> fills the buffer with random bytes so OS zero-page optimizations don’t mask the real footprint.</span>
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="3">3</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="17" data-code-annotation="3">Grow by 50% each iteration.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="30" data-code-annotation="3"><code>np.ones</code> allocates a contiguous buffer in C and writes <code>1.0</code> across every page.</span>
 </dd>
 </dl>
 </div>
 </div>
 </section>
-<section id="numpy-allocation" class="level3">
-<h3 class="anchored" data-anchor-id="numpy-allocation">NumPy Allocation</h3>
-<p>We also define a function that allocates memory via NumPy.</p>
-<div id="0666beef" class="cell" data-execution_count="3">
+<section id="catching-memoryerror-cleanly" class="level3">
+<h3 class="anchored" data-anchor-id="catching-memoryerror-cleanly">Catching MemoryError Cleanly</h3>
+<p>In the entrypoint, we set the cap and catch <code>MemoryError</code> at the top level:</p>
+<div id="9edac6d3" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="kw">def</span> leak_numpy() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
-<span id="annotated-cell-3-2"><a href="#annotated-cell-3-2" aria-label="2"></a>    <span class="co">"""Trigger an OOM error by allocating progressively larger NumPy float64 arrays."""</span></span>
-<span id="annotated-cell-3-3"><a href="#annotated-cell-3-3" aria-label="3"></a>    <span class="bu">print</span>(<span class="st">"Triggering OOM with a single native NumPy array..."</span>)</span>
-<span id="annotated-cell-3-4"><a href="#annotated-cell-3-4" aria-label="4"></a>    current_elements <span class="op">=</span> (<span class="dv">10</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span>) <span class="op">//</span> <span class="dv">8</span>  <span class="co"># 8 bytes per float64</span></span>
-<span id="annotated-cell-3-5"><a href="#annotated-cell-3-5" aria-label="5"></a>    arr <span class="op">=</span> <span class="va">None</span></span>
-<span id="annotated-cell-3-6"><a href="#annotated-cell-3-6" aria-label="6"></a></span>
-<span id="annotated-cell-3-7"><a href="#annotated-cell-3-7" aria-label="7"></a>    <span class="cf">while</span> <span class="va">True</span>:</span>
-<span id="annotated-cell-3-8"><a href="#annotated-cell-3-8" aria-label="8"></a>        <span class="cf">if</span> arr <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span>:</span>
-<span id="annotated-cell-3-9"><a href="#annotated-cell-3-9" aria-label="9"></a>            <span class="kw">del</span> arr  <span class="co"># Explicitly free memory before the next allocation</span></span>
-<span id="annotated-cell-3-10"><a href="#annotated-cell-3-10" aria-label="10"></a></span>
-<span id="annotated-cell-3-11"><a href="#annotated-cell-3-11" aria-label="11"></a>        mb_size <span class="op">=</span> (current_elements <span class="op">*</span> <span class="dv">8</span>) <span class="op">//</span> (<span class="dv">1024</span><span class="op">**</span><span class="dv">2</span>)</span>
-<span id="annotated-cell-3-12"><a href="#annotated-cell-3-12" aria-label="12"></a>        <span class="bu">print</span>(<span class="ss">f"Attempting to allocate </span><span class="sc">{</span>mb_size<span class="sc">}</span><span class="ss"> MB float64 array..."</span>)</span>
-<span id="annotated-cell-3-13"><a href="#annotated-cell-3-13" aria-label="13"></a></span>
-<span id="annotated-cell-3-14"><a href="#annotated-cell-3-14" aria-label="14"></a>        <span class="co"># This single C-level malloc will eventually fail and raise MemoryError</span></span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-3-15" class="code-annotation-target"><a href="#annotated-cell-3-15" aria-label="15"></a>        arr <span class="op">=</span> np.ones(current_elements, dtype<span class="op">=</span>np.float64)</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-3-16" class="code-annotation-target"><a href="#annotated-cell-3-16" aria-label="16"></a>        current_elements <span class="op">=</span> <span class="bu">int</span>(current_elements <span class="op">*</span> <span class="fl">1.5</span>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-3-2" class="code-annotation-target"><a href="#annotated-cell-3-2" aria-label="2"></a>    limit_memory(<span class="dv">1</span> <span class="op">*</span> <span class="dv">1024</span><span class="op">**</span><span class="dv">3</span>)</span>
+<span id="annotated-cell-3-3"><a href="#annotated-cell-3-3" aria-label="3"></a></span>
+<span id="annotated-cell-3-4"><a href="#annotated-cell-3-4" aria-label="4"></a>    <span class="cf">try</span>:</span>
+<span id="annotated-cell-3-5"><a href="#annotated-cell-3-5" aria-label="5"></a>        <span class="cf">if</span> secrets.choice([<span class="va">True</span>, <span class="va">False</span>]):</span>
+<span id="annotated-cell-3-6"><a href="#annotated-cell-3-6" aria-label="6"></a>            leak_python()</span>
+<span id="annotated-cell-3-7"><a href="#annotated-cell-3-7" aria-label="7"></a>        <span class="cf">else</span>:</span>
+<span id="annotated-cell-3-8"><a href="#annotated-cell-3-8" aria-label="8"></a>            leak_numpy()</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-3-9" class="code-annotation-target"><a href="#annotated-cell-3-9" aria-label="9"></a>    <span class="cf">except</span> <span class="pp">MemoryError</span>:</span>
+<span id="annotated-cell-3-10"><a href="#annotated-cell-3-10" aria-label="10"></a>        msg <span class="op">=</span> (</span>
+<span id="annotated-cell-3-11"><a href="#annotated-cell-3-11" aria-label="11"></a>            <span class="st">"</span><span class="ch">\n</span><span class="st">[!] MemoryError caught. "</span></span>
+<span id="annotated-cell-3-12"><a href="#annotated-cell-3-12" aria-label="12"></a>            <span class="st">"Memray can now flush the capture file to disk."</span></span>
+<span id="annotated-cell-3-13"><a href="#annotated-cell-3-13" aria-label="13"></a>        )</span>
+<span id="annotated-cell-3-14"><a href="#annotated-cell-3-14" aria-label="14"></a>        <span class="bu">print</span>(msg)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-annotation">
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-3" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-3" data-code-lines="15" data-code-annotation="1">NumPy arrays are backed by C/C++ allocations. When <code>np.ones</code> is called, it bypasses Python’s memory manager and requests contiguous memory from the system. Without native profiling enabled, Memray would only track the Python wrapper, missing the underlying C allocation.</span>
+<span data-code-cell="annotated-cell-3" data-code-lines="2" data-code-annotation="1">A <code>1 GiB</code> cap keeps the script safe to run on a laptop. Because Python and OpenBLAS map roughly 600 MB of virtual address space upfront, the NumPy branch hits <code>MemoryError</code> right around the 384 MB array.</span>
 </dd>
 <dt data-target-cell="annotated-cell-3" data-target-annotation="2">2</dt>
 <dd>
-<span data-code-cell="annotated-cell-3" data-code-lines="16" data-code-annotation="2">Grow by 50% each iteration.</span>
-</dd>
-</dl>
-</div>
-</div>
-</section>
-<section id="running-the-simulator" class="level3">
-<h3 class="anchored" data-anchor-id="running-the-simulator">Running the Simulator</h3>
-<p>The entry point sets the memory limit and runs one of the allocation functions.</p>
-<div id="9abaa96e" class="cell" data-execution_count="4">
-<details open="" class="code-fold">
-<summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-4"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-4-1"><a href="#annotated-cell-4-1" aria-label="1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-4-2" class="code-annotation-target"><a href="#annotated-cell-4-2" aria-label="2"></a>    limit_memory(<span class="dv">1</span> <span class="op">*</span> <span class="dv">1024</span><span class="op">**</span><span class="dv">3</span>)</span>
-<span id="annotated-cell-4-3"><a href="#annotated-cell-4-3" aria-label="3"></a></span>
-<span id="annotated-cell-4-4"><a href="#annotated-cell-4-4" aria-label="4"></a>    <span class="cf">try</span>:</span>
-<span id="annotated-cell-4-5"><a href="#annotated-cell-4-5" aria-label="5"></a>        <span class="cf">if</span> secrets.choice([<span class="va">True</span>, <span class="va">False</span>]):</span>
-<span id="annotated-cell-4-6"><a href="#annotated-cell-4-6" aria-label="6"></a>            leak_python()</span>
-<span id="annotated-cell-4-7"><a href="#annotated-cell-4-7" aria-label="7"></a>        <span class="cf">else</span>:</span>
-<span id="annotated-cell-4-8"><a href="#annotated-cell-4-8" aria-label="8"></a>            leak_numpy()</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-4-9" class="code-annotation-target"><a href="#annotated-cell-4-9" aria-label="9"></a>    <span class="cf">except</span> <span class="pp">MemoryError</span>:</span>
-<span id="annotated-cell-4-10"><a href="#annotated-cell-4-10" aria-label="10"></a>        msg <span class="op">=</span> (</span>
-<span id="annotated-cell-4-11"><a href="#annotated-cell-4-11" aria-label="11"></a>            <span class="st">"</span><span class="ch">\n</span><span class="st">[!] MemoryError caught. "</span></span>
-<span id="annotated-cell-4-12"><a href="#annotated-cell-4-12" aria-label="12"></a>            <span class="st">"Memray can now flush the capture file to disk."</span></span>
-<span id="annotated-cell-4-13"><a href="#annotated-cell-4-13" aria-label="13"></a>        )</span>
-<span id="annotated-cell-4-14"><a href="#annotated-cell-4-14" aria-label="14"></a>        <span class="bu">print</span>(msg)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</details>
-<div class="cell-annotation">
-<dl class="code-annotation-container-grid">
-<dt data-target-cell="annotated-cell-4" data-target-annotation="1">1</dt>
-<dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="2" data-code-annotation="1">Restricts the process to exactly 1 GB of virtual memory.</span>
-</dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="2">2</dt>
-<dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="9" data-code-annotation="2">Catching <code>MemoryError</code> allows the script to exit gracefully. This is required for Memray to flush its buffers and write the profile data to disk.</span>
+<span data-code-cell="annotated-cell-3" data-code-lines="9" data-code-annotation="2">Catching the exception lets the interpreter exit normally instead of aborting mid-run.</span>
 </dd>
 </dl>
 </div>
 </div>
 </section>
 </section>
-<section id="running-the-profiler" class="level2">
-<h2 class="anchored" data-anchor-id="running-the-profiler">Running the Profiler</h2>
-<p>To capture native allocations, run the script with the <code>--native</code> flag:</p>
+<section id="profiling-with-memray" class="level2">
+<h2 class="anchored" data-anchor-id="profiling-with-memray">Profiling with Memray</h2>
+<p>Run the simulator under Memray with <code>--native</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="ex">memray</span> run <span class="at">--native</span> oom_simulator.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This generates a binary capture file (e.g., <code>memray-oom_simulator.py.12345.bin</code>).</p>
+<p>Memray tracks C <code>malloc</code> calls even without <code>--native</code>, attributing them to whatever Python line triggered the call. Adding <code>--native</code> unwinds the C and C++ stack frames inside the extension itself, so you can see the exact native call path rather than stopping at <code>np.ones</code>. When the process exits, Memray writes a capture file like <code>memray-oom_simulator.py.12345.bin</code>.</p>
+<p>For the screenshots below, I bumped the cap to <code>8 GiB</code> on my workstation so the staircase is easier to see. The NumPy branch made it to a <code>6.89 GB</code> array before the next 1.5× jump tripped <code>MemoryError</code>.</p>
 </section>
-<section id="analyzing-the-results" class="level2">
-<h2 class="anchored" data-anchor-id="analyzing-the-results">Analyzing the Results</h2>
-<p>Memray provides several formats to analyze the generated binary file.</p>
-<section id="html-flamegraph" class="level3">
-<h3 class="anchored" data-anchor-id="html-flamegraph">HTML Flamegraph</h3>
-<p>You can generate an interactive HTML flamegraph to visualize allocations:</p>
+<section id="inspecting-the-capture" class="level2">
+<h2 class="anchored" data-anchor-id="inspecting-the-capture">Inspecting the Capture</h2>
+<p>Depending on whether you’re working locally or debugging over SSH, a few different Memray views come in handy.</p>
+<section id="flamegraph" class="level3">
+<h3 class="anchored" data-anchor-id="flamegraph">Flamegraph</h3>
+<p>When you have a browser nearby, start with the flamegraph:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="ex">memray</span> flamegraph memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This will produce an HTML file that you can open in a browser.</p>
-<ul>
-<li><strong>Python Allocation:</strong> The graph will show a large block for <code>os.urandom</code>.</li>
-<li><strong>NumPy Allocation:</strong> The graph will show the call stack going from Python into <code>numpy._core.multiarray.ones</code> (or <code>numpy.core</code> in pre-2.0 NumPy) and down to the C allocation function that breached the 1 GB limit.</li>
-</ul>
+<p>Because the allocation that raises <code>MemoryError</code> fails (<code>malloc</code> returns <code>NULL</code>), the flamegraph shows the <strong>high-water mark</strong>: the heap snapshot at peak usage right before the fatal request.</p>
+<p>Check out the orange and blue timeline across the top of the report. You can see each <code>del</code> dropping memory back to baseline before the next 1.5× step climbs higher. Below it, the stack runs from <code>leak_numpy()</code> through <code>np.ones</code> right down into NumPy’s C allocator (<code>PyDataMem_UserNEW</code> <span class="math inline">\(\rightarrow\)</span> <code>default_malloc</code>). On the pure Python path, you’d see one wide bar under <code>os.urandom</code> instead.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -621,9 +641,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="live-terminal-ui" class="level3">
 <h3 class="anchored" data-anchor-id="live-terminal-ui">Live Terminal UI</h3>
-<p>Memray includes a terminal UI (similar to <code>htop</code>) to view memory allocations in real time:</p>
+<p>If you’re watching a suspect worker over SSH and want <code>htop</code> for Python memory, run Memray in live mode:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a><span class="ex">memray</span> run <span class="at">--native</span> <span class="at">--live</span> oom_simulator.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This shows real-time memory spikes, top allocating files, and a running plot of heap usage. It is useful for monitoring background services over SSH.</p>
+<p>One quirk worth knowing: <code>--live</code> displays <em>currently resident</em> allocations and doesn’t save a <code>.bin</code> file. In the screenshot below, once <code>MemoryError</code> unwinds the stack and frees the array, the live table drops back to <code>5.28 MB</code>, while the heap sparkline in the top right still preserves the staircase up to the <code>6.89 GB</code> peak.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -635,16 +655,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </figure>
 </div>
 </section>
-<section id="statistics-summary" class="level3">
-<h3 class="anchored" data-anchor-id="statistics-summary">Statistics Summary</h3>
-<p>For a quick text summary of allocations, use the <code>stats</code> command:</p>
+<section id="quick-terminal-stats" class="level3">
+<h3 class="anchored" data-anchor-id="quick-terminal-stats">Quick Terminal Stats</h3>
+<p>Before copying a large HTML report off a remote server, <code>memray stats</code> gives you a quick readout right in the terminal:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="ex">memray</span> stats memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This outputs a summary directly to the terminal, containing:</p>
-<ul>
-<li>Total memory allocated.</li>
-<li>The top allocating functions (both Python and C-level).</li>
-<li>A histogram of allocation sizes.</li>
-</ul>
+<p>Unlike the high-water-mark flamegraph, <code>stats</code> totals <em>every</em> allocation across the whole run. That’s why <code>np.ones</code> logs <code>20.64 GB</code> cumulative across all loop iterations, while the size histogram confirms the largest single allocation topped out at <code>6.89 GB</code>.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -656,11 +671,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </figure>
 </div>
 </section>
-<section id="terminal-tree-view" class="level3">
-<h3 class="anchored" data-anchor-id="terminal-tree-view">Terminal Tree View</h3>
-<p>You can also render an inverted call graph in the terminal using the <code>tree</code> command:</p>
+<section id="terminal-call-tree" class="level3">
+<h3 class="anchored" data-anchor-id="terminal-call-tree">Terminal Call Tree</h3>
+<p>When you want the flamegraph’s call hierarchy without leaving your SSH session, use <code>tree</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="ex">memray</span> tree memray-oom_simulator.py.12345.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This visualizes the call relationships of functions that consumed memory. It helps trace a memory leak straight to the source.</p>
+<p>This renders an interactive top-down call tree starting from <code>&lt;ROOT&gt;</code>, letting you drill down through <code>leak_numpy</code> and <code>numpy._core.numeric:ones</code> to the C <code>default_malloc</code> call.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -671,6 +686,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Memray Tree</figcaption>
 </figure>
 </div>
+</section>
+</section>
+<section id="when-you-cant-touch-the-code" class="level2">
+<h2 class="anchored" data-anchor-id="when-you-cant-touch-the-code">When You Can’t Touch the Code</h2>
+<p>Sometimes you’re profiling a third-party CLI or a production entrypoint you don’t want to edit just to add <code>resource.setrlimit</code>. You can set the same <code>RLIMIT_AS</code> ceiling from bash with <code>ulimit -v</code> (in KiB):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">(</span><span class="bu">ulimit</span> <span class="at">-v</span> <span class="va">$((</span><span class="dv">8</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span><span class="va">))</span> <span class="kw">&amp;&amp;</span> <span class="ex">memray</span> run <span class="at">--native</span> your_app.py<span class="kw">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Keep the subshell parentheses <code>(...)</code>. By default, <code>ulimit -v</code> lowers both the soft and hard virtual memory limits, so running it directly in your interactive shell will starve your terminal session as soon as you run anything heavier than <code>ls</code>.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -681,7 +703,7 @@ Note
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>Download the companion script from <a href="../../assets/python/oom_simulator.py">oom_simulator.py</a>.</p>
+<p>Download the standalone companion script from <a href="../../assets/python/oom_simulator.py">oom_simulator.py</a>.</p>
 </div>
 </div>
 
@@ -700,7 +722,6 @@ Note
 <p>Call graph tree showing allocation hierarchy.</p>
 </div>
 </div>
-</section>
 </section>
 
 <a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
