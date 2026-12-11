@@ -135,11 +135,13 @@ dimensions:
 ### D. Formatting, Code & Frontmatter Standards
 
 - [ ] Frontmatter `categories` has **exactly one** tag (never multiple), belonging to
-      the canonical list (`Dev Env`, `Python Recipes`, `Data Science`, `Performance`,
-      `Financial Markets`, `Pythonic Distractions`, `Career`).
+      the canonical list (`Dev Env`, `Python Recipes`, `Design Patterns`,
+      `Data Science`, `Performance`, `Financial Markets`, `Pythonic Distractions`,
+      `Career`, or `Python Academy` for Python Academy lessons).
 - [ ] Post title is crisp and descriptive.
-- [ ] Cover image embed is captionless:
-      `![](cover.webp){width="98%" fig-align="center"}`.
+- [ ] Cover image embed includes descriptive alt text (`rumdl` MD045 requires alt text;
+      `css/styles.css` hides `<figcaption>` on `cover.*` images):
+      `![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}`.
 - [ ] Links have descriptive text (no bare `[here]` or `[link]`, complying with MD059).
 - [ ] In bash/shell blocks, `# <1>` annotations never trail a line-continuation `\`.
 - [ ] If bilingual (`index-pl.qmd` exists), verify matching frontmatter,

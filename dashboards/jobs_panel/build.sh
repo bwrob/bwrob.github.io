@@ -21,12 +21,17 @@ mkdir -p -- "$build_dir/panel"
 
 # Reuse the Quarto site stylesheet and palette. The theme toggle sets
 # data-theme on <html>; without JS the OS preference decides.
+light_rules=$(sed -n '/^:root {$/,/^}$/p' css/theme-light.scss)
+dark_rules=$(sed -n '/^:root {$/,/^}$/p' css/theme-dark.scss)
+if [ -z "$light_rules" ] || [ -z "$dark_rules" ]; then
+  echo "Error: failed to extract :root palette block from css/theme-*.scss" >&2
+  exit 1
+fi
 dark_palette() {
-  sed -n '/^:root {$/,/^}$/p' css/theme-dark.scss | sed "1s/^:root {$/$1 {/"
+  printf '%s\n' "$dark_rules" | sed "1s/^:root {$/$1 {/"
 }
 {
-  sed -n '/^:root {$/,/^}$/p' css/theme-light.scss
-  printf '\n'
+  printf '%s\n\n' "$light_rules"
   dark_palette ':root[data-theme="dark"]'
   printf '\n@media (prefers-color-scheme: dark) {\n'
   dark_palette ':root:not([data-theme])'
@@ -64,7 +69,8 @@ fi
 if [ "$reuse" = 0 ]; then
 snapshot_day=$(uv run --locked python -c '
 import json, sys
-sources = json.load(open(sys.argv[1], encoding="utf-8")).values()
+from pathlib import Path
+sources = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")).values()
 fresh = [s["checked"] for s in sources if s["checked"] and not s["stale"]]
 print(max(fresh)[:10] if fresh else "")
 ' "$build_dir/panel/public/jobs.json")

@@ -52,11 +52,13 @@ assign multiple tags):
 | :-------------------------- | :----------------------------------------------------------------------------------------- |
 | **`Dev Env`**               | Terminal multiplexers (tmux), shell configuration, Linux/macOS workflows, editor setups.   |
 | **`Python Recipes`**        | Idiomatic Python patterns, standard library utilities, modern typing, clean code snippets. |
+| **`Design Patterns`**       | Object-oriented and functional software architecture patterns in Python.                   |
 | **`Data Science`**          | Polars, PyArrow, Marimo dashboards, Pandas workflows, data pipelines.                      |
 | **`Performance`**           | Profiling (Memray), memory optimization, Out-of-Memory debugging, native extensions.       |
 | **`Financial Markets`**     | Quantitative finance, merger arbitrage, market structure, risk modeling.                   |
 | **`Pythonic Distractions`** | Recreational math, algorithmic puzzles, creative coding.                                   |
 | **`Career`**                | Engineering reflections, developer growth, industry observations.                          |
+| **`Python Academy`**        | Reserved exclusively for `teaching/2025-python-academy/` curriculum modules.               |
 
 ## Standardized Workflow
 
@@ -125,7 +127,7 @@ format-links: [html]
 toc-depth: 2
 ---
 
-![](cover.webp){width="98%" fig-align="center"}
+![Cover image](cover.webp){width="98%" fig-align="center"}
 
 Opening hook paragraph introducing the problem, tool, or pattern. Explain why this
 matters to developers and what the post demonstrates.
@@ -170,8 +172,9 @@ After scaffolding, verify the stub:
    Confirm it exists and is a 900×600 WebP.
 
 2. **Verify Frontmatter**: Check `posts/<YY-MM-DD>-<slug>/index.qmd` to ensure
-   `draft: true`, `image: cover.webp`, and the captionless
-   `![](cover.webp){width="98%" fig-align="center"}` embed are present.
+   `draft: true`, `image: cover.webp`, and the alt-text cover embed
+   `![Cover image](cover.webp){width="98%" fig-align="center"}` are present (`rumdl`
+   MD045 requires alt text; `css/styles.css` hides `<figcaption>` on cover images).
 
 ## Finalization Handoff (When Ready to Publish)
 

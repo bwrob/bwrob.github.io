@@ -13,62 +13,23 @@ on:
         type: boolean
         default: false
 
+permissions: {}
+
 jobs:
   lint:
     name: Code Quality & Linting
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: ".python-version"
-
-      - name: Install dependencies
-        run: uv sync --frozen
-
-      - name: Check Python formatting (ruff)
-        run: uv run ruff format --check .
-
-      - name: Lint Python code (ruff)
-        run: uv run ruff check .
-
-      - name: Check Markdown formatting (rumdl)
-        run: uv run rumdl fmt --check
-
-      - name: Type check (pyrefly)
-        run: uv run pyrefly check
-
-      - name: Offline tests (pytest)
-        run: uv run pytest -q
-
-  publish:
-    name: Publish to GitHub Pages
-    needs: lint
-    if: >-
-      inputs.daily-jobs-refresh ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/quarto-main')
-    runs-on: ubuntu-latest
-    # A normal publish takes about 5 minutes; a hung board must not hold the runner.
-    timeout-minutes: 30
     concurrency:
-      group: publish-github-pages
+      group: ${{ github.workflow }}-lint-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
-      contents: write
+      contents: read # Read repository contents for linting and tests
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
@@ -86,10 +47,59 @@ jobs:
       - name: Set up Quarto
         uses: quarto-dev/quarto-actions/setup@v2
 
+      - name: Run code quality suite
+        run: uv run poe code-quality
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: lint
+    if: >-
+      inputs.daily-jobs-refresh ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/quarto-main')
+    runs-on: ubuntu-latest
+    # A normal publish takes about 5 minutes; a hung board must not hold the runner.
+    timeout-minutes: 30
+    concurrency:
+      group: publish-github-pages
+    permissions:
+      contents: write # Push rendered site and _freeze cache to gh-pages
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: ".python-version"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Fetch gh-pages state
+        run: |
+          # _freeze and Jobs Panel history live only on gh-pages; fail loudly if fetch fails.
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1
+          fi
+
       - name: Restore _freeze cache from gh-pages
         run: |
-          git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1 || true
-          git archive origin/gh-pages _freeze 2>/dev/null | tar -x || echo "No previous _freeze found on gh-pages, starting fresh."
+          if git cat-file -e origin/gh-pages:_freeze 2>/dev/null; then
+            git archive origin/gh-pages _freeze | tar -x
+          else
+            echo "No previous _freeze found on gh-pages, starting fresh."
+          fi
 
       - name: Render Quarto site
         run: uv run quarto render
@@ -98,10 +108,6 @@ jobs:
 
       - name: Build Jobs Panel
         run: |
-          # History lives only on gh-pages: never rebuild without it when it exists.
-          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
-            git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages --depth=1
-          fi
           git show origin/gh-pages:quant-jobs-watch/public/jobs.json > "$JOBS_PANEL_PREVIOUS" 2>/dev/null || true
           git show origin/gh-pages:quant-jobs-watch/public/verdicts.json > "$JOBS_PANEL_VERDICTS" 2>/dev/null || true
           mkdir -p "$JOBS_PANEL_SNAPSHOTS"
@@ -110,7 +116,7 @@ jobs:
             git archive origin/gh-pages quant-jobs-watch/public/snapshots \
               | tar -x --strip-components=3 -C "$JOBS_PANEL_SNAPSHOTS"
           fi
-          uvx --from poethepoet poe build-jobs-panel
+          uv run poe build-jobs-panel
         env:
           JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
           JOBS_PANEL_VERDICTS: ${{ runner.temp }}/jobs-panel-verdicts.json

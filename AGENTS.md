@@ -7,24 +7,53 @@ engineering, data systems, and quantitative computing blog built with Quarto.
 
 - **Framework**: [Quarto](https://quarto.org/) static site generator (`_quarto.yml`).
 - **Runtime & Environment**: Python 3.13 managed via [`uv`](https://docs.astral.sh/uv/).
+  Always run commands inside the hermetic environment with `uv run <command>` or
+  `uv run poe <task>`. Store temporary or scratch files in `.temp/`.
 - **Task Runner**: [Poe the Poet](https://poethepoet.natn.io/) (`poe_tasks.toml`).
-  Always use `poe <task>` or `uv run poe <task>` for maintenance operations:
-  - `poe code-quality`: Runs `ruff format`, `rumdl fmt`, `prettier` (CSS/SCSS),
-    `prettier` (YAML), `taplo` (TOML), `ruff check --fix`, and `pyrefly check`.
+  Always use `uv run poe <task>` (inspect available tasks with `uv run poe --help`):
+  - `poe fix`: Auto-fixes formatting and lint issues (`ruff`, `taplo`, `rumdl`,
+    `prettier` via `prek`). Re-read files modified by `poe fix` or `prek` before
+    making further edits.
+  - `poe code-quality`: Non-mutating verification gate (WebP check, `ruff`, `taplo`,
+    `rumdl`, `typos`, `pyrefly`, `zizmor`, `check-skills`, and `pytest`). Mirrors CI.
+  - `poe typos` / `poe typos-fix`: Spell-checks English prose and code (`typos.toml`).
+  - `poe audit`: Runs `uv audit` against locked dependencies in `uv.lock`.
+  - `poe zizmor`: Audits `.github/workflows/` for GitHub Actions security issues.
+  - `poe check-skills`: Validates `.agents/skills/` frontmatter and relative links.
+  - `poe clean`: Purges stale linter, bytecode, and test caches (preserves `_freeze/`).
+  - `poe optimize-image`: Converts/resizes images to WebP (`--cover` for 900×600).
   - `poe preview`: Launches local Quarto preview on port 3333 via `hap`.
-  - `poe publish`: Runs pre-commit checks and publishes to GitHub Pages (`gh-pages`).
-  - `poe render-pdf`: Renders blog posts or curricula to PDF in the `assets/` directory.
+  - `poe publish`: Runs `prek` hooks and publishes to GitHub Pages (`gh-pages`).
+  - `poe render-pdf`: Renders blog posts or curricula to PDF in `assets/pdf/`.
+- **Git Hooks**: Managed by [`prek`](https://prek.j178.dev/) (`prek.toml`) with
+  concurrent priority stages and `pre-push` gates for `pyrefly` and `zizmor`. Run
+  `uv run prek run --all-files` to verify hooks locally.
 - **CLI & Scripting**: Always use [Typer](https://typer.tiangolo.com/) for Python CLI
   tools and utility scripts (e.g. in `scripts/`). Never use `argparse`. Ensure all
   scripts are strictly typed (`typing.Annotated`) and pass `pyrefly check`.
 - **Linters & Formatters**:
-  - **`prettier`**: CSS, SCSS, and YAML formatter.
+  - **`prettier`**: CSS, SCSS, and YAML formatter (run via `prek`).
   - **`taplo`**: TOML formatter and linter.
-  - **`rumdl`**: Markdown and Quarto linter/formatter (`flavor = "quarto"`, line-length
-    88).
+  - **`rumdl`**: Markdown and Quarto linter/formatter (`flavor = "quarto"`, prose
+    line-length 88, fenced code-block line-length 79, `ruff` embedded code formatting).
   - **`ruff`**: Python linter and formatter (`target-version = "py313"`, line-length 88,
     docstring formatting enabled).
-  - **`pyrefly`**: Static type checker.
+  - **`pyrefly`**: Strict static type checker (`pyrefly.toml`; covers `assets/`,
+    `scripts/`, `tests/`, and skill scripts).
+  - **`typos`**: Spell checker (`typos.toml`; ignores Polish posts/courses and has
+    scoped per-file overrides).
+  - **`zizmor`**: GitHub Actions security auditor (`.zizmor.yml`).
+- **Verification & CI Hygiene**:
+  - Before finalizing changes, run `uv run poe code-quality` and
+    `uv run prek run --all-files`.
+  - When fixing bugs, reproduce the failure with a minimal test first, trace the root
+    cause, and check for sibling occurrences before editing. If a fix starts requiring
+    layered hacks or fighting the type checker, step back and simplify the design.
+  - After pushing, monitor CI with `gh run list --limit 5` and inspect failures via
+    `gh run view <run-id> --log-failed`.
+- **Multi-Agent Discovery**: `CLAUDE.md` symlinks to `AGENTS.md`; tool configs live in
+  `.claude/settings.json`, `.gemini/settings.json`, `.codex/config.toml`,
+  `.github/copilot-instructions.md`, `opencode.json`, and `.zed/`.
 
 ## 2. Content Standards & Conventions
 
@@ -34,12 +63,22 @@ All technical blog posts reside in `posts/`, and course curricula reside in
 ### Directory & File Structure
 
 - **Folder naming**: `posts/<YY-MM-DD>-<slug>/` (e.g.
-  `posts/26-09-20-tmux-cheatsheet/`) or `teaching/<curriculum>/<YY-MM-DD-slug>/`.
-- **Entrypoint**: `index.qmd` inside the post folder.
+  `posts/26-09-20-tmux-cheatsheet/`) or `teaching/<curriculum>/<YY-MM-DD-slug>/`. The
+  `<YY-MM-DD>-` folder prefix must match frontmatter `date: "YYYY-MM-DD"`.
+- **Entrypoint**: `index.qmd` inside the post folder (`index.qmd` homepage grid lists
+  both `posts/` and `teaching/2025-python-academy/*/` while excluding `*-pl.qmd`).
 - **Bilingual Editions**: Optional Polish translations use `index-pl.qmd` co-located
-  alongside `index.qmd`, paired with a `.lang-switcher` component.
-- **Cover art**: `cover.webp` (900×600 px WebP, ~20–60 KB) co-located directly in the
-  post folder.
+  alongside `index.qmd`, cross-linked via `.lang-switcher` or an inline link, with a
+  localized Polish category tag.
+- **Cover art**: `cover.webp` (exact 900×600 px WebP, ~20–60 KB, `< 200 KB`) co-located
+  directly in the post folder.
+- **Companion scripts**: Standalone downloadable Python modules live in `assets/python/`
+  and must be linked from at least one `.qmd` page (typically in a closing
+  `::: {.callout-note}`).
+- **Freeze cache (`_freeze/`)**: Executed `{python}` cells use `freeze: auto`.
+  `_freeze/` is gitignored on `quarto-main` and persisted exclusively on `gh-pages`
+  (restored and re-published by `deploy.yml`). Never delete `_freeze/`, and keep
+  `QUARTO_PYTHON=.venv/bin/python`.
 - **Drafts Drawer**: Staged drafts, benchmarks, and prototype notes live in
   `_drafts/`. When ready, promote them using `create-post-stub --from-drafts`.
 
@@ -58,17 +97,20 @@ format-links: [html]
 toc-depth: 2
 ---
 
-![](cover.webp){width="98%" fig-align="center"}
+![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
 ```
+
+*(Never use empty `![](cover.webp)`: `rumdl` `MD045` requires alt text, while
+`css/styles.css` automatically hides `<figcaption>` on `cover.*` images.)*
 
 ### Canonical Category Taxonomy
 
 Assign **exactly one** category per article (never multiple tags) from the canonical
 taxonomy to avoid tag fragmentation:
 
-- **`Dev Env`**: Shell, tmux, terminal tools, Linux/macOS workflows.
-- **`Python Recipes`**: Idiomatic Python, design patterns, standard library tricks,
-  modern typing.
+- **`Dev Env`**: Shell, tmux, terminal tools, Linux/macOS workflows, agentic harnesses.
+- **`Python Recipes`**: Idiomatic Python, standard library tricks, modern typing.
+- **`Design Patterns`**: Object-oriented and functional software architecture patterns.
 - **`Data Science`**: Polars, PyArrow, Marimo, Pandas, data engineering.
 - **`Performance`**: Profiling (Memray), memory optimization, OOM debugging, compiled
   extensions.
@@ -76,6 +118,8 @@ taxonomy to avoid tag fragmentation:
   risk modeling.
 - **`Pythonic Distractions`**: Recreational math, puzzles, algorithms, creative coding.
 - **`Career`**: Software engineering reflections, developer growth.
+- **`Python Academy`**: Reserved exclusively for `teaching/2025-python-academy/`
+  modules.
 
 ## 3. Editorial Philosophy & Writing Tone
 
@@ -104,33 +148,54 @@ taxonomy to avoid tag fragmentation:
 
 ## 4. Post Lifecycle & Skills
 
-The repository includes specialized skills in `.agents/skills/`:
+The repository includes specialized on-demand skills in `.agents/skills/`:
 
-1. **Scaffold a new draft**: Use `create-post-stub` to generate
-   `posts/<YY-MM-DD>-<slug>/` with the placeholder cover and template.
-2. **Quality & Formatting**: Use `check-quality` to format markdown (`rumdl fmt`) and
-   run Python linters.
-3. **Editorial Review**: Use `editorial-review` to audit tone, technical clarity, and
-   Socratic structure.
-4. **Finalize & Publish**: Use `finalize-post` to undraft, bump dates, generate final
-   cover art via `generate-post-image`, and verify rendering.
-5. **Technical Clarity & Controlled Language**: Use `asd-ste100` to eliminate ambiguity,
-   overlong sentences, and misleading phrasing in prompt instructions, tool
-   descriptions, or procedural docs using Simplified Technical English.
+1. **Scaffold a new draft**: `create-post-stub` generates `posts/<YY-MM-DD>-<slug>/`
+   with the placeholder cover and template.
+2. **Quarto Authoring & Visuals**: `quarto-authoring` covers executable `{python}`
+   chunks, `_freeze/` rules, 79-col code fences, Plotly/Mermaid dark-mode compatibility,
+   `assets/python/` companion scripts, bilingual posts, and Typst PDF exports.
+3. **Animated Terminal Demos**: `tool-termynal` (backed by `_extensions/termynal/`)
+   embeds animated CLI/REPL recordings in `.qmd` posts and teaching pages.
+4. **Interactive Browser Notebooks**: `marimo-wasm-dashboard` exports and verifies
+   Pyodide/WebAssembly Marimo dashboards under `assets/`.
+5. **Quality & Formatting**: `check-quality` runs `poe fix`, `poe code-quality`, and
+   `prek` hooks.
+6. **Editorial Review**: `editorial-review` audits tone, technical clarity, AI-speech
+   eradication, and Socratic teaching flow.
+7. **Finalize & Publish**: `finalize-post` undrafts, updates dates, generates bespoke
+   cover art via `generate-post-image`, and verifies rendering.
+8. **Quant Jobs Watch Engineering**: `quant-jobs-adapter` guides onboarding employer
+   career boards, Workday/ATS helpers, pacing/budget propagation, and heuristic tuning.
+9. **Controlled Technical English**: `asd-ste100` eliminates ambiguity in prompt
+   instructions, tool descriptions, or procedural docs using ASD-STE100 rules.
 
 ## 5. Quant Jobs Watch
 
 A daily tracker of Polish quant, risk, and actuarial job listings, published at
-`/quant-jobs-watch/`. It is not a Quarto page: `poe build-jobs-panel` builds it.
+`/quant-jobs-watch/`. It is not a Quarto page: `poe build-jobs-panel` builds it. Load
+the **`quant-jobs-adapter`** skill before editing `scripts/quant_jobs/` or
+`dashboards/jobs_panel/`.
 
-### Layout
+### Layout & Non-Obvious Couplings
 
 - `dashboards/jobs_panel/`: the page (`index.html` template, `panel.css`,
   `panel.js`) and `build.sh`.
+  - **SCSS Palette Coupling**: `build.sh` extracts `palette.css` from
+    `css/theme-light.scss` and `css/theme-dark.scss` using
+    `sed -n '/^:root {$/,/^}$/p'`, and `index.html` shares Quarto's
+    `localStorage["quarto-color-scheme"]`. Preserve top-level `:root { ... }` block
+    markers and shared `--color-*` custom properties in both SCSS files.
 - `scripts/quant_jobs/adapters.py`: one adapter per board, plus the `ADAPTERS`
-  registry. Add a source in `ADAPTERS` and give it a link in `BOARDS` in `render.py`.
+  registry. Every key in `ADAPTERS` **must** also exist in `BOARDS` in `render.py` (add
+  recruitment/consulting firms to `INTERMEDIARIES` in `render.py` as well). Use
+  `ContextPool` (never raw `ThreadPoolExecutor`) so `board_budget` deadlines reach
+  worker threads, and use `_workday_request` (`curl` + `_workday_pace`) for Workday
+  clusters.
 - `scripts/quant_jobs/refresh.py`: the run loop. It fetches every board, keeps the
-  last good data when one fails, and raises alerts for sources that look broken.
+  last good data when one fails, retries transient rate limits in a second pass, and
+  raises alerts for sources that look broken (`CI_BLOCKED` suppresses staleness alerts
+  for boards that block GitHub Actions runner IPs).
 - `scripts/quant_jobs/render.py` and `trends.py`: the page, the RSS feed, and the
   Stats charts. Run them with `python -m scripts.quant_jobs.<module>`.
 

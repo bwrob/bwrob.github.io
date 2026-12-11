@@ -39,7 +39,9 @@ Read `posts/<post-slug>/index.qmd`:
 - Confirm the article follows the blog's structure: Hook $\rightarrow$ Motivation
   $\rightarrow$ Walkthrough $\rightarrow$ Key Takeaways.
 - Verify code blocks have proper language identifiers (e.g. ````Python`) and run
-  cleanly.
+  cleanly (within the 79-column code-block limit enforced by `rumdl`).
+- If the post provides a standalone companion script in `assets/python/`, ensure it is
+  linked from a `::: {.callout-note}` in the post and passes `uv run pyrefly check`.
 
 ### 2. Undraft and Update Timestamp
 
@@ -86,7 +88,13 @@ Test rendering the post locally to confirm there are no Quarto syntax errors or 
 references:
 
 ```bash
-quarto render "posts/<post-slug>/index.qmd"
+uv run quarto render "posts/<post-slug>/index.qmd"
+```
+
+If a downloadable PDF version in `assets/pdf/` is needed, render it via Quarto Typst:
+
+```bash
+uv run poe render-pdf "posts/<post-slug>"
 ```
 
 Or view the rendered post in the browser via the background preview task:

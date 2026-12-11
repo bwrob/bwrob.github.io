@@ -31,10 +31,11 @@ the **[Style Guide](./references/style-guide.md)**.
   ```
 
 - **In-Post Display Embed**: The cover must be embedded at the top of the post body
-  (immediately following frontmatter) at 98% width:
+  (immediately following frontmatter) at 98% width with descriptive alt text (`rumdl`
+  MD045 requires alt text, while `css/styles.css` hides the `<figcaption>` on covers):
 
   ```markdown
-  ![](cover.webp){width="98%" fig-align="center"}
+  ![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
   ```
 
 > [!NOTE]
@@ -98,17 +99,11 @@ Call the `generate_image` tool:
 
 Generated images are written to the conversation artifact directory as `.png` or `.jpg`.
 Resize and convert the generated image to an optimized 900×600 WebP at
-`posts/<post-slug>/cover.webp`.
-
-**Using Python (Pillow)**:
+`posts/<post-slug>/cover.webp` using the repository CLI tool:
 
 ```bash
-uv run python -c "
-from PIL import Image
-im = Image.open('<artifact_image_path>')
-im = im.resize((900, 600), Image.Resampling.LANCZOS)
-im.convert('RGB').save('posts/<post-slug>/cover.webp', 'WEBP', quality=85, method=6)
-"
+cp "<artifact_image_path>" "posts/<post-slug>/cover.png"
+uv run poe optimize-image --cover "posts/<post-slug>/cover.png"
 ```
 
 ### 6. Update Post Frontmatter & Embed
@@ -124,7 +119,7 @@ categories: [Dev Env]
 image: cover.webp
 ---
 
-![](cover.webp){width="98%" fig-align="center"}
+![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
 ```
 
 ### 7. Verify & Remediate

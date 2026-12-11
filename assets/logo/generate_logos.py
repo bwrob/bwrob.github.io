@@ -1,10 +1,18 @@
 # ruff: noqa: PLR0913, PLR0917
 """Technical logo generation for the workstation aesthetic."""
 
-import argparse
-from pathlib import Path
+from __future__ import annotations
 
+from pathlib import Path
+from typing import Annotated, Literal
+
+import typer
 from PIL import Image, ImageDraw, ImageFont
+
+app = typer.Typer(
+    add_completion=False,
+    help="Generate workstation aesthetic logos and favicons in WebP format.",
+)
 
 # Configuration
 ASCII_LOGO = """
@@ -167,94 +175,82 @@ def generate_favicon(
     print(f"Generated: {output_file}")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Generate workstation aesthetic logos."
-    )
-    parser.add_argument(
-        "--font-size",
-        type=int,
-        default=80,
-        help="Font size for the logo ASCII text.",
-    )
-    parser.add_argument(
-        "--font-path",
-        type=str,
-        default=None,
-        help="Path to custom TTF/OTF font.",
-    )
-    parser.add_argument(
-        "--line-height-factor",
-        type=float,
-        default=0.85,
-        help="Line height scale factor.",
-    )
-    parser.add_argument(
-        "--padding", type=int, default=50, help="Padding around the logo text."
-    )
-    parser.add_argument(
-        "--favicon-size",
-        type=int,
-        default=512,
-        help="Favicon image side length.",
-    )
-    parser.add_argument(
-        "--favicon-font-size",
-        type=int,
-        default=300,
-        help="Favicon text font size.",
-    )
-    parser.add_argument(
-        "--text",
-        type=str,
-        default=None,
-        choices=["full", "bwrob"],
-        help="Custom text type.",
-    )
-
-    args = parser.parse_args()
-
-    # Ensure parent directory exists
+@app.command()
+def main(
+    *,
+    font_size: Annotated[
+        int,
+        typer.Option("--font-size", help="Font size for the logo ASCII text."),
+    ] = 80,
+    font_path: Annotated[
+        str | None,
+        typer.Option("--font-path", help="Path to custom TTF/OTF font."),
+    ] = None,
+    line_height_factor: Annotated[
+        float,
+        typer.Option("--line-height-factor", help="Line height scale factor."),
+    ] = 0.85,
+    padding: Annotated[
+        int,
+        typer.Option("--padding", help="Padding around the logo text."),
+    ] = 50,
+    favicon_size: Annotated[
+        int,
+        typer.Option("--favicon-size", help="Favicon image side length."),
+    ] = 512,
+    favicon_font_size: Annotated[
+        int,
+        typer.Option("--favicon-font-size", help="Favicon text font size."),
+    ] = 300,
+    text: Annotated[
+        Literal["full", "bwrob"] | None,
+        typer.Option("--text", help="Logo variant to generate ('full' or 'bwrob')."),
+    ] = None,
+) -> None:
+    """Generate workstation aesthetic logos and favicon assets."""
     Path("assets/logo").mkdir(parents=True, exist_ok=True)
 
-    if args.text == "bwrob":
+    if text == "bwrob":
         generate_logo(
             logo_text=ASCII_BWROB,
-            font_size=args.font_size,
-            font_path=args.font_path,
-            line_height_factor=args.line_height_factor,
-            padding=args.padding,
+            font_size=font_size,
+            font_path=font_path,
+            line_height_factor=line_height_factor,
+            padding=padding,
             output_path="assets/logo/logo_bwrob.webp",
         )
-    elif args.text == "full":
+    elif text == "full":
         generate_logo(
             logo_text=ASCII_LOGO,
-            font_size=args.font_size,
-            font_path=args.font_path,
-            line_height_factor=args.line_height_factor,
-            padding=args.padding,
+            font_size=font_size,
+            font_path=font_path,
+            line_height_factor=line_height_factor,
+            padding=padding,
             output_path="assets/logo/logo_full.webp",
         )
     else:
-        # Default behavior: generate both logos and favicon
         generate_logo(
             logo_text=ASCII_LOGO,
-            font_size=args.font_size,
-            font_path=args.font_path,
-            line_height_factor=args.line_height_factor,
-            padding=args.padding,
+            font_size=font_size,
+            font_path=font_path,
+            line_height_factor=line_height_factor,
+            padding=padding,
             output_path="assets/logo/logo_full.webp",
         )
         generate_logo(
             logo_text=ASCII_BWROB,
-            font_size=args.font_size,
-            font_path=args.font_path,
-            line_height_factor=args.line_height_factor,
-            padding=args.padding,
+            font_size=font_size,
+            font_path=font_path,
+            line_height_factor=line_height_factor,
+            padding=padding,
             output_path="assets/logo/logo_bwrob.webp",
         )
         generate_favicon(
-            side=args.favicon_size,
-            font_size=args.favicon_font_size,
-            font_path=args.font_path,
+            side=favicon_size,
+            font_size=favicon_font_size,
+            font_path=font_path,
         )
+
+
+if __name__ == "__main__":
+    app()

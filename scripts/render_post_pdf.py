@@ -25,18 +25,18 @@ def extract_slug(post_dir: Path) -> str:
 
 
 def _search_post_candidates(query: str, repo_root: Path) -> list[Path]:
-    """Search for matching index.qmd files under posts/ and teaching/."""
+    """Search for matching index.qmd files under posts/ and teaching/ (nested too)."""
+    needle = query.lower()
+    patterns = (
+        (repo_root / "posts").glob("*/index.qmd"),
+        (repo_root / "teaching").glob("*/index.qmd"),
+        (repo_root / "teaching").glob("*/*/index.qmd"),
+    )
     candidates: list[Path] = []
-    for parent in [repo_root / "posts", repo_root / "teaching"]:
-        if not parent.is_dir():
-            continue
-        for child in parent.iterdir():
-            candidate = child / "index.qmd"
-            if (
-                child.is_dir()
-                and query.lower() in child.name.lower()
-                and candidate.is_file()
-            ):
+    for group in patterns:
+        for candidate in sorted(group):
+            rel_dir = str(candidate.parent.relative_to(repo_root)).lower()
+            if needle in candidate.parent.name.lower() or needle in rel_dir:
                 candidates.append(candidate)
     return candidates
 
@@ -93,11 +93,13 @@ def _build_quarto_cmd(
     return cmd
 
 
-def _locate_rendered_pdf(repo_root: Path, post_dir: Path) -> Path:
-    """Find the output PDF produced by Quarto."""
+def _locate_rendered_pdf(repo_root: Path, post_qmd: Path) -> Path:
+    """Find the output PDF produced by Quarto for post_qmd."""
+    post_dir = post_qmd.parent
+    pdf_name = f"{post_qmd.stem}.pdf"
     rel_post_dir = post_dir.relative_to(repo_root)
-    site_pdf = repo_root / "_site" / rel_post_dir / "index.pdf"
-    fallback_pdf = post_dir / "index.pdf"
+    site_pdf = repo_root / "_site" / rel_post_dir / pdf_name
+    fallback_pdf = post_dir / pdf_name
 
     if site_pdf.is_file():
         return site_pdf
@@ -107,14 +109,16 @@ def _locate_rendered_pdf(repo_root: Path, post_dir: Path) -> Path:
     raise FileNotFoundError(msg)
 
 
-def _clean_render_artifacts(post_dir: Path) -> None:
-    """Remove intermediate figures and typst files."""
-    index_files = post_dir / "index_files"
-    if index_files.is_dir():
-        shutil.rmtree(index_files)
-    index_typ = post_dir / "index.typ"
-    if index_typ.is_file():
-        index_typ.unlink()
+def _clean_render_artifacts(post_qmd: Path) -> None:
+    """Remove intermediate figures and typst files for post_qmd."""
+    post_dir = post_qmd.parent
+    stem = post_qmd.stem
+    stem_files = post_dir / f"{stem}_files"
+    if stem_files.is_dir():
+        shutil.rmtree(stem_files)
+    stem_typ = post_dir / f"{stem}.typ"
+    if stem_typ.is_file():
+        stem_typ.unlink()
 
 
 def render_post_to_pdf(  # noqa: PLR0913
@@ -148,7 +152,7 @@ def render_post_to_pdf(  # noqa: PLR0913
         msg = f"Quarto render failed with exit code {result.returncode}."
         raise RuntimeError(msg)
 
-    source_pdf = _locate_rendered_pdf(repo_root, post_dir)
+    source_pdf = _locate_rendered_pdf(repo_root, post_qmd)
 
     if output_file is not None:
         dest_path = (
@@ -161,13 +165,15 @@ def render_post_to_pdf(  # noqa: PLR0913
             else (repo_root / (output_dir or Path("assets/pdf")))
         )
         dest_dir.mkdir(parents=True, exist_ok=True)
-        dest_path = dest_dir / f"{extract_slug(post_dir)}.pdf"
+        slug = extract_slug(post_dir)
+        suffix = f"-{post_qmd.stem}" if post_qmd.stem != "index" else ""
+        dest_path = dest_dir / f"{slug}{suffix}.pdf"
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source_pdf, dest_path)
 
     if clean_intermediate:
-        _clean_render_artifacts(post_dir)
+        _clean_render_artifacts(post_qmd)
 
     sz_kb = dest_path.stat().st_size / 1024
     print(f"✅ Created: {dest_path.relative_to(repo_root)} ({sz_kb:.1f} KB)")

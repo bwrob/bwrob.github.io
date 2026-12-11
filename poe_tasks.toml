@@ -1,17 +1,132 @@
 [executor]
     type = "uv"
 
-[tasks._check]
+[env]
+    PYTHONUTF8                = "1"
+    PYTHONWARNDEFAULTENCODING = "1"
+    QUARTO_PYTHON             = ".venv/bin/python"
+
+    # --------------------------------------------------------------------------
+    # Quality: Formatting, Linting, Static Typing & Security
+    # --------------------------------------------------------------------------
+
+[tasks.lint]
     cmd  = "ruff check ."
     help = "Run ruff code quality checks"
 
-[tasks._fix_lint]
-    cmd  = "ruff check --fix --unsafe-fixes ."
-    help = "Fix auto-fixable ruff linter issues"
-
-[tasks._format]
+[tasks.format]
     cmd  = "ruff format ."
-    help = "Format code using ruff format"
+    help = "Format Python code with ruff"
+
+[tasks.format-check]
+    cmd  = "ruff format --check ."
+    help = "Verify Python code formatting without modifying files"
+
+[tasks.format-toml]
+    cmd  = "taplo format"
+    help = "Format TOML files with taplo"
+
+[tasks.format-check-toml]
+    cmd  = "taplo format --check"
+    help = "Verify TOML formatting with taplo without modifying files"
+
+[tasks.format-md]
+    cmd  = "rumdl fmt"
+    help = "Format Markdown and Quarto files with rumdl"
+
+[tasks.format-check-md]
+    cmd  = "rumdl fmt --check"
+    help = "Verify Markdown and Quarto formatting without modifying files"
+
+[tasks.check_md]
+    cmd  = "rumdl check"
+    help = "Run rumdl Markdown and Quarto linter"
+
+[tasks.format-css]
+    cmd  = "prek run prettier-css --all-files"
+    help = "Format CSS and SCSS files with prettier via prek"
+
+[tasks.format-yaml]
+    cmd  = "prek run prettier-yaml --all-files"
+    help = "Format YAML files with prettier via prek"
+
+[tasks.typos]
+    cmd  = "typos"
+    help = "Check English prose and code for typos"
+
+[tasks.typos-fix]
+    cmd  = "typos -w"
+    help = "Automatically fix typos across the codebase"
+
+[tasks.type-check]
+    cmd  = "pyrefly check"
+    help = "Run static type checking with pyrefly"
+
+[tasks.zizmor]
+    cmd  = "zizmor --config .zizmor.yml --pedantic --min-severity informational .github/workflows"
+    help = "Audit GitHub Actions workflows for security vulnerabilities with zizmor"
+
+[tasks.audit]
+    cmd  = "uv audit"
+    help = "Audit locked dependencies in uv.lock against security advisories"
+
+[tasks.check-skills]
+    cmd  = "python scripts/check_skills.py .agents/skills"
+    help = "Validate structural invariants and frontmatter of agent skills"
+
+[tasks.lint-ste]
+    cmd  = "python .agents/skills/asd-ste100/scripts/ste-lint.py .agents/skills"
+    help = "Lint agent skills against ASD-STE100 structural rules"
+
+[tasks._check_image_formats]
+    cmd  = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'"
+    help = "Verify all post and asset images are WebP format"
+
+[tasks._prek]
+    cmd  = "prek run --all-files"
+    help = "Run prek git hooks on all files"
+
+[tasks.fix]
+    default_item_type = "cmd"
+    help = "Auto-fix formatting and lint issues across Python, Markdown, TOML, CSS, and YAML"
+    ignore_fail = "return_zero"
+    sequence = [
+        "ruff check --fix --unsafe-fixes .",
+        "ruff format .",
+        "taplo format",
+        "rumdl fmt",
+        "prek run prettier-css --all-files",
+        "prek run prettier-yaml --all-files",
+    ]
+
+[tasks.code-quality]
+    help = "Run the full non-mutating code quality verification pipeline"
+    ignore_fail = "return_non_zero"
+    sequence = [
+        "_check_image_formats",
+        "format-check",
+        "lint",
+        "format-check-toml",
+        "format-check-md",
+        "check_md",
+        "typos",
+        "type-check",
+        "zizmor",
+        "check-skills",
+        "test",
+    ]
+
+    # --------------------------------------------------------------------------
+    # Testing
+    # --------------------------------------------------------------------------
+
+[tasks.test]
+    cmd  = "pytest"
+    help = "Run the offline test suite"
+
+    # --------------------------------------------------------------------------
+    # Site, Media & Quant Jobs Watch
+    # --------------------------------------------------------------------------
 
 [tasks._hap_preview]
     cmd  = "hap run quarto preview ./index.qmd --port 3333"
@@ -21,45 +136,9 @@
     cmd  = "hap run quarto publish --no-prompt --no-browser gh-pages"
     help = "Publish index to gh-pages via hap and quarto"
 
-[tasks._format_md]
-    cmd  = "rumdl fmt"
-    help = "Format markdown files with rumdl"
-
-[tasks.check_md]
-    cmd  = "rumdl check"
-    help = "Run rumdl markdown & quarto linter"
-
-[tasks._pre_commit]
-    cmd  = "pre-commit run --all-files"
-    help = "Run pre-commit checks on all files"
-
 [tasks._report_host]
     cmd  = "echo 'http://localhost:3333/'"
     help = "Print the local preview URL"
-
-[tasks._type_check]
-    cmd  = "pyrefly check"
-    help = "Run static type checking with pyrefly"
-
-[tasks._check_image_formats]
-    cmd  = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'"
-    help = "Verify all post and asset images are WebP format"
-
-[tasks._format_css]
-    cmd  = "pre-commit run prettier-css --all-files"
-    help = "Format CSS and SCSS files with prettier"
-
-[tasks._format_yaml]
-    cmd  = "pre-commit run prettier-yaml --all-files"
-    help = "Format YAML files with prettier"
-
-[tasks._format_toml]
-    cmd  = "pre-commit run taplo-format --all-files"
-    help = "Format TOML files with taplo"
-
-[tasks.clean_tree]
-    cmd  = "git worktree list | grep -v quarto-main | awk '{print $1}' | xargs git worktree remove"
-    help = "Clean up active git worktrees (except quarto-main)"
 
 [tasks.optimize-image]
     cmd  = "python scripts/optimize_image.py"
@@ -77,30 +156,43 @@
     cmd  = "python -m scripts.quant_jobs.refresh --unfiltered /tmp/jobs-unfiltered.json"
     help = "Fetch every board without filtering, to review the quant heuristics"
 
-[tasks.code-quality]
-    help = "Run formatters, linters, and type checkers"
-    sequence = [
-        "_check_image_formats",
-        "_format",
-        "_format_md",
-        "check_md",
-        "_format_css",
-        "_format_yaml",
-        "_format_toml",
-        "_fix_lint",
-        "_check",
-        "_type_check",
-        "test",
-    ]
-
-[tasks.test]
-    cmd  = "pytest -q"
-    help = "Run the offline tests"
-
 [tasks.preview]
     help     = "Preview quarto site locally and report local host URL"
     sequence = [ "_hap_preview", "_report_host" ]
 
 [tasks.publish]
-    help     = "Run pre-commit checks and publish to gh-pages"
-    sequence = [ "_pre_commit", "_hap_publish" ]
+    help     = "Run prek checks and publish to gh-pages"
+    sequence = [ "_prek", "_hap_publish" ]
+
+    # --------------------------------------------------------------------------
+    # Maintenance & Cleanup
+    # --------------------------------------------------------------------------
+
+[tasks._clean-pytest]
+    script = "shutil:rmtree('.pytest_cache', ignore_errors=1)"
+
+[tasks._clean-ruff]
+    script = "shutil:rmtree('.ruff_cache', ignore_errors=1)"
+
+[tasks._clean-rumdl]
+    script = "shutil:rmtree('.rumdl_cache', ignore_errors=1)"
+
+[tasks._clean-pyrefly]
+    script = "shutil:rmtree('.pyrefly', ignore_errors=1)"
+
+[tasks._clean-pycache]
+    cmd = "find assets scripts tests .agents -type d -name __pycache__ -exec rm -rf {} +"
+
+[tasks.clean]
+    help = "Remove stale linter, bytecode, and test cache directories (preserves _freeze)"
+    sequence = [
+        "_clean-pytest",
+        "_clean-ruff",
+        "_clean-rumdl",
+        "_clean-pyrefly",
+        "_clean-pycache",
+    ]
+
+[tasks.clean_tree]
+    cmd  = "git worktree list | grep -v quarto-main | awk '{print $1}' | xargs git worktree remove"
+    help = "Clean up active git worktrees (except quarto-main)"

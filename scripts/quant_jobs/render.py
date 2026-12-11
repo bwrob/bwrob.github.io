@@ -17,6 +17,9 @@ import typer
 from scripts.quant_jobs.models import Job, Source
 from scripts.quant_jobs.trends import Counts, Day, trends
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PANEL_DIR = REPO_ROOT / "dashboards" / "jobs_panel"
+
 BOARDS = {
     "UBS": "https://www.ubs.com/global/en/careers/about-us/locations/poland.html",
     "Point72": "https://careers.point72.com/",
@@ -506,10 +509,9 @@ def main(
         empty = "No listings match these filters."
     elif not checked_times:
         empty = "The job boards could not be loaded. Check the Fetch status tab."
-    panel_dir = Path("dashboards/jobs_panel")
-    template = Template((panel_dir / "index.html").read_text(encoding="utf-8"))
-    assets = (panel_dir / "panel.js").read_bytes() + (
-        panel_dir / "panel.css"
+    template = Template((PANEL_DIR / "index.html").read_text(encoding="utf-8"))
+    assets = (PANEL_DIR / "panel.js").read_bytes() + (
+        PANEL_DIR / "panel.css"
     ).read_bytes()
     source_names = sorted(
         BOARDS, key=lambda name: source_order(name, sources.get(name), now)

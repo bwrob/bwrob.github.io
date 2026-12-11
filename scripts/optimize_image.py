@@ -75,7 +75,7 @@ def optimize_image(  # noqa: PLR0913
 
 def _collect_image_files(items: list[Path]) -> list[Path]:
     """Collect supported image files from a list of paths."""
-    supported_exts = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff"}
+    supported_exts = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".webp"}
     files: list[Path] = []
     for item in items:
         if item.is_dir():
@@ -143,6 +143,7 @@ def main(  # noqa: PLR0913
         raise typer.Exit(code=1)
 
     resize_exact = (900, 600) if cover else None
+    failed = False
 
     for f in files:
         try:
@@ -155,7 +156,11 @@ def main(  # noqa: PLR0913
                 keep_original=keep_original,
             )
         except Exception as e:  # noqa: BLE001
+            failed = True
             print(f"Error optimizing {f}: {e}", file=sys.stderr)
+
+    if failed:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

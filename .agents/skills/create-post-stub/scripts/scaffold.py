@@ -25,11 +25,13 @@ app = typer.Typer(
 CANONICAL_CATEGORIES = [
     "Dev Env",
     "Python Recipes",
+    "Design Patterns",
     "Data Science",
     "Performance",
     "Financial Markets",
     "Pythonic Distractions",
     "Career",
+    "Python Academy",
 ]
 
 DEFAULT_HOOK = (

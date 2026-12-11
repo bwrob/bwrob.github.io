@@ -18,10 +18,14 @@ conventions.
 | :------------ | :--------------------- | :----------------------------------------------- | :----------------------------- |
 | **`rumdl`**   | Markdown & Quarto      | `flavor = "quarto"`, line-length 88, code tools  | `uv run rumdl fmt` / `check`   |
 | **`ruff`**    | Python files & blocks  | `line-length = 88`, py313, docstring formatting  | `uv run ruff check` / `format` |
-| **`pyrefly`** | Static Type Checker    | Configured via `pyrefly.toml`                    | `uv run pyrefly check`         |
+| **`pyrefly`** | Static Type Checker    | `pyrefly.toml` (`assets/`, `scripts/`, `tests/`) | `uv run pyrefly check`         |
+| **`taplo`**   | TOML files             | Configured via `.taplo.toml`                     | `uv run taplo format`          |
+| **`typos`**   | English prose & code   | Configured via `typos.toml` (skips Polish)       | `uv run poe typos`             |
+| **`zizmor`**  | GitHub Actions         | Configured via `.zizmor.yml`                     | `uv run poe zizmor`            |
+| **`prek`**    | Git pre-commit hooks   | Configured via `prek.toml`                       | `uv run prek run --all-files`  |
 
 > [!NOTE]
-> `rumdl` is configured with `code-block-tools` enabled in `pyproject.toml`. Running
+> `rumdl` is configured with `code-block-tools` enabled in `rumdl.toml`. Running
 > `rumdl fmt` automatically runs `ruff` format and lint checks directly against
 > embedded `{python}` chunks within `.qmd` files.
 
@@ -31,26 +35,38 @@ Follow these workflows to maintain consistent formatting and code quality:
 
 ### 1. Full Repository Suite (Recommended)
 
-Run the unified `poe code-quality` task, which executes formatting and linting in
-sequence:
+Auto-fix formatting and lint issues first:
+
+```bash
+uv run poe fix
+```
+
+Then run the non-mutating verification gate (identical to CI):
 
 ```bash
 uv run poe code-quality
 ```
 
-This task automatically:
+This verification pipeline runs:
 
-1. Formats Python files with `ruff format .`.
-2. Formats Quarto & Markdown documents with `rumdl fmt` (including embedded Python
-   blocks).
-3. Fixes lint errors with `ruff check --fix --unsafe-fixes .`.
-4. Verifies remaining lint issues with `ruff check .`.
-5. Runs static type checking with `pyrefly check`.
+1. WebP-only image format check across `posts/`, `teaching/`, and `assets/images/`.
+2. `ruff format --check .` and `ruff check .` on Python files.
+3. `taplo format --check` on TOML files.
+4. `rumdl fmt --check` and `rumdl check` on Markdown and Quarto files.
+5. English spell check with `typos` (use `uv run poe typos-fix` or add scoped rules in
+   `typos.toml` for domain terms).
+6. Strict static type checking with `pyrefly check` across `assets/`, `scripts/`,
+   `tests/`, and skill scripts.
+7. GitHub Actions security audit with `zizmor`.
+8. Agent skill structural and link validation with `scripts/check_skills.py`.
+9. Offline invariant test suite with `pytest` (frontmatter, 900×600 WebP covers, `.qmd`
+   relative link integrity, companion script links, SCSS `:root` palette tokens, and
+   Quant Jobs Watch logic).
 
 To verify git pre-commit hooks before committing:
 
 ```bash
-uv run pre-commit run --all-files
+uv run prek run --all-files
 ```
 
 ### 2. Targeted Formatting for Single Post or Lesson
@@ -92,6 +108,13 @@ uv run ruff check --fix "assets/python/" "posts/<post-slug>/"
   2. Blank line.
   3. Third-party standard imports (e.g. `import plotly.graph_objects as go`).
   4. Third-party `from` imports (e.g. `from IPython.display import Markdown, display`).
+- **88 vs 79 Column Split**: Prose paragraphs and standalone `.py` files wrap at **88**
+  columns, whereas fenced code blocks inside `.qmd`/`.md` files wrap at **79** columns
+  (`rumdl.toml` `MD013`). Keep comments and strings inside fenced code blocks `<= 79`
+  chars.
+- **Cover Image Alt Text (MD045)**: Never write empty `![](cover.webp)`; always provide
+  descriptive alt text (`![Alt text](cover.webp)`). `css/styles.css` automatically hides
+  the `<figcaption>` on cover images.
 - **Long Markdown Lines**: Use `uv run rumdl fmt <path>` to wrap prose paragraphs
   cleanly to the 88-column standard.
 - **Frontmatter Syntax**: Wrap YAML title or description strings in quotes if they

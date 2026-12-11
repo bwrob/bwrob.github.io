@@ -1,0 +1,132 @@
+/* Termynal animated terminal widget (adapted for bwrob.dev / Quarto) */
+
+:root {
+  --termynal-bg: #1a1b26;
+  --termynal-border: #2f3549;
+  --termynal-text: #c0caf5;
+  --termynal-subtle: #787c99;
+  --termynal-accent: #7aa2f7;
+  --termynal-comment: #565f89;
+  --termynal-prompt: #7dcfff;
+}
+
+.termy[data-termynal] {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--termynal-bg);
+  color: var(--termynal-text);
+  border: 1px solid var(--termynal-border);
+  font-size: 0.9rem;
+  font-family: "JetBrains Mono", "Fira Mono", Consolas, Menlo, Monaco, "Courier New",
+    Courier, monospace;
+  border-radius: 6px;
+  padding: 3.6rem 1.75rem 1.75rem;
+  margin: 1.5rem 0;
+  position: relative;
+  box-sizing: border-box;
+  line-height: 1.7;
+}
+
+.termy[data-termynal][data-ty-macos]::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f7768e;
+  box-shadow: 20px 0 0 #e0af68, 40px 0 0 #9ece6a;
+}
+
+.termy[data-termynal][data-ty-windows]::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: unset;
+  right: 15px;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: #f7768e;
+  box-shadow: -20px 0 0 #a9b1d6, -40px 0 0 #a9b1d6;
+}
+
+.termy[data-termynal]::after {
+  content: "bash";
+  position: absolute;
+  color: var(--termynal-subtle);
+  top: 10px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.termy[data-termynal][data-ty-title]::after {
+  content: attr(data-ty-title);
+}
+
+.termy button[data-terminal-control] {
+  float: right;
+  text-align: right;
+  display: block;
+  color: var(--termynal-accent);
+  background: none !important;
+  border: none;
+  padding: 0 !important;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.termy button[data-terminal-control]:hover {
+  text-decoration: underline;
+}
+
+.termy [data-ty] {
+  display: block;
+  line-height: 1.8;
+  white-space: pre;
+}
+
+.termy [data-ty]::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.termy [data-ty="input"]::before,
+.termy [data-ty-prompt]::before {
+  margin-right: 0.75em;
+  color: var(--termynal-prompt);
+}
+
+.termy [data-ty="input"]::before {
+  content: "$";
+}
+
+.termy [data-ty][data-ty-prompt]::before {
+  content: attr(data-ty-prompt);
+}
+
+.termy [data-ty-cursor]::after {
+  content: attr(data-ty-cursor);
+  font-family: monospace;
+  margin-left: 0.35em;
+  animation: termynal-blink 1s infinite;
+}
+
+@keyframes termynal-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.termy .termynal-comment {
+  color: var(--termynal-comment);
+  font-style: italic;
+  display: block;
+}

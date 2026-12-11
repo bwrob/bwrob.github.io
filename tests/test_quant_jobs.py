@@ -1,19 +1,39 @@
 """Offline tests for the Quant Jobs Watch fetch and refresh logic."""
 
 import json
+import re
 import threading
 import time
 from collections import Counter
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
-from typing import Self
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from xml.etree import ElementTree as ET
 
 import pytest
 
-from scripts.quant_jobs import adapters, refresh
+from scripts.quant_jobs import adapters, refresh, render
 from scripts.quant_jobs.models import Job, Source
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_PALETTE_TOKENS = frozenset(
+    {
+        "--color-accent",
+        "--color-cyan",
+        "--color-green",
+        "--color-ink",
+        "--color-ink-2",
+        "--color-magenta",
+        "--color-muted",
+        "--color-orange",
+        "--color-paper",
+        "--color-paper-2",
+        "--color-red",
+        "--color-rule",
+    }
+)
 
 
 def _job(url: str, title: str = "Software Engineer", category: str = "") -> Job:
@@ -69,11 +89,7 @@ def test_pace_is_thread_safe() -> None:
 
 
 class _Response(BytesIO):
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
+    """In-memory HTTP response stub supporting context-manager protocol."""
 
 
 def _http_error(code: int, retry_after: str | None = None) -> HTTPError:
@@ -176,7 +192,11 @@ def test_deloitte_reads_both_result_counts(
     """Deloitte prints a bare count on one page and a range on several."""
     card = '<article class="article article--result">card</article>'
     html = f'<div class="list-controls__text__legend">{legend}\n</div>{card}'
-    monkeypatch.setattr(adapters, "_get", lambda *_, **__: html)
+
+    def fake_get(*_: object, **__: object) -> str:
+        return html
+
+    monkeypatch.setattr(adapters, "_get", fake_get)
     assert adapters._deloitte_page("Credit Risk", 0) == (total, ["card"])
 
 
@@ -200,7 +220,11 @@ def test_board_budget_stops_requests_and_reaches_worker_threads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Once a board's budget is used up, its requests fail, in pool threads too."""
-    monkeypatch.setattr(adapters, "urlopen", lambda *_, **__: _Response(b"ok"))
+
+    def ok_urlopen(*_: object, **__: object) -> _Response:
+        return _Response(b"ok")
+
+    monkeypatch.setattr(adapters, "urlopen", ok_urlopen)
     with adapters.board_budget(-1), adapters.ContextPool(max_workers=2) as pool:
         with pytest.raises(TimeoutError):
             adapters._get("https://example.com")
@@ -347,7 +371,11 @@ def test_second_pass_retries_only_transient_failures(
 
     monkeypatch.setattr(refresh, "ADAPTERS", {"A": limited_once, "B": broken})
     monkeypatch.setattr(refresh, "RETRY_PASS_DELAY_SECONDS", 0)
-    monkeypatch.setattr(refresh.time, "sleep", lambda _: None)
+
+    def noop_sleep(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(refresh.time, "sleep", noop_sleep)
     monkeypatch.delenv("JOBS_PANEL_ALERTS", raising=False)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     output = tmp_path / "jobs.json"
@@ -356,3 +384,88 @@ def test_second_pass_retries_only_transient_failures(
     snapshot = json.loads(output.read_text(encoding="utf-8"))
     assert snapshot["A"]["stale"] is False
     assert snapshot["B"]["stale"] is True
+
+
+def test_adapter_registry_and_boards_invariants() -> None:
+    """Every adapter must have a public HTTPS board link; CI_BLOCKED must be tracked."""
+    missing_in_boards = set(adapters.ADAPTERS) - set(render.BOARDS)
+    assert not missing_in_boards, (
+        f"Adapters missing from render.BOARDS (causes KeyError on render): "
+        f"{sorted(missing_in_boards)}"
+    )
+    unknown_ci_blocked = set(refresh.CI_BLOCKED) - set(adapters.ADAPTERS)
+    assert not unknown_ci_blocked, (
+        f"CI_BLOCKED names missing from ADAPTERS: {sorted(unknown_ci_blocked)}"
+    )
+    for name, url in render.BOARDS.items():
+        parsed = urlsplit(url)
+        assert parsed.scheme == "https", (
+            f"render.BOARDS[{name!r}] must use https://, got {url!r}"
+        )
+        assert parsed.netloc, (
+            f"render.BOARDS[{name!r}] is missing hostname, got {url!r}"
+        )
+
+
+@pytest.mark.parametrize("scss_rel", ["css/theme-light.scss", "css/theme-dark.scss"])
+def test_scss_root_palette_contract_for_jobs_panel(scss_rel: str) -> None:
+    """build.sh extracts `:root { ... }` via sed; ensure markers and tokens exist."""
+    scss_text = (REPO_ROOT / scss_rel).read_text(encoding="utf-8")
+    match = re.search(r"^:root \{\n(.*?)\n^\}", scss_text, re.MULTILINE | re.DOTALL)
+    assert match is not None, (
+        f"{scss_rel} must contain a top-level ':root {{ ... }}' block on its own lines "
+        "(dashboards/jobs_panel/build.sh extracts palette.css via sed)"
+    )
+    defined_tokens = set(re.findall(r"(--[\w-]+):", match.group(1)))
+    missing = REQUIRED_PALETTE_TOKENS - defined_tokens
+    assert not missing, (
+        f"{scss_rel} :root block is missing tokens required by panel.css: "
+        f"{sorted(missing)}"
+    )
+
+
+def test_render_produces_complete_html_and_valid_rss_feed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """render.main works from any CWD, expands all tokens, and emits valid RSS XML."""
+    monkeypatch.chdir(tmp_path)
+    now_iso = "2026-12-10T04:17:00+00:00"
+    today = "2026-12-10"
+    snapshot_path = tmp_path / "jobs.json"
+    output_html = tmp_path / "index.html"
+    snapshots_dir = tmp_path / "snapshots"
+    snapshots_dir.mkdir()
+
+    sample_job = Job(
+        title="Quantitative Researcher",
+        employer="Point72",
+        location="Warszawa",
+        category="Quant research & analysis",
+        updated=today,
+        url="https://careers.point72.com/jobs/1",
+        first_seen=today,
+    )
+    payload = {
+        "Point72": Source(
+            jobs=[sample_job],
+            checked=now_iso,
+            stale=False,
+            tracked_since="2026-11-01T04:17:00+00:00",
+        )
+    }
+    encoded = json.dumps(payload)
+    snapshot_path.write_text(encoded, encoding="utf-8")
+    (snapshots_dir / f"{today}.json").write_text(encoded, encoding="utf-8")
+
+    render.main(snapshot_path, output_html, snapshots=snapshots_dir)
+
+    html = output_html.read_text(encoding="utf-8")
+    assert "Quantitative Researcher" in html
+    assert not re.search(r"\$[a-z_]+", html), "Unexpanded Template placeholder in HTML"
+
+    feed_path = tmp_path / "feed.xml"
+    assert feed_path.is_file()
+    rss_root = ET.fromstring(feed_path.read_text(encoding="utf-8"))  # noqa: S314
+    assert rss_root.tag == "rss"
+    items = rss_root.findall("./channel/item")
+    assert len(items) == 1

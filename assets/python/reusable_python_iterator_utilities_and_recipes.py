@@ -56,7 +56,7 @@ def flatten_iterable[T](iterable: NestedIterable[T]) -> list[T]:
     def _helper(lst: NestedIterable[T]) -> Generator[T]:
         for item in lst:
             if isinstance(item, Iterable) and not isinstance(item, (str, bytes)):
-                yield from _helper(cast(NestedIterable[T], item))
+                yield from _helper(item)
             else:
                 yield cast(T, item)
 
