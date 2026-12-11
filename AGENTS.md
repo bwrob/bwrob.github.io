@@ -25,6 +25,8 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - `poe preview`: Launches local Quarto preview on port 3333 via `hap`.
   - `poe publish`: Runs `prek` hooks and publishes to GitHub Pages (`gh-pages`).
   - `poe render-pdf`: Renders blog posts or curricula to PDF in `assets/pdf/`.
+  - `poe render-changed`: Renders every `.qmd` changed vs `origin/quarto-main`
+    (`--dry-run` lists them). Also runs as a `pre-push` hook.
 - **Git Hooks**: Managed by [`prek`](https://prek.j178.dev/) (`prek.toml`) with
   concurrent priority stages and `pre-push` gates for `pyrefly` and `zizmor`. Run
   `uv run prek run --all-files` to verify hooks locally.
@@ -36,6 +38,8 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - **`taplo`**: TOML formatter and linter.
   - **`rumdl`**: Markdown and Quarto linter/formatter (`flavor = "quarto"`, prose
     line-length 88, fenced code-block line-length 79, `ruff` embedded code formatting).
+    `MD063` (heading case) and `MD044` (proper names) are `unfixable`: they report but
+    `poe fix` never rewrites words. Fix by hand or extend `MD063` `ignore-words`.
   - **`ruff`**: Python linter and formatter (`target-version = "py313"`, line-length 88,
     docstring formatting enabled).
   - **`pyrefly`**: Strict static type checker (`pyrefly.toml`; covers `assets/`,
@@ -45,7 +49,10 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - **`zizmor`**: GitHub Actions security auditor (`.zizmor.yml`).
 - **Verification & CI Hygiene**:
   - Before finalizing changes, run `uv run poe code-quality` and
-    `uv run prek run --all-files`.
+    `uv run prek run --all-files`. When `.qmd` pages changed, also run
+    `uv run poe render-changed`: `freeze: auto` makes CI re-execute every edited page.
+  - After a scripted or multi-file edit, read `git diff --word-diff` for every changed
+    paragraph before committing. Tests cannot catch a truncated sentence.
   - When fixing bugs, reproduce the failure with a minimal test first, trace the root
     cause, and check for sibling occurrences before editing. If a fix starts requiring
     layered hacks or fighting the type checker, step back and simplify the design.
@@ -121,6 +128,12 @@ taxonomy to avoid tag fragmentation:
 - **`Python Academy`**: Reserved exclusively for `teaching/2025-python-academy/`
   modules.
 
+Tie-breaks: a tool named in a category's definition decides it (a Polars cheat sheet
+is `Data Science`, not `Python Recipes`). A standard-library technique is
+`Python Recipes` even when the example is financial (ExitStack on a risk system).
+Learning resources and job-market posts are `Career`. `Pythonic Distractions` is only
+for puzzles, recreational math, and creative coding.
+
 ## 3. Editorial Philosophy & Writing Tone
 
 - **Conversational & Pragmatic**: Write like an experienced engineer talking to a
@@ -129,6 +142,8 @@ taxonomy to avoid tag fragmentation:
 - **Zero AI Speech**: Strictly eradicate AI-generated writing tropes and clichés:
   - Banned filler words: *delve*, *tapestry*, *testament*, *pivotal*, *beacon*,
     *foster*, *harness*, *leverage*, *plethora*, *demystify*, *unleash*, *game-changer*.
+    `tests/prose_rules.toml` is the enforced list (words and stock phrases). When a
+    banned word is the correct domain term, allow it per file there.
   - Banned structural tropes: "Rule of three" buzzwords (*fast, scalable, and robust*),
     throat-clearing openings (*"In today's fast-paced tech world..."*), superficial
     cheerleading, and patronizing moralizing conclusions (*"Remember, the journey of

@@ -59,9 +59,34 @@ This verification pipeline runs:
    `tests/`, and skill scripts.
 7. GitHub Actions security audit with `zizmor`.
 8. Agent skill structural and link validation with `scripts/check_skills.py`.
-9. Offline invariant test suite with `pytest` (frontmatter, 900×600 WebP covers, `.qmd`
-   relative link integrity, companion script links, SCSS `:root` palette tokens, and
-   Quant Jobs Watch logic).
+9. Offline invariant test suite with `pytest`: frontmatter, 900×600 WebP covers with
+   descriptive alt text and `.nolightbox`, `.qmd` relative link integrity, companion
+   script links, SCSS `:root` palette tokens, Quant Jobs Watch logic, and the prose
+   rules below.
+
+The prose rules in `tests/test_posts.py` catch these failures:
+
+- **Banned vocabulary**: words and stock phrases listed in `tests/prose_rules.toml`.
+  When a banned word is the correct domain term (financial *leverage*), allow it for
+  that one file under `[allow]` in the same TOML. Do not delete the rule.
+- **Broken math**: `\\cmd`, `\_`, `\[` or an unescaped `%` inside `$...$` renders as
+  literal text or swallows the rest of the line.
+- **Filename link labels**: a label like `` [`foo.py`](...) `` must match the target
+  file name.
+- **Descriptions**: at least 12 words, and no backticks.
+- **Bilingual drift**: `index-pl.qmd` must have the same code blocks, callouts, and
+  headings per level as `index.qmd`.
+
+Before you push changes to `.qmd` pages, render them:
+
+```bash
+uv run poe render-changed            # pages changed vs origin/quarto-main
+uv run poe render-changed --dry-run  # list them only
+```
+
+`freeze: auto` re-executes every page whose source changed, even for a frontmatter
+edit, and CI re-runs those cells from a clean checkout. The `prek` pre-push hook runs
+the same command.
 
 To verify git pre-commit hooks before committing:
 
@@ -92,6 +117,30 @@ uv run ruff format "assets/python/" "posts/<post-slug>/"
 uv run ruff check --fix "assets/python/" "posts/<post-slug>/"
 ```
 
+## Review the Diff After Scripted Edits
+
+After a `sed`, a script, or any edit that touches many files, read every changed
+paragraph before you commit:
+
+```bash
+git diff --word-diff -- posts teaching resume
+```
+
+Tests do not catch a sentence cut in half or a replacement that landed in the wrong
+place. One earlier scripted edit left a truncated sentence in a published post.
+
+## Report-Only Rules
+
+`rumdl.toml` marks `MD063` (heading capitalization) and `MD044` (proper names) as
+`unfixable`. `uv run poe fix` does not change them, because their "fixes" rewrite
+words: `uv` became `Uv`, `M&A` became `M&a`, and a `python_*.py` file name became
+`Python_*.py`. When `rumdl check` reports one of them, fix the text by hand:
+
+- **Tool or identifier names in headings**: add the word to `MD063` `ignore-words`
+  (headings cannot use inline code, `MD093`).
+- **File names in prose**: put them in inline code, which `MD044` skips.
+- **Polish pages** use sentence-case headings and are exempt from `MD063`.
+
 ## Known Lint Traps & Best Practices
 
 - **Bash Annotation Backslashes**: In shell code blocks, never place Quarto callout
@@ -112,9 +161,10 @@ uv run ruff check --fix "assets/python/" "posts/<post-slug>/"
   columns, whereas fenced code blocks inside `.qmd`/`.md` files wrap at **79** columns
   (`rumdl.toml` `MD013`). Keep comments and strings inside fenced code blocks `<= 79`
   chars.
-- **Cover Image Alt Text (MD045)**: Never write empty `![](cover.webp)`; always provide
-  descriptive alt text (`![Alt text](cover.webp)`). `css/styles.css` automatically hides
-  the `<figcaption>` on cover images.
+- **Cover Image Alt Text (MD045)**: Never write empty `![](cover.webp)` or a generic
+  `![Cover image](cover.webp)`. Describe what the image shows and add `.nolightbox`:
+  `![Alt text](cover.webp){width="98%" fig-align="center" .nolightbox}`.
+  `css/styles.css` automatically hides the `<figcaption>` on cover images.
 - **Long Markdown Lines**: Use `uv run rumdl fmt <path>` to wrap prose paragraphs
   cleanly to the 88-column standard.
 - **Frontmatter Syntax**: Wrap YAML title or description strings in quotes if they

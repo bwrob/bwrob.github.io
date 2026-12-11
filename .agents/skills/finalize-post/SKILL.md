@@ -89,6 +89,8 @@ references:
 
 ```bash
 uv run quarto render "posts/<post-slug>/index.qmd"
+# Or every page changed vs origin/quarto-main (what CI will re-execute):
+uv run poe render-changed
 ```
 
 If a downloadable PDF version in `assets/pdf/` is needed, render it via Quarto Typst:

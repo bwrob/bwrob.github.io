@@ -105,7 +105,32 @@ flowchart TD
    *"Now the mystery is solved: slicing created a view, but the arithmetic forced a
    full copy. Here is how we avoid it."*
 
-## 4. Editorial Review Checklist
+## 4. Accuracy: Prose Must Match the Code and the Tools
+
+Most errors found in past reviews were not about style. The prose said one thing and
+the code next to it did another. Check each of these:
+
+- **Names**: every function, class, attribute, and decorator named in prose exists in
+  the code with that exact name (`functools.cache`, not `lru_cache`; `value_usd`, not
+  `value`).
+- **Counts and lists**: "replaces five tools" lists five tools. "Six helpers" shows
+  six.
+- **Behavior claims**: "raises `ValueError` on empty input" is true for the code as
+  written. Run the edge case if unsure.
+- **Headings**: a heading promises only what its section shows ("Rolling Metrics &
+  Asof Joins" needs an asof join).
+- **Group-wise operations**: on a long frame sorted by group (ticker, then date),
+  every `shift`, `rolling_*`, or cumulative expression needs `.over(group)` or a
+  `group_by`. Without it, windows silently cross group boundaries.
+- **Executed output**: after rendering, read the printed output and charts. The text
+  around them must describe what they actually show.
+
+For claims about external tools (operating systems, CLIs, libraries), link the
+official documentation or show a command you ran. If you can do neither, cut the
+claim. Past errors: "WSL integrates Linux into the Windows kernel", and an Oh My Posh
+theme set through an environment variable that the tool never reads.
+
+## 5. Editorial Review Checklist
 
 When reviewing a draft (e.g. `posts/<post-slug>/index.qmd`), evaluate these key
 dimensions:
@@ -119,7 +144,8 @@ dimensions:
 ### B. AI Speech & Idiosyncrasy Audit
 
 - [ ] Are all banned AI vocabulary words (*delve, tapestry, leverage, seamless, etc.*)
-      removed?
+      removed? `tests/prose_rules.toml` holds the enforced list; `uv run poe
+      code-quality` fails on any hit.
 - [ ] Are "rule-of-three" adjective lists broken up or removed?
 - [ ] Are throat-clearing intro sentences and hollow closing summary sandwiches
       eliminated?
@@ -134,6 +160,9 @@ dimensions:
 
 ### D. Formatting, Code & Frontmatter Standards
 
+- [ ] `description` is 1–2 sentences on why the post matters (at least 12 words, no
+      backticks), not a topic label.
+- [ ] Every claim passes the accuracy checks in section 4.
 - [ ] Frontmatter `categories` has **exactly one** tag (never multiple), belonging to
       the canonical list (`Dev Env`, `Python Recipes`, `Design Patterns`,
       `Data Science`, `Performance`, `Financial Markets`, `Pythonic Distractions`,
@@ -148,7 +177,7 @@ dimensions:
       `.lang-switcher` pills, and synchronized technical content.
 - [ ] Document lines respect the 88-column limit (run `uv run rumdl fmt <file>`).
 
-## 5. Subagent Delegation
+## 6. Subagent Delegation
 
 To conduct an isolated audit without modifying the post draft directly, invoke the
 **`editorial-reviewer`** subagent:

@@ -9,7 +9,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from assets.logo import generate_logos
-from scripts import optimize_image, render_post_pdf
+from scripts import optimize_image, render_changed, render_post_pdf
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
@@ -94,3 +94,34 @@ def test_generate_logos_cli_help_and_output(tmp_path: Path) -> None:
     assert out_logo.is_file()
     with Image.open(out_logo) as img:
         assert img.format == "WEBP"
+
+
+def test_select_renderable_maps_changes_to_published_pages(tmp_path: Path) -> None:
+    """Changed pages render; co-located data re-renders its folder; drafts skip."""
+    post = tmp_path / "posts" / "26-01-01-demo"
+    post.mkdir(parents=True)
+    (post / "index.qmd").write_text("---\n---\n", encoding="utf-8")
+    (post / "index-pl.qmd").write_text("---\n---\n", encoding="utf-8")
+    (post / "data.json").write_text("{}", encoding="utf-8")
+    lesson = tmp_path / "teaching" / "course" / "lesson"
+    lesson.mkdir(parents=True)
+    (lesson / "index.qmd").write_text("---\n---\n", encoding="utf-8")
+    (tmp_path / "_drafts").mkdir()
+    (tmp_path / "_drafts" / "draft.qmd").write_text("---\n---\n", encoding="utf-8")
+
+    selected = render_changed.select_renderable(
+        [
+            "posts/26-01-01-demo/data.json",
+            "teaching/course/lesson/index.qmd",
+            "_drafts/draft.qmd",
+            "posts/26-01-01-demo/deleted.qmd",
+            "scripts/tool.py",
+        ],
+        tmp_path,
+    )
+
+    assert selected == [
+        Path("posts/26-01-01-demo/index-pl.qmd"),
+        Path("posts/26-01-01-demo/index.qmd"),
+        Path("teaching/course/lesson/index.qmd"),
+    ]
