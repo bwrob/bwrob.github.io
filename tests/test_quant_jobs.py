@@ -391,6 +391,66 @@ def test_sap_public_jobs_reads_sitemap_and_posting(
     assert job["location"] == "Warsaw"
 
 
+def test_compatibl_reads_warsaw_career_cards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep Polish vacancies and reject a broken careers page."""
+    root = "https://www.compatibl.com/careers/"
+    card = (
+        '<li class="careerList_vacancy filterTaber_item" data-category="{city}">'
+        '<h3 class="careerList_vacancyName">Quantitative Analyst</h3>'
+        f'<a href="{root}quant-analyst-{{city}}/">Learn More</a></li>'
+    )
+    markup = card.format(city="Warsaw") + card.format(city="Singapore")
+
+    def get(_: str) -> str:
+        return markup
+
+    monkeypatch.setattr(adapters, "_get", get)
+    [job] = adapters._compatibl()
+    assert job["location"] == "Warsaw"
+    assert job["url"] == f"{root}quant-analyst-Warsaw/"
+    markup = "<h1>Careers</h1>"
+    with pytest.raises(ValueError, match="vacancies missing"):
+        adapters._compatibl()
+
+
+@pytest.mark.parametrize(
+    "expiry", ["2000-01-01T00:00:00+00:00", "2100-01-01T00:00:00+00:00"]
+)
+def test_crisil_checks_the_original_posting(
+    monkeypatch: pytest.MonkeyPatch, expiry: str
+) -> None:
+    """Use the original Aplikuj.pl ad and honor its expiry date."""
+    root = "https://praca.txo.pl"
+    original = "https://www.aplikuj.pl/oferta/123/quant-analyst"
+    posting = {
+        "@type": "JobPosting",
+        "title": "Quant Analyst",
+        "description": "Build models for market risk.",
+        "hiringOrganization": {"name": "Crisil Poland"},
+        "datePosted": "2026-12-11",
+        "validThrough": expiry,
+        "jobLocation": {
+            "address": {"addressCountry": "Polska", "addressLocality": "Wrocław"}
+        },
+    }
+    detail_path = "/ogloszenia/quant-analyst-crisil"
+    profile = f'<a href="{detail_path}">Crisil Poland</a>'
+    pages = {
+        f"{root}/pracodawcy/crisil-poland": profile,
+        f"{root}{detail_path}": f'<a href="{original}">Aplikuj.pl</a>',
+        original: f'<script type="application/ld+json">{json.dumps(posting)}</script>',
+    }
+
+    def get(url: str) -> str:
+        return pages[url]
+
+    monkeypatch.setattr(adapters, "_get", get)
+    jobs = adapters._crisil()
+    assert [job["url"] for job in jobs] == (
+        [original] if expiry.startswith("2100") else []
+    )
+
+
 @pytest.mark.parametrize(
     ("legend", "total"),
     [

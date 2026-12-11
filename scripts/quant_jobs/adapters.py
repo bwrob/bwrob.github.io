@@ -888,9 +888,8 @@ def _justjoin_tracked(slug: str) -> bool:
     return False
 
 
-def _justjoin_posting(url: str) -> dict[str, object] | None:
-    """Read the schema.org JobPosting that a JustJoin.it offer page embeds."""
-    markup = _get(url, {"User-Agent": USER_AGENT})
+def _job_posting(markup: str) -> dict[str, object] | None:
+    """Read a schema.org JobPosting from a public listing page."""
     for block in re.findall(
         r'<script type="application/ld\+json"[^>]*>(.*?)</script>', markup, re.DOTALL
     ):
@@ -923,7 +922,7 @@ def _justjoin() -> list[Job]:
     ]
     for url in candidates:
         try:
-            posting = _justjoin_posting(url)
+            posting = _job_posting(_get(url))
         except SOURCE_ERRORS as error:
             LOGGER.warning("JustJoin.it offer %s failed: %s", url, error)
             failures += 1
@@ -2345,6 +2344,96 @@ def _links(html: str) -> dict[str, str]:
     return parser.links
 
 
+def _compatibl() -> list[Job]:
+    root = "https://www.compatibl.com/careers/"
+    html = _get(root)
+    cards = re.findall(
+        r'<li class="careerList_vacancy[^"]*" data-category="([^"]+)">(.*?)</li>',
+        html,
+        re.DOTALL,
+    )
+    if not cards:
+        msg = "CompatibL vacancies missing from the careers page"
+        raise ValueError(msg)
+    postings: list[Job] = []
+    for location, card in cards:
+        if not (city := _polish_cities(location)):
+            continue
+        title = re.search(r'<h3 class="careerList_vacancyName">\s*([^<]+)', card)
+        url = next((link for link in _links(card) if link.startswith(root)), None)
+        if not title or not url:
+            msg = "CompatibL vacancy title or link missing"
+            raise ValueError(msg)
+        postings.append(
+            Job(
+                title=title[1],
+                employer="CompatibL",
+                location=city,
+                category="",
+                updated="",
+                url=url,
+            )
+        )
+    return list(_classify_postings(postings, _read_html_description).values())
+
+
+def _crisil_posting(url: str, now: datetime, jobs: dict[str, Job]) -> None:
+    try:
+        posting = _job_posting(_get(url))
+    except HTTPError as error:
+        if error.code == HTTP_NOT_FOUND:
+            return
+        raise
+    if not posting:
+        msg = "Crisil Poland posting data missing on Aplikuj.pl"
+        raise ValueError(msg)
+    hiring = cast("dict[str, str]", posting["hiringOrganization"])["name"]
+    if hiring.casefold() != "crisil poland":
+        return
+    if (expiry := cast("str", posting.get("validThrough", ""))) and (
+        datetime.fromisoformat(expiry) < now
+    ):
+        return
+    address = cast("dict[str, dict[str, str]]", posting["jobLocation"])["address"]
+    if address["addressCountry"].casefold() not in {"pl", "poland", "polska"}:
+        return
+    _add_job(
+        jobs,
+        "Crisil",
+        cast("str", posting["title"]),
+        _polish_cities(address["addressLocality"]) or "Poland",
+        url,
+        updated=cast("str", posting["datePosted"])[:10],
+        description=cast("str", posting["description"]),
+    )
+
+
+def _crisil() -> list[Job]:
+    """Discover Crisil's Polish ads and verify them on the original job board."""
+    root = "https://praca.txo.pl"
+    html = _get(f"{root}/pracodawcy/crisil-poland")
+    if "Crisil Poland" not in html:
+        msg = "Crisil Poland employer profile missing"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    now = datetime.now(UTC)
+    for path in _links(html):
+        if not path.startswith("/ogloszenia/"):
+            continue
+        links = _links(_get(f"{root}{path}"))
+        url = next(
+            (
+                link
+                for link in links
+                if link.startswith("https://www.aplikuj.pl/oferta/")
+            ),
+            None,
+        )
+        if url:
+            _crisil_posting(url, now, jobs)
+    return list(jobs.values())
+
+
 def _successfactors(employer: str, root: str, query: str) -> list[Job]:
     postings: dict[str, Job] = {}
     job_prefix = f"{urlsplit(root).path}/job/"
@@ -3538,6 +3627,8 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Verita HR": _verita,
     "Grafton Recruitment": _grafton,
     "Capgemini": _capgemini,
+    "CompatibL": _compatibl,
+    "Crisil": _crisil,
     "Mindbox Group": _mindbox,
     "SNI Consulting": _sni,
     "SGB-Bank": _sgb,

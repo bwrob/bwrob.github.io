@@ -38,7 +38,7 @@ BOARDS = {
     "Commerzbank": "https://recruitment-pl.commerzsystems.com/",
     "Arini": "https://job-boards.eu.greenhouse.io/arinicapitalmanagement",
     "Balyasny": "https://bambusdev.my.site.com/s/",
-    "Crisil": "https://www.crisil.com/en/home/careers.html",
+    "Crisil": "https://praca.txo.pl/pracodawcy/crisil-poland",
     "Luxoft": "https://career.luxoft.com/jobs?country%5B0%5D=Poland",
     "ALTEN": "https://oferty.alten-polska.pl/jobs",
     "SimCorp": "https://simcorp.wd3.myworkdayjobs.com/SimCorp_Jobs",
