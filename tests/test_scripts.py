@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -12,6 +13,7 @@ from scripts import optimize_image, render_post_pdf
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def test_find_post_entrypoint_discovers_nested_python_academy_and_posts() -> None:
@@ -80,7 +82,8 @@ def test_generate_logos_cli_help_and_output(tmp_path: Path) -> None:
     """generate_logos uses Typer cleanly and writes valid WebP outputs."""
     help_res = runner.invoke(generate_logos.app, ["--help"])
     assert help_res.exit_code == 0
-    assert "--font-size" in help_res.stdout
+    # CI forces Rich colors, which split option names with ANSI codes.
+    assert "--font-size" in ANSI_RE.sub("", help_res.stdout)
 
     out_logo = tmp_path / "logo.webp"
     generate_logos.generate_logo(
