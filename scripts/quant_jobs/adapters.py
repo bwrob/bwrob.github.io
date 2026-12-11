@@ -129,6 +129,7 @@ CURL_NETWORK_ERRORS = frozenset({6, 7, 28, 35, 52, 56})
 # wd3 hosts six of the boards and still answered 429 at one request a second.
 WORKDAY_GAP = 1.0
 WORKDAY_GAPS = {"wd3": 3.0}
+WORKDAY_SITEMAP_LIMIT = 100
 # Hosts that several boards share, and the gap between requests to each.
 # Pracuj.pl turns away bursts with 403 Forbidden.
 HOST_GAPS = {
@@ -590,6 +591,13 @@ def _heuristic_category(title: str, *, description: str = "") -> str:
     )
 
 
+def _needs_description(title: str) -> bool:
+    return any(
+        pattern.search(title)
+        for pattern in (_ENGINEERING_TITLE, _FINANCIAL_RISK_TITLE, _RESEARCH_TITLE)
+    )
+
+
 def _classify_postings(
     postings: Iterable[Job], read_description: Callable[[str], str]
 ) -> dict[str, Job]:
@@ -606,14 +614,7 @@ def _classify_postings(
             job["category"] = category
             if category:
                 jobs[job["url"]] = job
-            elif any(
-                pattern.search(title)
-                for pattern in (
-                    _ENGINEERING_TITLE,
-                    _FINANCIAL_RISK_TITLE,
-                    _RESEARCH_TITLE,
-                )
-            ):
+            elif _needs_description(title):
                 if (cached := _cached_verdict(job)) is not None:
                     if cached:
                         job["category"] = cached
@@ -1442,6 +1443,66 @@ def _workday(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
     return list(selected.values())
 
 
+def _workday_sitemap(employer: str, root: str, tenant: str, facet: str) -> list[Job]:
+    """Use public posting pages on boards that fit in Workday's sitemap."""
+    sitemap_url = f"{root}/siteMap.xml"
+    sitemap = ET.fromstring(_workday_request(sitemap_url))  # noqa: S314  # Public HTTPS sitemap.
+    prefix = f"{root}/job/"
+    urls = {
+        link.text
+        for link in sitemap.findall(".//{*}loc")
+        if link.text and link.text.startswith(prefix)
+    }
+    if not urls or len(urls) >= WORKDAY_SITEMAP_LIMIT:
+        return _workday(employer, root, tenant, facet)
+
+    postings: list[Job] = []
+    descriptions: dict[str, str] = {}
+    for url in sorted(urls):
+        path = url.removeprefix(prefix)
+        place, separator, title_slug = path.partition("/")
+        hint = unquote(place).replace("-", " ")
+        if separator and not (
+            _polish_cities(hint)
+            or re.search(r"\b(?:pol|poland)\b", hint, re.IGNORECASE)
+        ):
+            continue
+        title_hint = unquote((title_slug or place).rsplit("_", 1)[0]).replace("-", " ")
+        if not (_category(title_hint) or _needs_description(title_hint)):
+            continue
+        try:
+            data = _job_posting(_workday_request(url))
+        except OSError as error:
+            if "returned error: 404" in str(error):
+                continue
+            raise
+        if not data:
+            msg = f"{employer} Workday posting data missing for {url}"
+            raise ValueError(msg)
+        location = data["jobLocation"]
+        places = location if isinstance(location, list) else [location]
+        addresses = [
+            cast("dict[str, dict[str, str]]", place)["address"] for place in places
+        ]
+        cities = [
+            _polish_cities(address["addressLocality"]) or "Poland"
+            for address in addresses
+            if address["addressCountry"].casefold() in {"poland", "pl", "pol"}
+        ]
+        descriptions[url] = cast("str", data["description"])
+        postings.append(
+            Job(
+                title=cast("str", data["title"]),
+                employer=employer,
+                location=", ".join(dict.fromkeys(cities)),
+                category="",
+                updated=cast("str", data.get("datePosted", ""))[:10],
+                url=url,
+            )
+        )
+    return list(_classify_postings(postings, descriptions.__getitem__).values())
+
+
 def _state_street() -> list[Job]:
     return _workday(
         "State Street", f"{STATE_PORTAL}/Global", "statestreet", "Location_Country"
@@ -1467,7 +1528,7 @@ def _nasdaq() -> list[Job]:
 
 
 def _universal_investment() -> list[Job]:
-    return _workday(
+    return _workday_sitemap(
         "Universal Investment",
         "https://universalinvestment.wd3.myworkdayjobs.com/External",
         "universalinvestment",
@@ -1669,7 +1730,7 @@ def _innocap() -> list[Job]:
 
 
 def _cmc_markets() -> list[Job]:
-    return _workday(
+    return _workday_sitemap(
         "CMC Markets",
         "https://cmcmarkets.wd3.myworkdayjobs.com/CMC_Markets_Careers",
         "cmcmarkets",
@@ -2432,6 +2493,76 @@ def _crisil() -> list[Job]:
         if url:
             _crisil_posting(url, now, jobs)
     return list(jobs.values())
+
+
+def _stack_call(name: str, arguments: dict[str, object]) -> dict[str, object]:
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    }
+    response = json.loads(
+        _get(
+            "https://mcp.trythestack.co",
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+            data=json.dumps(payload).encode(),
+        )
+    )
+    return response["result"]["structuredContent"]
+
+
+class StackJob(TypedDict):
+    """Listing fields from The Stack's public jobs API."""
+
+    title: str
+    slug: str
+    company: str
+    country: str
+    location: str | None
+    date_posted: str
+    apply_url: str
+
+
+def _revolut_page(offset: int) -> tuple[int, list[StackJob]]:
+    data = _stack_call(
+        "search_jobs",
+        {"query": "revolut", "country": "Poland", "limit": 25, "offset": offset},
+    )
+    return cast("int", data["total"]), cast("list[StackJob]", data["jobs"])
+
+
+def _revolut() -> list[Job]:
+    """Track publicly syndicated visa-sponsored tech roles based in Poland."""
+    postings: list[Job] = []
+    slugs: dict[str, str] = {}
+    for row in _pages(_revolut_page):
+        url = row["apply_url"]
+        if (
+            row["company"].casefold() != "revolut"
+            or row["country"] != "Poland"
+            or not url.startswith("https://www.revolut.com/careers/position/")
+        ):
+            continue
+        slugs[url] = row["slug"]
+        postings.append(
+            Job(
+                title=row["title"],
+                employer="Revolut",
+                location=_polish_cities(row["location"] or "") or "Poland",
+                category="",
+                updated=row["date_posted"][:10],
+                url=url,
+            )
+        )
+
+    def description(url: str) -> str:
+        return cast("str", _stack_call("get_job", {"slug": slugs[url]})["description"])
+
+    return list(_classify_postings(postings, description).values())
 
 
 def _successfactors(employer: str, root: str, query: str) -> list[Job]:
@@ -3629,6 +3760,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Capgemini": _capgemini,
     "CompatibL": _compatibl,
     "Crisil": _crisil,
+    "Revolut": _revolut,
     "Mindbox Group": _mindbox,
     "SNI Consulting": _sni,
     "SGB-Bank": _sgb,

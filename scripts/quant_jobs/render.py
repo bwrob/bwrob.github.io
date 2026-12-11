@@ -34,7 +34,7 @@ BOARDS = {
     "Goldman Sachs": "https://higher.gs.com/results?LOCATION=Warsaw",
     "Qube Research": "https://job-boards.greenhouse.io/quberesearchandtechnologies",
     "State Street": "https://careers.statestreet.com/poland",
-    "Revolut": "https://www.revolut.com/en-PL/careers/",
+    "Revolut": "https://jobs.trythestack.co/companies/revolut",
     "Commerzbank": "https://recruitment-pl.commerzsystems.com/",
     "Arini": "https://job-boards.eu.greenhouse.io/arinicapitalmanagement",
     "Balyasny": "https://bambusdev.my.site.com/s/",
@@ -328,8 +328,9 @@ def source_row(name: str, source: Source | None, now: datetime) -> str:
     if source and source["checked"]:
         count = str(len(source["jobs"]))
         checked = source["checked"]
+    label = "Revolut (visa-sponsored tech)" if name == "Revolut" else name
     return (
-        f'<tr><th scope="row"><a href="{escape(BOARDS[name])}">{escape(name)}</a></th>'
+        f'<tr><th scope="row"><a href="{escape(BOARDS[name])}">{escape(label)}</a></th>'
         f'<td>{count}</td><td data-status="{status}" '
         f'data-checked="{escape(checked)}">{status}</td></tr>\n'
     )

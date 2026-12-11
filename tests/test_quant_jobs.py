@@ -217,6 +217,68 @@ def test_ci_blocked_source_raises_no_stale_alert() -> None:
     ]
 
 
+def test_workday_sitemap_reads_polish_structured_postings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep Polish postings from a complete public sitemap with their dates."""
+    root = "https://one.wd3.myworkdayjobs.com/External"
+    url = f"{root}/job/Warsaw/Quant-Analyst_1"
+    sitemap = (
+        "<urlset>"
+        f"<url><loc>{url}</loc></url>"
+        f"<url><loc>{root}/job/London/Quant-Analyst_2</loc></url>"
+        "</urlset>"
+    )
+    posting = {
+        "@type": "JobPosting",
+        "title": "Quant Analyst",
+        "description": "Review risk models",
+        "datePosted": "2026-12-11",
+        "jobLocation": {
+            "address": {"addressCountry": "Poland", "addressLocality": "Warsaw"}
+        },
+    }
+
+    def get(path: str) -> str:
+        if path == f"{root}/siteMap.xml":
+            return sitemap
+        assert path == url
+        return f'<script type="application/ld+json">{json.dumps(posting)}</script>'
+
+    monkeypatch.setattr(adapters, "_workday_request", get)
+    [job] = adapters._workday_sitemap("Example", root, "one", "locationCountry")
+    assert job["url"] == url
+    assert job["location"] == "Warsaw"
+    assert job["updated"] == "2026-12-11"
+
+
+def test_revolut_syndication_links_to_the_employer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep only Revolut Poland roles with a direct employer application link."""
+    url = "https://www.revolut.com/careers/position/123"
+    row: adapters.StackJob = {
+        "title": "Quant Analyst",
+        "slug": "example",
+        "company": "Revolut",
+        "country": "Poland",
+        "location": None,
+        "date_posted": "2026-12-11",
+        "apply_url": url,
+    }
+
+    def call(name: str, arguments: dict[str, object]) -> dict[str, object]:
+        assert name == "search_jobs"
+        assert arguments["country"] == "Poland"
+        return {"total": 2, "jobs": [row, {**row, "apply_url": "https://example.com"}]}
+
+    monkeypatch.setattr(adapters, "_stack_call", call)
+    [job] = adapters._revolut()
+    assert job["url"] == url
+    assert job["employer"] == "Revolut"
+    assert job["location"] == "Poland"
+
+
 @pytest.mark.parametrize(
     ("before", "after", "alert"),
     [(1, 0, False), (2, 0, False), (3, 0, True), (6, 2, True)],
