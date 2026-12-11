@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -44,6 +45,16 @@ RETRY_PASS_DELAY_SECONDS = 90
 DROP_RATIO = 0.5
 
 
+def _job_key(job: Job) -> str:
+    """Keep PwC requisitions identifiable across its Workday and Poland sites."""
+    url = job["url"]
+    if job["employer"] == "PwC" and (
+        requisition := re.search(r"(?:/job/|_)(\d+WD)(?:-\d+)?/?$", url)
+    ):
+        return requisition[1]
+    return url
+
+
 def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> None:
     """Keep the date each listing first appeared, matching by URL or title."""
     seen: dict[str, str] = {}
@@ -51,11 +62,11 @@ def _carry_first_seen(jobs: list[Job], previous: Source | None, today: str) -> N
     taken = previous["checked"][:10] if previous else ""
     for job in previous["jobs"] if previous else []:
         if first_seen := job.get("first_seen") or taken:
-            seen.setdefault(job["url"], first_seen)
+            seen.setdefault(_job_key(job), first_seen)
             seen.setdefault(f"{job['title']}\n{job['location']}", first_seen)
     for job in jobs:
         job["first_seen"] = (
-            seen.get(job["url"])
+            seen.get(_job_key(job))
             or seen.get(f"{job['title']}\n{job['location']}")
             or today
         )
@@ -69,12 +80,12 @@ def _resolve_unchecked(
     Its category comes from the last snapshot. A listing never seen before cannot
     be classified, so it waits for the next run.
     """
-    known = {job["url"]: job for job in previous["jobs"]} if previous else {}
+    known = {_job_key(job): job for job in previous["jobs"]} if previous else {}
     kept: list[Job] = []
     dropped = 0
     for job in jobs:
         if job.pop("unchecked", False):
-            if (last := known.get(job["url"])) is None:
+            if (last := known.get(_job_key(job))) is None:
                 dropped += 1
                 continue
             job["category"] = last["category"]

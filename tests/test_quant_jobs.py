@@ -182,6 +182,30 @@ def test_unchecked_listing_keeps_its_last_category() -> None:
     assert kept == [{**_job("u1", category="Quant Dev"), "weak": True}]
 
 
+def test_pwc_keeps_listing_history_across_career_sites() -> None:
+    """The same requisition keeps its date and category when its URL changes."""
+    known = _job(
+        "https://pwc.wd3.myworkdayjobs.com/Global_Experienced_Careers/job/"
+        "Warszawa/Risk-Consultant_660073WD-1",
+        category="Risk modelling",
+    )
+    known["employer"] = "PwC"
+    known["first_seen"] = "2026-11-30"
+    fresh: Job = {
+        **known,
+        "url": "https://kariera.pwc.pl/pl/pl/job/660073WD",
+        "location": "Warsaw, Kraków",
+        "category": "",
+        "unchecked": True,
+    }
+    fresh.pop("first_seen")
+    previous = _source([known])
+    [kept] = refresh._resolve_unchecked("PwC", [fresh], previous)
+    refresh._carry_first_seen([kept], previous, "2026-12-11")
+    assert kept["first_seen"] == "2026-11-30"
+    assert kept["category"] == "Risk modelling"
+
+
 def test_ci_blocked_source_raises_no_stale_alert() -> None:
     """A board known to block CI stays quiet; any other stale board alerts."""
     now = "2026-12-10T04:17:00+00:00"
