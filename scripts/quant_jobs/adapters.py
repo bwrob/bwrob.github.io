@@ -1524,28 +1524,80 @@ def _pwc_page(
     return cast("int", data["totalHits"]), rows
 
 
-def _pwc_description(url: str) -> str:
+class PwcDetail(TypedDict):
+    """Fields from the public job-detail widget."""
+
+    jobId: str
+    title: str
+    country: str
+    multi_location: list[dict[str, str]]
+    postedDate: str
+    jobDescription: str
+
+
+def _pwc_detail(url: str) -> PwcDetail:
     data = _pwc_widget(url, "jobDetail")
-    return cast("dict[str, dict[str, str]]", data["data"])["job"]["jobDescription"]
+    return cast("dict[str, PwcDetail]", data["data"])["job"]
+
+
+def _pwc_sitemap() -> set[str]:
+    sitemap = ET.fromstring(_get(f"{PWC_PORTAL}/sitemap.xml"))  # noqa: S314  # Public HTTPS sitemap.
+    prefix = f"{PWC_PORTAL}/job/"
+    job_ids = {
+        link.text.removeprefix(prefix).split("/", 1)[0]
+        for link in sitemap.findall(".//{*}loc")
+        if link.text and link.text.startswith(prefix)
+    }
+    if not job_ids:
+        msg = "PwC jobs missing from the sitemap"
+        raise ValueError(msg)
+    return job_ids
 
 
 def _pwc() -> list[Job]:
-    postings: dict[str, Job] = {}
     seen_pages: set[frozenset[str]] = set()
-    for row in _pages(lambda offset: _pwc_page(offset, seen_pages)):
+    listed = list(_pages(lambda offset: _pwc_page(offset, seen_pages)))
+    rows = {row["jobId"]: row for row in listed}
+    descriptions: dict[str, str] = {}
+    if len(rows) < len(listed):
+        # The public search can repeat individual jobs across offsets.
+        for job_id in sorted(_pwc_sitemap() - rows.keys()):
+            detail = _pwc_detail(f"{PWC_PORTAL}/job/{quote(job_id, safe='')}")
+            if detail["jobId"] != job_id:
+                msg = f"PwC sitemap returned the wrong posting for {job_id}"
+                raise ValueError(msg)
+            rows[job_id] = PwcPosition(
+                jobId=job_id,
+                title=detail["title"],
+                country=detail["country"],
+                multi_location=[
+                    place["location"] for place in detail["multi_location"]
+                ],
+                postedDate=detail["postedDate"],
+            )
+            descriptions[job_id] = detail["jobDescription"]
+    postings: list[Job] = []
+    for job_id, row in rows.items():
         if row["country"] != "Poland":
             continue
         location = _polish_cities(", ".join(row["multi_location"])) or "Poland"
-        url = f"{PWC_PORTAL}/job/{quote(row['jobId'], safe='')}"
-        postings[url] = Job(
-            title=row["title"],
-            employer="PwC",
-            location=location,
-            category="",
-            updated=row["postedDate"][:10],
-            url=url,
+        postings.append(
+            Job(
+                title=row["title"],
+                employer="PwC",
+                location=location,
+                category="",
+                updated=row["postedDate"][:10],
+                url=f"{PWC_PORTAL}/job/{quote(job_id, safe='')}",
+            )
         )
-    return list(_classify_postings(postings.values(), _pwc_description).values())
+
+    def description(url: str) -> str:
+        if (job_id := unquote(url.rsplit("/", 1)[1])) in descriptions:
+            return descriptions[job_id]
+        return _pwc_detail(url)["jobDescription"]
+
+    return list(_classify_postings(postings, description).values())
 
 
 def _aviva() -> list[Job]:

@@ -308,9 +308,50 @@ def test_pwc_description_reads_top_level_widget(
         return f"<script>phApp.ddo = {json.dumps(data)}</script>"
 
     monkeypatch.setattr(adapters, "_get", get)
-    assert adapters._pwc_description("https://example.com") == (
+    assert adapters._pwc_detail("https://example.com")["jobDescription"] == (
         "<p>Quantitative analysis</p>"
     )
+
+
+def test_pwc_fills_pagination_gaps_from_sitemap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Recover a missing vacancy when neighboring search pages overlap."""
+    root = adapters.PWC_PORTAL
+    row: adapters.PwcPosition = {
+        "jobId": "123WD",
+        "title": "Credit Risk Modelling",
+        "country": "Poland",
+        "multi_location": ["Warszawa, Poland"],
+        "postedDate": "2026-12-11",
+    }
+
+    def page(
+        offset: int, _: set[frozenset[str]]
+    ) -> tuple[int, list[adapters.PwcPosition]]:
+        return 3, [row, {**row, "jobId": "456WD"}] if offset == 0 else [row]
+
+    def sitemap() -> set[str]:
+        return {"123WD", "789WD"}
+
+    def detail(url: str) -> adapters.PwcDetail:
+        assert url.endswith("/789WD")
+        return {
+            "jobId": "789WD",
+            "title": "Quant Analyst",
+            "country": "Poland",
+            "multi_location": [{"location": "Wrocław, Poland"}],
+            "postedDate": "2026-12-11",
+            "jobDescription": "<p>Quantitative analysis</p>",
+        }
+
+    monkeypatch.setattr(adapters, "_pwc_page", page)
+    monkeypatch.setattr(adapters, "_pwc_sitemap", sitemap)
+    monkeypatch.setattr(adapters, "_pwc_detail", detail)
+    jobs = adapters._pwc()
+    assert {job["url"] for job in jobs} == {
+        f"{root}/job/{job_id}" for job_id in ("123WD", "456WD", "789WD")
+    }
 
 
 @pytest.mark.parametrize("redirect", [False, True])
