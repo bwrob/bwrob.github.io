@@ -1,8 +1,8 @@
 ---
 categories: [Python Academy]
 date: "2025-12-18"
-date-modified: "2026-02-20"
-description: "How to design flexible financial models using inheritance, ABCs, and protocols."
+date-modified: "2026-12-11"
+description: "A bond pricer should not care which yield curve it gets. ABCs, mixins, composition, and protocols, compared on one curve hierarchy, with the trade-offs of each."
 format-links: [html]
 image: cover.webp
 title: "Inheritance, Polymorphism & Protocols"
@@ -10,7 +10,8 @@ title: "Inheritance, Polymorphism & Protocols"
 toc-depth: 2
 ---
 
-![OOP Basics cover](cover.webp){width="98%" fig-align="center"}
+![Yield curve class hierarchy diagram](cover.webp){width="98%" fig-align="center"
+.nolightbox}
 
 ## Introduction
 
@@ -122,7 +123,7 @@ class ShiftedFlatCurve(SpreadMixin, FlatForwardCurve):
 
 1. Pass remaining arguments to the next class in the chain
 1. Get base discount factor from the parent curve
-1. Apply spread: D_new(t) = D_old(t) *exp(-spread* t)
+1. Apply spread: $D_{\text{new}}(t) = D_{\text{old}}(t) \cdot e^{-s t}$
 
 When we define `class ShiftedFlatCurve(SpreadMixin, FlatForwardCurve)`, Python builds
 a **Method Resolution Order (MRO)** chain using C3 linearization. Because `SpreadMixin`
@@ -336,7 +337,7 @@ This lets you build loosely coupled systems that play nice with code you don't o
 
 ## Wrapping Up
 
-OOP gives us some powerful ways to keep our code organized and flexible.
+Which tool when? A rough guide from the curve hierarchy above:
 
 - **ABCs** formalize runtime and subclassing contracts.
 - **Mixins** compose reusable behavior cooperatively via MRO.
@@ -345,11 +346,13 @@ OOP gives us some powerful ways to keep our code organized and flexible.
 - **Protocols** enforce structural subtyping (duck typing) checked statically by
   Mypy/Pyright.
 
-These patterns are what turn a collection of scripts into a proper library.
+If you're unsure, start with composition and a Protocol. They're the easiest to change
+later. Reach for inheritance when subclasses genuinely share implementation, like
+`zero_rate` on every `YieldCurve`, not just an interface.
 
 ::: {.callout-note}
 
-You can find the complete code for this post here:
-[inheritance_polymorphism_and_protocols_in_Python_oop.py](../../../assets/python/inheritance_polymorphism_and_protocols_in_python_oop.py).
+Download the complete script with all the examples:
+[`inheritance_polymorphism_and_protocols_in_python_oop.py`](../../../assets/python/inheritance_polymorphism_and_protocols_in_python_oop.py).
 
 :::

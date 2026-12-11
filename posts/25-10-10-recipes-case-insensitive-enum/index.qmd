@@ -1,21 +1,23 @@
 ---
 categories: [Python Recipes]
 date: "2025-10-10"
-date-modified: "2025-10-10"
-description: "Implementing case-insensitive enums in Python."
+date-modified: "2026-12-11"
+description: "Users type \"USD\", \"usd\", and \"Usd\". A small StrEnum subclass accepts all three, keeps members lowercase, and fails at class creation if someone breaks the rule."
 format-links: [html]
 image: cover.webp
-title: "Case Insensitive Enum"
+title: "Case-Insensitive Enum"
 toc-depth: 2
 ---
 
-![Case Insensitive Enum cover](cover.webp){width="98%" fig-align="center"}
+![Enum members matched regardless of letter case](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Standard Python `StrEnum` lookups are strictly case-sensitive. Accepting user input or
 external API payloads often demands more forgiving string matching. By subclassing
-`StrEnum` and intercepting class creation with the `__init_subclass__` hook, we can
-enforce lowercase canonical members while supporting case-insensitive lookups
-seamlessly.
+`StrEnum`, overriding `_missing_`, and validating members in `__init_subclass__`, we get
+lowercase canonical members and lookups that ignore case. The trade-off: `_missing_`
+only runs after the exact lookup fails, so mixed-case input pays for a linear scan over
+the members. For an enum of a few dozen currencies or asset classes, that's noise.
 
 ## Implementation
 
@@ -81,7 +83,8 @@ class CaseInsensitiveStrEnum(StrEnum):
 
 ## Example Usage
 
-Here is an example of how to use the `CaseInsensitiveStrEnum` class:
+Any casing of a member name resolves to the same member, and an uppercase member
+definition fails at class creation time rather than at the first lookup:
 
 ```{python}
 #| label: test-case-insensitive-enum

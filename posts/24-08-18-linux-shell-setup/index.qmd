@@ -1,31 +1,36 @@
 ---
 categories: [Dev Env]
 date: "2024-08-18"
-date-modified: "2025-05-01"
-description: "Configuring a productive, stylish Linux terminal."
+date-modified: "2026-12-11"
+description: "A prompt theme, history-based autosuggestions, aliases, and a handful of small CLI tools that make a fresh zsh feel like home."
 format-links: [html]
 image: cover.webp
 title: "Prettify Dev Terminal Setup"
 toc-depth: 2
 ---
 
-![Linux Shell Setup cover](cover.webp){width="98%" fig-align="center"}
+![Customized zsh prompt in a Linux terminal](cover.webp){width="98%" fig-align="center"
+.nolightbox}
+
+A fresh zsh is a blinking cursor and nothing else. This is the short list of things I
+install on every new machine (or WSL distro, see the
+[WSL setup post](../24-08-11-linux-in-windows/)) before doing any real work.
 
 ## Oh My Posh
 
-Oh My Posh is a prompt theme engine for any shell, including Zsh. It allows you to
-customize your terminal prompt with themes and segments.
+Oh My Posh is a prompt theme engine for any shell, including zsh. It shows the git
+branch, Python environment, and exit status of the last command right in your prompt.
 
 ```bash
 brew install jandedobbeleer/oh-my-posh/oh-my-posh
-echo 'eval "$(oh-my-posh init zsh)"' >> ~/.zshrc
-echo 'OH_MY_POSH_THEME="kali"' >> ~/.zshrc
+theme="$(brew --prefix oh-my-posh)/themes/kali.omp.json"
+echo "eval \"\$(oh-my-posh init zsh --config $theme)\"" >> ~/.zshrc
 ```
 
 ## Autosuggestions
 
-Zsh autosuggestions provide command suggestions based on your history and current input,
-enhancing your command line experience.
+zsh-autosuggestions suggests the rest of the command in grey as you type, based on your
+history. Press `→` to accept it.
 
 ```bash
 brew install zsh-autosuggestions
@@ -56,7 +61,7 @@ alias ls='eza -la --group-directories-first --icons'
 
 A collection of lightweight CLI enhancements to round out your daily terminal workflow:
 
-### Fzf
+### fzf
 
 An interactive fuzzy finder for fast command-line navigation across files, git commits,
 and shell history:
@@ -67,7 +72,7 @@ brew install fzf
 echo 'source <(fzf --zsh)' >> ~/.zshrc
 ```
 
-### Eza
+### eza
 
 A modern replacement for `ls` featuring color schemes, file icons, and git status
 integration:
@@ -77,7 +82,7 @@ brew install eza
 echo 'alias ls="eza -la --group-directories-first --icons"' >> ~/.zshrc
 ```
 
-### Thefuck
+### thefuck
 
 A CLI utility that detects and auto-corrects mistyped terminal commands:
 
@@ -96,7 +101,7 @@ brew install tmux
 echo 'alias tmux="tmux -2"' >> ~/.zshrc
 ```
 
-### Fastfetch
+### fastfetch
 
 A lightweight system information display tool that benchmarks faster than neofetch:
 

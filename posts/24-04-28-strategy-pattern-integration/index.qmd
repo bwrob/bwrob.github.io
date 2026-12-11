@@ -1,15 +1,16 @@
 ---
 categories: [Design Patterns]
 date: "2024-04-28"
-date-modified: "2024-08-30"
-description: "Implementing the strategy design pattern in Python."
+date-modified: "2026-12-11"
+description: "Rectangle rule or Monte Carlo? The Strategy pattern lets you swap numerical integration schemes without touching the code that calls them."
 format-links: [html]
 image: cover.webp
 title: "Strategies for Numerical Integration"
 toc-depth: 2
 ---
 
-![Numerical integration schemes](cover.webp){width="98%" fig-align="center"}
+![Area under a curve split by different numerical integration schemes](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 ## Numerical Integration
 
@@ -26,9 +27,12 @@ course/self-learning. But there are many other techniques, which we call schemes
 
 For quantitative analysts, the choice of the integration method matters. Different
 integration schemes offer varying levels of accuracy and efficiency. Unfortunately
-there's no *best technique*. Same algorithm can be a perfect fit for problems with
-As quantitative developers, we need software architectures that let us swap
-between these numerical schemes without rewriting downstream caller code.
+there's no *best technique*. The same algorithm can be a perfect fit for problems with
+certain characteristics and unusable for others. And then there is the old-as-time
+performance vs. accuracy trade-off.
+
+So the real question is architectural: how do we swap between these numerical schemes
+without rewriting downstream caller code every time?
 
 ## Design Patterns
 
@@ -48,11 +52,9 @@ patterns can be seen as overcomplicating simple problems. On the other hand, usa
 well-known and understood patterns may enhance your engineering skills and improve code
 readability.
 
-Ultimately, the decision of whether or not to use design patterns in Python depends on
-the specific context of your project and your coding style. There's no right or wrong
-answer. But first, you need to know the classics to diss the classics. We'll hold on
-with the dissing for now, cause in the example below chosen design pattern makes for a
-very clean implementation. You'll see for yourself.
+But you need to know the classics to diss the classics. We'll hold off on the dissing
+for now, because in the example below the pattern makes for a very clean
+implementation. You'll see for yourself.
 
 ## Strategy Pattern
 
@@ -62,7 +64,7 @@ When you pass the integral value to client code — a formula or downstream
 algorithm — how the system computed it is irrelevant, as long as it satisfies the
 required level of accuracy. This means the problem should be decoupled from the
 algorithms that solve it. We want an implementation where you can state a problem
-(*Calculate the integral of* $\\sin(x)$ *from* $0$ *to* $\\pi$) and apply different
+(*Calculate the integral of* $\sin(x)$ *from* $0$ *to* $\pi$) and apply different
 algorithms to solve it. So let's get coding!
 
 ::: callout-note

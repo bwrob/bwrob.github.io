@@ -1,9 +1,9 @@
 ---
-categories: [Python Recipes]
+categories: [Data Science]
 date: "2026-04-24"
-date-modified: "2026-04-27"
+date-modified: "2026-12-11"
 
-description: "Building serverless interactive dashboards with Marimo."
+description: "Turn a reactive Marimo notebook into a dashboard that runs entirely in the browser via WebAssembly, hosted as static files with no server to pay for."
 
 format-links: [html]
 image: cover.webp
@@ -11,7 +11,8 @@ title: "Serverless Marimo Dashboard"
 toc-depth: 2
 ---
 
-![Serverless Marimo Dashboard cover](cover.webp){width="98%" fig-align="center"}
+![Marimo dashboard running in a browser without a server](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 `marimo` is a modern Python notebook alternative that solves Jupyter's biggest pain
 point: hidden out-of-order state. Its reactive dataflow graph tracks dependencies
@@ -82,6 +83,18 @@ python -m http.server --directory assets/marimo-dashboard
 
 You can test the
 [live Marimo WebAssembly dashboard](https://bwrob.github.io/assets/marimo-dashboard/index.html).
+
+### The Catch
+
+Serverless is not free, it just moves the cost to the visitor:
+
+- **Cold start**: the first load downloads the Pyodide runtime and every package you
+  import, tens of megabytes before your first chart appears. Expect several seconds on
+  a good connection.
+- **Package limits**: only pure-Python wheels and packages Pyodide has built for WASM
+  will import. Anything with an unported C extension is out.
+- **No secrets**: the code and data ship to the browser, so this is for public data or
+  data the viewer may see anyway. Anything behind credentials still needs a server.
 
 ::: {.callout-note}
 

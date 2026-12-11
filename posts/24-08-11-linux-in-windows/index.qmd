@@ -1,15 +1,16 @@
 ---
 categories: [Dev Env]
 date: "2024-08-11"
-date-modified: "2024-08-30"
-description: "Setting up Linux development in Windows."
+date-modified: "2026-12-11"
+description: "Keep Windows for everyday work and get a real Linux shell for development: WSL, Ubuntu, zsh, Homebrew, GitHub CLI, and VS Code wired together."
 format-links: [html]
 image: cover.webp
 title: "Linux in Windows via WSL"
 toc-depth: 2
 ---
 
-![Linux in Windows via WSL](cover.webp){width="98%" fig-align="center"}
+![Linux penguin running inside a Windows desktop via WSL](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 ## Windows, Linux, and You: Ménage À Trois
 
@@ -30,11 +31,11 @@ get abandoned and with great power (`sudo`) comes great responsibility (and some
 system reinstall).
 
 ::: callout-note
-Actually, to publish this post in the most convenient and elegant
-[way](https://quarto.org/docs/publishing/github-pages.html#publish-command), I needed to
-switch to Linux. The Windows `quarto` CLI fails with some certification errors, coming
-from `deno`, that I can't be bothered to clean up. Discovered this while writing these
-words as
+Actually, to publish this post with the most convenient
+[`quarto publish` command](https://quarto.org/docs/publishing/github-pages.html#publish-command),
+I needed to switch to Linux. The Windows `quarto` CLI fails with some certification
+errors, coming from `deno`, that I can't be bothered to clean up. Discovered this while
+writing these words as
 [my previous approach](https://quarto.org/docs/publishing/github-pages.html#render-to-docs)
 was much messier. Irony is the ambrosia of life (for me at least).
 :::
@@ -43,13 +44,13 @@ was much messier. Irony is the ambrosia of life (for me at least).
 
 At this point even Microsoft --- a strong contrarian to Linux in the past --- embraced
 the usefulness of Linux shell at your fingertips. Imagine having the familiar interface
-of Windows for your everyday tasks. Combine it with a the raw power and controllability
+of Windows for your everyday tasks. Combine it with the raw power and controllability
 of Linux for when you need to dive deep into development or system administration. And
 limited stakes once you (inevitably) remove half of your file system with a bash script.
 Enter Windows Subsystem for Linux (WSL): a ticket to 10x-ing your software development
 on Windows.
 
-### WSL Vs. Virtual Machines: What's the Difference?
+### WSL vs. Virtual Machines: What's the Difference?
 
 You might be wondering how WSL differs from a traditional virtual machine (VM). While
 both provide a way to run Linux on Windows, they operate in different ways. A VM
@@ -57,9 +58,11 @@ emulates a virtual computer within your computer, complete with its own operatin
 and make-believe hardware resources. This makes VMs resource-intensive and can impact
 overall system performance. They are also hard to set up and maintain.
 
-WSL, on the other hand, is a more lightweight approach. It integrates Linux directly
-into the Windows kernel, allowing for faster boot times, better performance, and
-native bidirectional file sharing between Windows and Linux environments.
+WSL 2 is technically a VM too, but one you never have to babysit. It runs a real Linux
+kernel inside a lightweight utility VM that Windows manages for you: it boots in a
+couple of seconds, grows and shrinks its memory on demand, and shares files with
+Windows in both directions. The catch: touching Windows files from Linux (`/mnt/c/...`)
+is slow, so keep your repositories inside the Linux file system.
 
 ## Installing and Setting up WSL
 
@@ -117,8 +120,8 @@ well! It just uses different default shell and lacks a package manager, as Apple
 trust its clients. `zsh` offers a more interactive and customizable shell experience
 compared to the default bash. Homebrew, often referred to as the "missing package
 manager for macOS", provides a convenient way to install additional software on Linux
-systems. Let's change the terminal shell to `zsh` in our Ubuntu installation and compile
-a secondary (to `apt-get`) package manager -- `brew`.
+systems. Let's change the terminal shell to `zsh` in our Ubuntu installation and install
+a secondary (to `apt-get`) package manager --- `brew`.
 
 ### Brewing Starts
 
@@ -164,8 +167,7 @@ echo "$dir_export" >> ~/.profile
 
 ## Z-Shell --- Sea-Shell
 
-Homebrew makes package management a breeze. Let's install `zsh`, a powerful and
-customizable shell.
+With Homebrew in place, install `zsh` itself:
 
 ```bash
 brew install zsh
@@ -239,7 +241,7 @@ code ~/repos/python_playground
 fig-align="center"}
 
 In the [next post](../24-08-11-linux-python-dev-env/index.qmd) I will show you how to
-set up Python environment in Linux. Stay tuned :) .
+set up a Python environment in Linux.
 
 ::: callout-note
 Download the [Ubuntu WSL setup shell script](wsl_setup.sh).

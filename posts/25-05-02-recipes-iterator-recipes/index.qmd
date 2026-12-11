@@ -1,8 +1,8 @@
 ---
 categories: [Python Recipes]
 date: "2025-05-02"
-date-modified: "2026-02-20"
-description: "Practical iterator utilities and recipes for Python."
+date-modified: "2026-12-11"
+description: "Six small helpers for the gaps in itertools: batching, unboxing single results, unzipping, flattening nested iterables and dicts, and grouping unsorted data."
 format-links: [html]
 image: cover.webp
 title: "A Collection of Iterator Utilities"
@@ -10,7 +10,8 @@ toc: true
 toc-depth: 2
 ---
 
-![Collection of iterator utilities](cover.webp){width="98%" fig-align="center"}
+![Collection of Python iterator utilities](cover.webp){width="98%" fig-align="center"
+.nolightbox}
 
 We're always looping through something in Python. Whether it's processing lines in a
 file or streaming data from an API, iterables are everywhere.
@@ -72,20 +73,23 @@ Ever have a list that *should* only have one thing in it? Maybe it's a filtered 
 result or a unique ID. Instead of doing `results[0]` and hoping for the best, `unbox`
 makes sure your assumption is actually right.
 
-It grabs that one item and throws a `ValueError` if it finds more than one (or zero).
-It's a great way to catch bugs early.
+It grabs that one item and raises a `ValueError` if it finds zero or more than one. Note
+the empty case: a bare `next(iterator)` would leak a `StopIteration` instead, which
+inside a generator turns into a confusing `RuntimeError`.
 
 ```{python}
 def unbox[T](iterable: Iterable[T]) -> T:
     """Unbox an iterable if it contains a single element."""
     iterator = iter(iterable)
-    first_value = next(iterator)
     try:
-        _ = next(iterator)
+        first_value = next(iterator)
+    except StopIteration:
+        msg = "Iterable is empty."
+        raise ValueError(msg) from None
+    for _ in iterator:
         msg = "Iterable contains more than one element."
         raise ValueError(msg)
-    except StopIteration:
-        return first_value
+    return first_value
 ```
 
 ### Example {#example-unbox}
@@ -97,10 +101,11 @@ def unbox[T](iterable: Iterable[T]) -> T:
 
 print(f"unbox([42]): {unbox([42])}")
 
-try:
-    _ = unbox([1, 2])
-except ValueError as e:
-    print(f"unbox([1, 2]): {e}")
+for bad in ([1, 2], []):
+    try:
+        _ = unbox(bad)
+    except ValueError as e:
+        print(f"unbox({bad}): {e}")
 ```
 
 ## Unzip
@@ -139,7 +144,7 @@ unzipped_data = unzip(zipped_data)
 print(f"unzip({zipped_data}): {[list(it) for it in unzipped_data]}")
 ```
 
-## Flatten_iterable
+## Flatten Nested Iterables
 
 Nested lists are a headache. `flatten_iterable` lets you turn a messy, deeply nested
 structure into a single, clean list. It's smart enough to leave strings and bytes alone,
@@ -178,12 +183,12 @@ nested_list = [1, [2, "a", [3]], "b"]
 print(f"flatten_iterable({nested_list}): {flatten_iterable(nested_list)}")
 ```
 
-## Flatten_string_key_dict
+## Flatten Nested Dicts
 
-Nested dictionaries are great for structure, but they can be a pain to access. This
-function flattens them into a single level, using dots to join the keys (like
-`parent.child.grandchild`). It's perfect for turning complex config files into something
-much easier to work with.
+Nested dictionaries are great for structure, but they can be a pain to access.
+`flatten_string_key_dict` flattens them into a single level, using dots to join the keys
+(like `parent.child.grandchild`). It's perfect for turning complex config files into
+something much easier to work with.
 
 ```{python}
 from collections.abc import Mapping
@@ -220,12 +225,12 @@ print(
 )
 ```
 
-## Group_by_non_consecutive
+## Group Without Sorting First
 
 If you've ever used `itertools.groupby`, you know the catch: your data *must* be sorted
-first, or it won't work as expected. This helper function takes care of that for you by
-sorting the data before grouping it. It's a bit more memory-heavy because it has to hold
-the whole list in memory to sort it, but for most everyday tasks, it's a huge
+first, or it won't work as expected. `group_by_non_consecutive` takes care of that for
+you by sorting the data before grouping it. It's a bit more memory-heavy because it has
+to hold the whole list in memory to sort it, but for most everyday tasks, it's a huge
 convenience.
 
 ```{python}
@@ -279,9 +284,10 @@ for key, group in group_by_non_consecutive(data_nums):
     print(f"  {key}: {list(group)}")
 ```
 
-These are some of the helpers I find myself reaching for time and again. Hopefully,
-they'll save you some time and keep your code a bit cleaner. You can grab the full
-script with all these functions and examples below.
+If you can add a dependency, [`more-itertools`](https://more-itertools.readthedocs.io/)
+ships battle-tested versions of most of these (`one`, `unzip`, `collapse`, `chunked`)
+plus dozens more. When you can't, or just want something small you can read in one
+sitting, the full script with all these functions is below.
 
 ::: callout-note
 Download the complete

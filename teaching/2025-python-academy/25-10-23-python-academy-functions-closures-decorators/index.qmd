@@ -1,8 +1,8 @@
 ---
 categories: [Python Academy]
 date: "2025-10-23"
-date-modified: "2026-02-20"
-description: "How to treat your functions well."
+date-modified: "2026-12-11"
+description: "Functions are objects, closures keep variables alive after their scope ends, and decorators are just functions that wrap functions. We build a cache and a repeat decorator from scratch to prove it."
 format-links: [html]
 image: cover.webp
 title: "Functions, Closures and Decorators"
@@ -10,12 +10,13 @@ title: "Functions, Closures and Decorators"
 toc-depth: 2
 ---
 
-![Functions, Closures, and Decorators cover](cover.webp){width="98%" fig-align="center"}
+![Functions, Closures, and Decorators cover](cover.webp){width="98%" fig-align="center"
+.nolightbox}
 
 Functions in Python are full-fledged objects. You can assign them to variables, store
 them in data structures, pass them into callers, or return them from outer scopes.
-Once you combine this first-class capability with closures and decorators, you unlock
-clean architectural patterns without polluting call sites.
+Combine that with closures and decorators, and you can add caching, logging, or retries
+to a function without touching a single call site.
 
 Let's unpack what the `@decorator` syntax is actually doing under the hood by building
 our own caching and repetition wrappers from scratch.
@@ -159,8 +160,9 @@ How does the inner function hold onto a variable whose enclosing scope was alrea
 destroyed?
 
 That is a **closure**. Python attaches a hidden tuple of `cell` objects to the returned
-function object (`__closure__`), freezing references to the outer variables it relies
-on.
+function object (`__closure__`), keeping the outer variables it relies on alive. Note:
+a cell holds the *variable*, not a snapshot of its value. That's why closures created in
+a loop all see the loop variable's last value, the classic late-binding gotcha.
 
 We can inspect this directly:
 

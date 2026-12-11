@@ -1,8 +1,8 @@
 ---
 categories: [Python Academy]
 date: "2025-11-27"
-date-modified: "2026-02-20"
-description: "How to manage Python environments, transitioning from classic venv and pip to the modern and fast uv tool."
+date-modified: "2026-12-11"
+description: "One pip install in the wrong place can break a pricing service. Virtual environments with venv and pip, then the same workflow with uv: lockfiles, Python versions, and wheels from one tool."
 format-links: [html]
 image: cover.webp
 title: "Python Env Management: From venv to uv"
@@ -10,7 +10,8 @@ title: "Python Env Management: From venv to uv"
 toc-depth: 2
 ---
 
-![Environment Management cover](cover.webp){width="98%" fig-align="center"}
+![Isolated Python environments as separate sandboxes](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 You are about to deploy a pricing service that depends on `pandas==1.5.3`. You download
 a teammate's utility script, run `pip install`, and suddenly your core pricing model
@@ -22,7 +23,9 @@ global site-packages across unrelated projects is an invitation to silent versio
 conflicts.
 
 Let's look at the classic workflow (`venv` + `pip`), why it breaks down as projects
-grow, and how `uv` replaces five disparate tools with a single, deterministic binary.
+grow, and how `uv` replaces five separate tools with a single binary.
+
+Three things go wrong when every project shares one global environment:
 
 1. **Version Nightmares:** Project A needs `pandas` version 1.0, but Project B demands
    version 2.0. You can't have both installed globally.
@@ -64,7 +67,7 @@ source .venv/bin/activate
 Once you see `(.venv)` in your prompt, you're in the sandbox. Anything you install here
 stays here.
 
-### Managing Packages with Pip
+### Managing Packages with pip
 
 `pip` is your tool for grabbing libraries from the internet (PyPI).
 
@@ -101,17 +104,17 @@ pip install -r requirements.txt
 
 Now their environment matches your exact pinned package state.
 
-## The Modern Toolchain: Uv
+## The Modern Toolchain: uv
 
 While `venv` and `pip` are standard library fixtures, managing multi-package dependency
 resolution, cross-platform lockfiles, and Python runtime versions creates constant
 developer friction.
 
-`uv`, developed in Rust by Astral, replaces `pip`, `pip-tools`, `virtualenv`, and
-`pyenv` with a single, standalone binary that resolves dependencies 10 to 100 times
+`uv`, developed in Rust by Astral, replaces `pip`, `pip-tools`, `virtualenv`, `pyenv`,
+and `pipx` with a single, standalone binary that resolves dependencies 10 to 100 times
 faster.
 
-### Initializing a Project with Uv
+### Initializing a Project with uv
 
 Instead of manually creating folders, virtual environments, and requirement files, `uv`
 initializes standard project layouts in one step:
@@ -121,8 +124,8 @@ uv init my-project
 cd my-project
 ```
 
-This generates a modern `pyproject.toml` configuration file (the PEP 517/621 standard
-that formally replaces legacy `setup.py` and loose `requirements.txt` files).
+This generates a `pyproject.toml`, the standard file for project metadata (PEP 621).
+It takes over the job of the legacy `setup.py` and loose `requirements.txt` files.
 
 ### Managing Dependencies
 
@@ -138,8 +141,8 @@ In a single operation, `uv`:
 1. Resolves the optimal version of `requests`.
 2. Installs it (automatically creating a local `.venv` if one does not exist).
 3. Updates `pyproject.toml`.
-4. Updates `uv.lock`, generating a cryptographically verifiable lockfile for
-   reproducible production builds.
+4. Updates `uv.lock`, which pins every transitive dependency with its hash, so
+   production installs exactly what you tested.
 
 ### Development Dependencies
 
@@ -239,7 +242,7 @@ run:
 python setup.py sdist bdist_wheel
 ```
 
-#### The New Way: Uv Build
+#### The New Way: uv Build
 
 Since `uv` already knows everything about your project from `pyproject.toml`, building a
 package is laughably simple. You don't need a `setup.py` anymore.
@@ -264,5 +267,7 @@ folder. You can then upload these to PyPI or share them directly.
 | **Dev Deps**  | Manual separation               | `uv add --dev pkg`            |
 | **Speed**     | Standard                        | Sub-second (Rust resolver)    |
 
-Understanding `venv` and `pip` is useful background — it's how we did things for a long
-time. But once you try `uv`, you won't want to go back.
+`venv` and `pip` aren't going anywhere: they ship with Python, and plenty of
+deployment tooling still expects a `requirements.txt`. You don't have to choose:
+`uv export --format requirements-txt` generates one from `uv.lock`, so you can use `uv`
+locally while the rest of the pipeline catches up.

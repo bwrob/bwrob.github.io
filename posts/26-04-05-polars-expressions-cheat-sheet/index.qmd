@@ -1,18 +1,21 @@
 ---
-categories: [Python Recipes]
+categories: [Data Science]
 date: "2026-04-05"
-date-modified: "2026-04-05"
-description: "Polars expressions and contexts applied to S&P 500 OHLCV data."
+date-modified: "2026-12-11"
+description: "Log returns, rolling volatility, drawdowns, z-scores, and correlation matrices on S&P 500 prices: the Polars expressions a quant reaches for daily, with the Pandas habits they replace."
 format-links: [html]
 image: cover.webp
 title: "Polars in Finance Cheat Sheet"
 toc-depth: 3
 ---
 
-![Polars in finance cheat sheet](cover.webp){width="98%" fig-align="center"}
+![Polars expressions applied to stock price charts](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
-Polars expressions and contexts applied to S&P 500 OHLCV data. If you know Pandas, the
-patterns here should click fast.
+Every snippet below runs on daily S&P 500 OHLCV (open, high, low, close, volume) data.
+If you know Pandas, the patterns should click fast. The one habit to unlearn: in Polars
+you describe *what* a column is with an expression, then hand it to a context
+(`select`, `with_columns`, `group_by`) that decides *where* it runs.
 
 ## 1. Loading Financial Data
 
@@ -53,7 +56,7 @@ def min_max_scale(name: str) -> pl.Expr:
     return (col - col.min()) / (col.max() - col.min())  # <3>
 ```
 
-1. Log returns: ln(P_t / P\_{t-1}), calculated within each ticker via `.over()`.
+1. Log returns, $\ln(P_t / P_{t-1})$, calculated within each ticker via `.over()`.
 1. Realized volatility: annualized rolling std (21-day window ≈ 1 trading month).
 1. Min-max scaling for ML features.
 
@@ -127,16 +130,20 @@ df.with_columns(
 1. Volume z-score per ticker — flags unusual trading activity.
 1. Cross-sectional relative strength: price vs. market average that day.
 
-## 7. Time Series: Rolling Metrics & Asof Joins
+## 7. Time Series: Rolling Metrics
 
 ```{python}
 df.with_columns(
-    vwap=(pl.col("close") * pl.col("volume")).rolling_sum(20)
-    / pl.col("volume").rolling_sum(20)  # <1>
-).head(5)
+    vwap=(
+        (pl.col("close") * pl.col("volume")).rolling_sum(20)
+        / pl.col("volume").rolling_sum(20)
+    ).over("ticker")  # <1>
+).tail(5)
 ```
 
-1. 20-day rolling VWAP.
+1. 20-day rolling VWAP per ticker. Drop the `.over("ticker")` and the first 19 rows of
+   every ticker silently average in the previous ticker's prices, because the frame is
+   sorted by ticker, then date.
 
 ## 8. Reshaping for Correlation Analysis
 

@@ -1,9 +1,9 @@
 ---
 categories: [Python Recipes]
 date: "2026-02-20"
-date-modified: "2026-02-20"
+date-modified: "2026-12-11"
 
-description: "Automated quality checks for Jupyter notebooks."
+description: "Committed notebook outputs make diffs unreadable and can leak data. A zero-dependency script catches stray outputs and missing titles before they reach the repo."
 
 format-links: [html]
 image: cover.webp
@@ -11,8 +11,8 @@ title: "Keeping Your Jupyter Notebooks Clean"
 toc-depth: 2
 ---
 
-![Keeping Your Jupyter Notebooks Clean cover](cover.webp){width="98%"
-fig-align="center"}
+![Clean Jupyter notebook next to a cluttered one](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Jupyter notebooks can be a real mess for version control systems. They are often full of
 massive dataframes, messy plots, or sprawling printouts. Including execution outputs in
@@ -125,8 +125,23 @@ if __name__ == "__main__":
 2. Recursively scans `**/*.ipynb` across directories using `pathlib.Path.glob` and
    reports failures.
 
-Automating these little chores saves a lot of headache in the long run. It's a simple
-base that you can easily tweak or add more rules to as you go.
+The script exits non-zero on failure, so it drops straight into a pre-commit (or
+`prek`) local hook and blocks the commit before a 5 MB plot lands in the history:
+
+```yaml
+- repo: local
+  hooks:
+    - id: notebook-quality
+      name: Notebook quality checks
+      entry: python scripts/jupyter_notebook_quality_assurance_checks.py
+      language: system
+      pass_filenames: false
+      types: [jupyter]
+```
+
+If all you want is stripped outputs, [`nbstripout`](https://github.com/kynan/nbstripout)
+does that one job and rewrites the files for you. The value of a custom script is the
+house rules: title cells today, maybe banned imports or hard-coded paths tomorrow.
 
 ::: callout-note
 Download the complete code from the

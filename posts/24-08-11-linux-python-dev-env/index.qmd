@@ -1,19 +1,28 @@
 ---
 categories: [Dev Env]
 date: "2024-08-11"
-date-modified: "2025-06-01"
-description: "Modern Python development setup on Linux."
+date-modified: "2026-12-11"
+description: "Install Python dev tools on Linux without polluting the system interpreter: Homebrew runtimes, pipx-isolated CLI tools, and per-project environments."
 format-links: [html]
 image: cover.webp
 title: "Linux Python Dev Env"
 toc-depth: 2
 ---
 
-![Linux Python dev env](cover.webp){width="98%" fig-align="center"}
+![Terminal with a Python development environment on Linux](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Installing Python development tools on Linux can easily pollute your system environment
 if done carelessly. This guide covers how to set up an isolated, reproducible Python
 development workstation on Linux using `brew`, `pipx`, and modern project tooling.
+
+::: {.callout-tip title="2026 update: uv does all of this now"}
+This post predates `uv` taking over my setup. Today `uv python install` replaces the
+Homebrew runtimes, `uv tool install` replaces `pipx`, and `uv sync` replaces
+`poetry install`. The isolation ideas below still hold; the
+[environment management lesson](../../teaching/2025-python-academy/25-11-27-python-academy-environment-management/)
+shows the `uv` version.
+:::
 
 ## Installing Python Runtimes
 
@@ -23,7 +32,7 @@ First, install the target Python interpreters via Homebrew:
 brew install python@3.12 python@3.13
 ```
 
-## Global CLI Tools with Pipx
+## Global CLI Tools with pipx
 
 Development CLI utilities (such as linters, formatters, and task runners) should be
 accessible globally across all terminal sessions, but should never be installed into
@@ -59,7 +68,7 @@ pipx install --force ruff hapless poethepoet poetry pre-commit uv pytest basedpy
 ![Installing core utilities with pipx](../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp){width="90%"
 fig-align="center"}
 
-### How Pipx Manages Isolation
+### How pipx Manages Isolation
 
 Inspect the generated launcher for any installed tool:
 
@@ -100,5 +109,6 @@ pre-commit autoupdate
 pre-commit run --all-files
 ```
 
-With this architecture, your global tools stay isolated, dependencies never conflict,
-and each repository manages its own hermetic virtual environment.
+Global tools now live in their own `pipx` environments, and the project's dependencies
+live in its own virtual environment. Upgrading `ruff` globally can no longer break a
+project pinned to an older version, and vice versa.

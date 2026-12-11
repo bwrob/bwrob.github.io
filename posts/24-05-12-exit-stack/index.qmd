@@ -1,15 +1,16 @@
 ---
-categories: [Pythonic Distractions]
+categories: [Python Recipes]
 date: "2024-05-12"
-date-modified: "2024-08-30"
-description: "Elegant resource management using Python's ExitStack."
+date-modified: "2026-12-11"
+description: "Four nested with-blocks to set up one risk run on a vendor system? contextlib.ExitStack flattens them, cleans up in reverse order, and lets you keep resources alive for debugging."
 format-links: [html]
 image: cover.webp
-title: "Exit stack to the rescue"
+title: "ExitStack to the Rescue"
 toc-depth: 2
 ---
 
-![ExitStack Context Management cover](cover.webp){width="98%" fig-align="center"}
+![Stack of context managers unwinding in reverse order](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 ## Working with Risk Management Systems
 
@@ -26,10 +27,10 @@ OTC products, benchmarks, portfolios, and running simulations across dozens of A
 endpoints. When these calls fail mid-sequence, resources on the remote server risk being
 orphaned, leaking memory and exhausting licensing seats.
 
-Thankfully, Python provides context managers (`with` statements) to manage resource
-lifecycles reliably. Standard library's `contextlib` module offers `ExitStack`, a
-powerful tool designed specifically for dynamic, multi-resource contexts. Today we will
-explore `ExitStack` in a realistic quantitative RMS workflow.
+Python's context managers (`with` statements) exist for exactly this. But what happens
+when you need four of them, some depending on others, and the count isn't known until
+runtime? The standard library's `contextlib.ExitStack` handles that case. Let's put it
+to work on a realistic RMS workflow.
 
 ## Setting the Stage
 
@@ -155,8 +156,9 @@ typing is powerful but can lead to unwieldy code. To properly annotate the `anal
 function we need to import `Generator` from `typing` module. Remember, the
 `@contextmanager` decorator takes the function and turns it into CM --- a class with
 `__enter__` and `__exit__` methods. The `Generator` needs three inputs but in our case
-only the first one is important --- `YieldType`, here `str`
-([see](https://docs.python.org/3/library/typing.html#typing.Generator) for more).
+only the first one is important --- `YieldType`, here `str` (see the
+[`typing.Generator` docs](https://docs.python.org/3/library/typing.html#typing.Generator)
+for more).
 
 With this done implementing the 3 remaining CMs is easy, just remember our flow chart.
 
@@ -447,12 +449,14 @@ run_analysis_with_exit_stack(clean_up=True)
 
 ## Conclusion
 
-Today we've learnt a new Python tool and seen an example of how quantitative developer
-might set up risk reporting job on vendor RMS. Sound like a very niche and unlikely
-situation for you? Maybe. But the moral here is to go and explore the Python standard
-library. Without using any additional packages we improved readability and flexibility
-of our initial attempt. Python really has *'batteries included'*,
-[see](https://docs.python.org/3/library/index.html) for yourself!
+A risk job on a vendor RMS sounds niche, but the shape is everywhere: several resources,
+dependencies between them, and a number you only know at runtime. Nested `with` blocks
+fall apart there. `ExitStack` gave us one flat `with`, cleanup in reverse order, an
+opt-out for debugging via `pop_all`, and loops over a dynamic number of contexts, all
+without a third-party package. `contextlib` has more in the same vein
+(`suppress`, `redirect_stdout`, `AsyncExitStack`); the
+[`contextlib` docs](https://docs.python.org/3/library/contextlib.html) are a short
+read.
 
 ::: callout-note
 Download the complete code from

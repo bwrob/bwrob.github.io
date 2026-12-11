@@ -1,8 +1,8 @@
 ---
 categories: [Python Academy]
 date: "2025-12-12"
-date-modified: "2026-02-20"
-description: "How to unlock the power of Python's special methods to build intuitive and consistent classes."
+date-modified: "2026-12-11"
+description: "Why does len() work on lists but not on your Portfolio class? Implement a handful of dunder methods and your own classes get indexing, iteration, membership, +, and readable printing."
 format-links: [html]
 image: cover.webp
 title: "The Python Data Model"
@@ -10,7 +10,8 @@ title: "The Python Data Model"
 toc-depth: 2
 ---
 
-![Python Data Model cover](cover.webp){width="98%" fig-align="center"}
+![Portfolio object plugged into Python built-ins like len and for](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 ## Introduction
 
@@ -21,9 +22,9 @@ That consistency comes from the **Python Data Model**. By implementing a few "sp
 methods" (you might know them as *dunder* methods, short for **d**ouble **under**score),
 you can make your own custom classes behave exactly like the built-ins.
 
-In this post, we're going to build a `Portfolio` class that feels like a native part of
-the language. Instead of clunky custom methods, we'll use the patterns Python already
-knows and loves.
+So what does `len()` actually call? And why can't it call anything on *your* class?
+Let's find out by building a `Portfolio` class that feels like a native part of the
+language.
 
 ## The Goal: a Pythonic Portfolio
 
@@ -32,7 +33,7 @@ a clunky interface like `portfolio.get_position_by_ticker("AAPL")`. We want the
 market-standard syntax:
 
 - `len(portfolio)` to size up our exposure.
-- `portfolio["AAPL"]` to get a quote instantly.
+- `portfolio["AAPL"]` to look up a position by ticker.
 - `for position in portfolio` to audit our holdings.
 
 Let's start by defining a simple `Position` container. To keep our balance sheet clean,
@@ -244,7 +245,7 @@ print(f"Merged Portfolio: {p3}")
 print(f"Merged AAPL: {p3['AAPL']}")
 ```
 
-## String Representation: Repr Vs Str
+## String Representation: repr vs. str
 
 Finally, we need to decide how our portfolio presents itself to the world.
 
@@ -270,10 +271,14 @@ print(f"Repr: {repr(p)}")
 
 ## Architectural Takeaway
 
-Implementing special methods transforms bespoke data structures into first-class
-citizens in Python's runtime. Standard operators (`len`, `in`, `+`, `[]`) behave
-predictably, allowing your domain classes to integrate naturally with standard library
-algorithms, debugging tools, and serialization pipelines.
+Count what we got for nine short methods. Because `Portfolio` is iterable, code we never
+wrote now works on it: `sorted(p, key=lambda pos: pos.value_usd)`, `max(p, key=...)`,
+`list(p)`, and `sum(pos.value_usd for pos in p)`. That's the real payoff of the data
+model: you implement the protocol once, and the whole standard library comes along.
+
+One warning before you go dunder-crazy: only overload an operator when its meaning is
+obvious. `p1 + p2` merging portfolios reads naturally. `p1 * 2` meaning "double every
+position" or "duplicate the portfolio" is ambiguous, so write a named method instead.
 
 In the [next post](../25-12-18-python-academy-oop-basics/), we explore inheritance,
 composition, and protocols to model financial yield curves.
