@@ -479,7 +479,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="mock-functions" class="level3">
 <h3 class="anchored" data-anchor-id="mock-functions">Mock Functions</h3>
 <p>The setup described above comes from a real-life situation I worked through. I can’t show you the actual API usage or data (or even the name of RMS itself), so we need to define some mocker functions. Mocks like this are actually not an uncommon thing — such approach is prevalent in testing API client code. In our case it would look like this:</p>
-<div id="88f3f878" class="cell" data-execution_count="1">
+<div id="8e00f777" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">from</span> enum <span class="im">import</span> StrEnum</span>
@@ -536,7 +536,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="context-managers" class="level3">
 <h3 class="anchored" data-anchor-id="context-managers">Context Managers</h3>
 <p>Easiest way to define a CM is through <code>contextlib.contextmanager</code> decorator. To use it, you need a function that returns a generator. Code executed on enter should come before <code>yield</code> statement and the one for the exit afterwards. The generator yields the result of the CM (ex. handle to an opened file), the <code>y</code> in <code>with x(*args) as y:</code>.</p>
-<div id="24c8a823" class="cell" data-execution_count="2">
+<div id="506495d3" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="im">from</span> contextlib <span class="im">import</span> contextmanager</span>
@@ -574,7 +574,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>Modern approach to Python development leans heavily towards type annotations. Dynamical typing is powerful but can lead to unwieldy code. To properly annotate the <code>analysis</code> function we need to import <code>Generator</code> from <code>typing</code> module. Remember, the <code>@contextmanager</code> decorator takes the function and turns it into CM — a class with <code>__enter__</code> and <code>__exit__</code> methods. The <code>Generator</code> needs three inputs but in our case only the first one is important — <code>YieldType</code>, here <code>str</code> (see the <a href="https://docs.python.org/3/library/typing.html#typing.Generator"><code>typing.Generator</code> docs</a> for more).</p>
 <p>With this done implementing the 3 remaining CMs is easy, just remember our flow chart.</p>
-<div id="59752839" class="cell" data-execution_count="3">
+<div id="6e0805d8" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="at">@contextmanager</span></span>
@@ -646,7 +646,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="analysis-results" class="level3">
 <h3 class="anchored" data-anchor-id="analysis-results">Analysis Results</h3>
 <p>No stress or complexity here, to run the analysis we need to specify which analysis to run on which portfolio.</p>
-<div id="d55945c1" class="cell" data-execution_count="4">
+<div id="6c287318" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
@@ -675,7 +675,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="using-contexts-directly" class="level3">
 <h3 class="anchored" data-anchor-id="using-contexts-directly">Using Contexts Directly</h3>
 <p>First, we use the managers directly through <code>with</code> clause, remembering the dependencies from our flow chart.</p>
-<div id="2b9598ad" class="cell" data-execution_count="5">
+<div id="6d98489e" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a>PORTFOLIO <span class="op">=</span> <span class="st">"portfolio_1"</span></span>
@@ -711,16 +711,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 Preparing otc_products.
 Preparing benchmark.
-Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_3eb1aef5-655d-4d46-b7f7-bd6073a19ebe'}
-Preparing analysis using {'benchmark_name': 'benchmark_6be3ffab-6c6d-47b8-bb5b-9137b000f71d'}
-Running analysis analysis_5f1028f0-37c6-4be7-9eda-997b3f5349ac on portfolio portfolio_11313893-181a-4320-b5ae-d5d29f54106e.
-Cleaning up after analysis_5f1028f0-37c6-4be7-9eda-997b3f5349ac.
-Cleaning up after portfolio_11313893-181a-4320-b5ae-d5d29f54106e.
-Cleaning up after benchmark_6be3ffab-6c6d-47b8-bb5b-9137b000f71d.
-Cleaning up after otc_products_3eb1aef5-655d-4d46-b7f7-bd6073a19ebe.</code></pre>
+Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_d1889a94-571e-48d3-9c5a-2a8518fe435c'}
+Preparing analysis using {'benchmark_name': 'benchmark_e6f96409-e50f-486e-848a-33880c88e95d'}
+Running analysis analysis_6750084a-b573-4b64-9fba-a24335c7a74b on portfolio portfolio_8088dd75-adc0-43b3-a624-8da4e91f6dc9.
+Cleaning up after analysis_6750084a-b573-4b64-9fba-a24335c7a74b.
+Cleaning up after portfolio_8088dd75-adc0-43b3-a624-8da4e91f6dc9.
+Cleaning up after benchmark_e6f96409-e50f-486e-848a-33880c88e95d.
+Cleaning up after otc_products_d1889a94-571e-48d3-9c5a-2a8518fe435c.</code></pre>
 </div>
 </div>
-<p>Great, the behaviour is as expected, everything is cleaned after nicely. We achieved the goal but the code is unmaintainable. Looks like a subject of the joke <em>“good code makes your job safe for a day, but terrible code in production makes it safe for a lifetime”</em>. Being reckless and with no regard to job security as we are, we’ll fix it.</p>
+<p>Great: every resource gets cleaned up, in reverse order. We achieved the goal, but the code is unmaintainable. Looks like a subject of the joke <em>“good code makes your job safe for a day, but terrible code in production makes it safe for a lifetime”</em>. Being reckless and with no regard to job security as we are, we’ll fix it.</p>
 <p><em>I can clearly recall the most unmanageable and unreadable code I’ve seen in my career and the culprit was fired in the end. Different reasons, long time later, but still. So the joke is just a joke, don’t rely on bad code as job insurance.</em></p>
 </section>
 </section>
@@ -751,7 +751,7 @@ Cleaning up after otc_products_3eb1aef5-655d-4d46-b7f7-bd6073a19ebe.</code></pre
 </div>
 </div>
 <p>So the flow is exactly the same as in our first attempt. Let’s try it!</p>
-<div id="25189721" class="cell" data-execution_count="6">
+<div id="4d1ebb8b" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="im">from</span> contextlib <span class="im">import</span> ExitStack</span>
@@ -780,7 +780,7 @@ Cleaning up after otc_products_3eb1aef5-655d-4d46-b7f7-bd6073a19ebe.</code></pre
 </details>
 </div>
 <p>That’s amazing (if the approach works)! In our code we end up with only single <code>with</code> clause and the outputs of CMs are defined just like the regular variables. We just need to wrap the CM calls in <code>stack.enter_context</code> method that pushes each CM to the stack.</p>
-<div id="dffac671" class="cell" data-execution_count="7">
+<div id="86dbe935" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a>print_title(<span class="st">"Running analysis with exit stack."</span>)</span>
@@ -792,20 +792,20 @@ Cleaning up after otc_products_3eb1aef5-655d-4d46-b7f7-bd6073a19ebe.</code></pre
 
 Preparing otc_products.
 Preparing benchmark.
-Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_197fc63f-b7cd-4fcd-9b25-54a073a217a5'}
-Preparing analysis using {'benchmark_name': 'benchmark_53881ddf-4a88-464b-854d-4f31a35058f0'}
-Running analysis analysis_90211bc1-00c5-4178-aab6-08338bb615f0 on portfolio portfolio_b02ca390-cb64-4f5e-85bb-5f85b1f902f7.
-Cleaning up after analysis_90211bc1-00c5-4178-aab6-08338bb615f0.
-Cleaning up after portfolio_b02ca390-cb64-4f5e-85bb-5f85b1f902f7.
-Cleaning up after benchmark_53881ddf-4a88-464b-854d-4f31a35058f0.
-Cleaning up after otc_products_197fc63f-b7cd-4fcd-9b25-54a073a217a5.</code></pre>
+Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_bdd9dc36-067c-4640-9d47-fb4511b42a5b'}
+Preparing analysis using {'benchmark_name': 'benchmark_5af69154-2f51-4726-b2ec-8689c32d1a95'}
+Running analysis analysis_e36867b1-e888-4c0c-a47e-d7b0be985e1e on portfolio portfolio_89d0c71a-cb57-4f64-b590-49cf6d4de9af.
+Cleaning up after analysis_e36867b1-e888-4c0c-a47e-d7b0be985e1e.
+Cleaning up after portfolio_89d0c71a-cb57-4f64-b590-49cf6d4de9af.
+Cleaning up after benchmark_5af69154-2f51-4726-b2ec-8689c32d1a95.
+Cleaning up after otc_products_bdd9dc36-067c-4640-9d47-fb4511b42a5b.</code></pre>
 </div>
 </div>
-<p>It works as well! We also get a package of benefits for free.</p>
+<p>It works as well! And the flat structure gives us two extras.</p>
 <section id="disabling-the-clean-up" class="level3">
 <h3 class="anchored" data-anchor-id="disabling-the-clean-up">Disabling the Clean Up</h3>
 <p>Working with APIs is tricky and debugging can be painful. If we notice something unexpected with the results we are receiving, it could be due to an issue at any stage. In such cases, disabling artifact cleanup and examining intermediate state is valuable. With the <code>ExitStack</code> approach, we simply detach the contexts before the stack exits:</p>
-<div id="7bd8a8a1" class="cell" data-execution_count="8">
+<div id="388b7889" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-8"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-8-1"><a href="#annotated-cell-8-1" aria-label="1"></a><span class="kw">def</span> run_analysis_with_exit_stack(</span>
@@ -848,7 +848,7 @@ Cleaning up after otc_products_197fc63f-b7cd-4fcd-9b25-54a073a217a5.</code></pre
 </dl>
 </div>
 </div>
-<div id="ca015c9d" class="cell" data-execution_count="9">
+<div id="6219fb6f" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a>print_title(<span class="st">"Running analysis with exit stack and no clean up."</span>)</span>
@@ -860,9 +860,9 @@ Cleaning up after otc_products_197fc63f-b7cd-4fcd-9b25-54a073a217a5.</code></pre
 
 Preparing otc_products.
 Preparing benchmark.
-Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_b9e5d2ef-08ce-4051-95de-09bb19a1459e'}
-Preparing analysis using {'benchmark_name': 'benchmark_431f3112-6db3-451d-ad5a-aa4c2eba2650'}
-Running analysis analysis_4ea7a7ca-d8b8-4a36-8959-b9c8df86e60e on portfolio portfolio_c1c092a7-7d36-4ab4-894c-aabfbf4d3681.</code></pre>
+Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_7a621389-01ee-4089-8d82-f2a1382b6359'}
+Preparing analysis using {'benchmark_name': 'benchmark_9ee5de9b-6fe6-4e35-aeb1-bafa93483d6a'}
+Running analysis analysis_2f5fd78c-11ff-4370-bf22-08daf0be8718 on portfolio portfolio_b6aea587-b504-4de7-96d4-d9f54059a27c.</code></pre>
 </div>
 <div class="cell-output cell-output-display" data-execution_count="9">
 <div><style>
@@ -884,7 +884,7 @@ Running analysis analysis_4ea7a7ca-d8b8-4a36-8959-b9c8df86e60e on portfolio port
 <section id="multiple-portfolios" class="level3">
 <h3 class="anchored" data-anchor-id="multiple-portfolios">Multiple Portfolios</h3>
 <p>Benefit #2: what do we do if we have multiple managers and many portfolios to re-run for? Or—outside of the example scope—we want to hold multiple files open at the same time? Easy: we push to the stack dynamically in a loop.</p>
-<div id="b05dd8b3" class="cell" data-execution_count="10">
+<div id="5a0d5858" class="cell" data-execution_count="10">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a>PORTFOLIOS <span class="op">=</span> [<span class="st">"portfolio_1"</span>, <span class="st">"portfolio_2"</span>, <span class="st">"portfolio_3"</span>]</span>
@@ -936,19 +936,19 @@ Running analysis analysis_4ea7a7ca-d8b8-4a36-8959-b9c8df86e60e on portfolio port
 
 Preparing otc_products.
 Preparing benchmark.
-Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_37e2ee04-bb6d-4ff4-bf39-81d091cf30ed'}
-Preparing portfolio using {'portfolio_name': 'portfolio_2', 'otc_products_uuid': 'otc_products_37e2ee04-bb6d-4ff4-bf39-81d091cf30ed'}
-Preparing portfolio using {'portfolio_name': 'portfolio_3', 'otc_products_uuid': 'otc_products_37e2ee04-bb6d-4ff4-bf39-81d091cf30ed'}
-Preparing analysis using {'benchmark_name': 'benchmark_67e6cf6a-a297-4eda-939a-2d35e80f6d47'}
-Running analysis analysis_e279ff50-65d1-4690-b48b-01d438d0c3ce on portfolio portfolio_bafe56b7-9733-4ec9-aeba-6b90909239eb.
-Running analysis analysis_e279ff50-65d1-4690-b48b-01d438d0c3ce on portfolio portfolio_885f2e8d-28b4-4b65-a3fe-c380e279b33a.
-Running analysis analysis_e279ff50-65d1-4690-b48b-01d438d0c3ce on portfolio portfolio_8b34204d-774c-4bce-ad70-4e6c0035fd14.
-Cleaning up after analysis_e279ff50-65d1-4690-b48b-01d438d0c3ce.
-Cleaning up after portfolio_8b34204d-774c-4bce-ad70-4e6c0035fd14.
-Cleaning up after portfolio_885f2e8d-28b4-4b65-a3fe-c380e279b33a.
-Cleaning up after portfolio_bafe56b7-9733-4ec9-aeba-6b90909239eb.
-Cleaning up after benchmark_67e6cf6a-a297-4eda-939a-2d35e80f6d47.
-Cleaning up after otc_products_37e2ee04-bb6d-4ff4-bf39-81d091cf30ed.</code></pre>
+Preparing portfolio using {'portfolio_name': 'portfolio_1', 'otc_products_uuid': 'otc_products_2d783913-c5e4-4f7f-8571-871ddb770b94'}
+Preparing portfolio using {'portfolio_name': 'portfolio_2', 'otc_products_uuid': 'otc_products_2d783913-c5e4-4f7f-8571-871ddb770b94'}
+Preparing portfolio using {'portfolio_name': 'portfolio_3', 'otc_products_uuid': 'otc_products_2d783913-c5e4-4f7f-8571-871ddb770b94'}
+Preparing analysis using {'benchmark_name': 'benchmark_6fe55a76-99c8-4f75-bf9b-1f15a9c93ffc'}
+Running analysis analysis_df6199ac-2f7d-44ea-b6db-009c1ffc75c0 on portfolio portfolio_61453333-4f38-48b7-8f17-1e37aa5a8581.
+Running analysis analysis_df6199ac-2f7d-44ea-b6db-009c1ffc75c0 on portfolio portfolio_7a884fce-7804-4f6c-9f75-fc627eb7c67c.
+Running analysis analysis_df6199ac-2f7d-44ea-b6db-009c1ffc75c0 on portfolio portfolio_6c2eb02b-9aef-430c-a03a-f5fe9e35ea0a.
+Cleaning up after analysis_df6199ac-2f7d-44ea-b6db-009c1ffc75c0.
+Cleaning up after portfolio_6c2eb02b-9aef-430c-a03a-f5fe9e35ea0a.
+Cleaning up after portfolio_7a884fce-7804-4f6c-9f75-fc627eb7c67c.
+Cleaning up after portfolio_61453333-4f38-48b7-8f17-1e37aa5a8581.
+Cleaning up after benchmark_6fe55a76-99c8-4f75-bf9b-1f15a9c93ffc.
+Cleaning up after otc_products_2d783913-c5e4-4f7f-8571-871ddb770b94.</code></pre>
 </div>
 <div class="cell-output cell-output-display" data-execution_count="10">
 <div><style>

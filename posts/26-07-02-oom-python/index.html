@@ -474,7 +474,7 @@ window.Quarto = {
 </figure>
 </div>
 <p>A while back, one of our UAT (staging) servers, a machine with <strong>128 GB of RAM</strong>, crashed while running a single trade valuation through a tree pricing engine. All it left behind in the logs was one word: <code>Killed</code>. No Python traceback, no error message, and no <code>MemoryError</code>.</p>
-<p>That happens when a process runs the machine (or container) out of RAM. To keep the whole system from freezing, the Linux Out-of-Memory (OOM) killer steps in and terminates the process immediately with <code>SIGKILL</code> (signal 9). Unlike normal exceptions, Python can’t catch signal 9 with <code>try/except</code>, so the worker disappears on the spot.</p>
+<p>That happens when a process runs the machine (or container) out of RAM. To keep the whole system from freezing, the Linux Out-of-Memory (OOM) killer steps in and terminates the process immediately with <code>SIGKILL</code> (signal 9). Unlike normal exceptions, Python can’t catch signal 9 with <code>try/except</code>, so the worker disappears instantly.</p>
 <p>Normally, when a Python service eats too much RAM, you reach for <a href="https://bloomberg.github.io/memray/"><strong>Memray</strong></a>, Bloomberg’s open-source memory profiler for Python (available on Linux and macOS). Python’s built-in <code>tracemalloc</code> only sees memory managed by Python itself, which makes it blind to allocations happening inside compiled C or C++ engines (like our pricer, or libraries like NumPy and Polars). Memray tracks memory requests at the C and OS level too: you run your script under <code>memray run</code>, and it saves a recording you can turn into visual flamegraphs or terminal reports.</p>
 <p>Try that on a real OOM crash, though, and you hit a catch-22. Because <code>SIGKILL</code> kills the process with zero cleanup time, Memray never gets a chance to flush its recording to disk. Wait for the 128 GB crash, and your profile dies right along with the process.</p>
 <p>So how do we get Python to stop <em>before</em> Linux pulls the plug?</p>
@@ -486,7 +486,7 @@ window.Quarto = {
 <section id="setting-a-memory-cap" class="level3">
 <h3 class="anchored" data-anchor-id="setting-a-memory-cap">Setting a Memory Cap</h3>
 <p>First, here is a helper that caps how much memory the current Python process is allowed to reserve:</p>
-<div id="2e01edb0" class="cell" data-execution_count="1">
+<div id="cf55140d" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> os</span>
@@ -513,7 +513,7 @@ window.Quarto = {
 <section id="allocating-in-python-and-in-numpy" class="level3">
 <h3 class="anchored" data-anchor-id="allocating-in-python-and-in-numpy">Allocating in Python and in NumPy</h3>
 <p>To test both worlds, one function below grows a pure Python <code>bytes</code> object by 50% on each pass, and the other grows a NumPy <code>float64</code> array allocated in C:</p>
-<div id="3dbe3df8" class="cell" data-execution_count="2">
+<div id="e017205b" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="kw">def</span> leak_python() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
@@ -569,7 +569,7 @@ window.Quarto = {
 <section id="catching-memoryerror" class="level3">
 <h3 class="anchored" data-anchor-id="catching-memoryerror">Catching MemoryError</h3>
 <p>In the main block, we set a <code>1 GiB</code> cap and wrap the run in <code>try/except MemoryError</code>:</p>
-<div id="e6005260" class="cell" data-execution_count="3">
+<div id="2a4d7318" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
@@ -654,7 +654,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-flamegraph.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-1;title:Memray Flamegraph;" title="Memray Flamegraph"><img src="memray-flamegraph.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Flamegraph"></a></p>
+<p><a href="memray-flamegraph.webp" class="lightbox" data-glightbox="description: .lightbox-desc-1;title:Memray Flamegraph;" data-gallery="memray" title="Memray Flamegraph"><img src="memray-flamegraph.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Flamegraph"></a></p>
 </figure>
 </div>
 <figcaption>Memray Flamegraph</figcaption>
@@ -670,7 +670,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-stats.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-2;title:Memray Stats;" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
+<p><a href="memray-stats.webp" class="lightbox" data-glightbox="description: .lightbox-desc-2;title:Memray Stats;" data-gallery="memray" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
 </figure>
 </div>
 <figcaption>Memray Stats</figcaption>
@@ -686,7 +686,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-tree.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-3;title:Memray Tree;" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
+<p><a href="memray-tree.webp" class="lightbox" data-glightbox="description: .lightbox-desc-3;title:Memray Tree;" data-gallery="memray" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
 </figure>
 </div>
 <figcaption>Memray Tree</figcaption>
@@ -702,7 +702,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-live.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-4;title:Memray Live TUI;" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
+<p><a href="memray-live.webp" class="lightbox" data-glightbox="description: .lightbox-desc-4;title:Memray Live TUI;" data-gallery="memray" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
 </figure>
 </div>
 <figcaption>Memray Live TUI</figcaption>
@@ -712,7 +712,7 @@ window.Quarto = {
 </section>
 <section id="setting-the-cap-without-editing-code" class="level2">
 <h2 class="anchored" data-anchor-id="setting-the-cap-without-editing-code">Setting the Cap Without Editing Code</h2>
-<p>Sometimes you’re profiling a third-party CLI or a production service you don’t want to edit just to add <code>resource.setrlimit</code>. You can put the exact same virtual memory cap on the command from bash using <code>ulimit -v</code>:</p>
+<p>Sometimes you’re profiling a third-party CLI or a production service you don’t want to edit just to add <code>resource.setrlimit</code>. You can put the same virtual memory cap on the command from bash using <code>ulimit -v</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="kw">(</span><span class="bu">ulimit</span> <span class="at">-v</span> <span class="va">$((</span><span class="dv">8</span> <span class="op">*</span> <span class="dv">1024</span> <span class="op">*</span> <span class="dv">1024</span><span class="va">))</span> <span class="kw">&amp;&amp;</span> <span class="ex">memray</span> run <span class="at">--native</span> your_app.py<span class="kw">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>ulimit -v</code> measures memory in kilobytes, so <code>$((8 * 1024 * 1024))</code> works out to <code>8 GiB</code>. Make sure to keep the outer parentheses <code>(...)</code>: they run the command inside a disposable subshell, so the 8 GiB cap only applies to this one run instead of locking down the rest of your terminal window.</p>
 <div class="callout callout-style-default callout-note callout-titled">
