@@ -15,7 +15,11 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     `prettier` via `prek`). Re-read files modified by `poe fix` or `prek` before
     making further edits.
   - `poe code-quality`: Non-mutating verification gate (WebP check, `ruff`, `taplo`,
-    `rumdl`, `typos`, `pyrefly`, `zizmor`, `check-skills`, and `pytest`). Mirrors CI.
+    `rumdl`, `typos`, `vale`, `pyrefly`, `zizmor`, `check-skills`, and `pytest`).
+    Mirrors CI.
+  - `poe vale` / `poe vale-review`: Vale prose lint (fails on errors) / every alert,
+    including passive-voice suggestions, for editing. `poe vale-sync` updates the
+    style packages pinned in `.vale.ini`.
   - `poe typos` / `poe typos-fix`: Spell-checks English prose and code (`typos.toml`).
   - `poe audit`: Runs `uv audit` against locked dependencies in `uv.lock`.
   - `poe zizmor`: Audits `.github/workflows/` for GitHub Actions security issues.
@@ -46,6 +50,11 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     `scripts/`, `tests/`, and skill scripts).
   - **`typos`**: Spell checker (`typos.toml`; ignores Polish posts/courses and has
     scoped per-file overrides).
+  - **`vale`**: Prose linter (`.vale.ini`) for English `posts/`, `teaching/`, and
+    `resume/`: `proselint` and `write-good` packages (pinned, synced into
+    `.vale/styles/`, gitignored) plus the house style in `.vale/styles/Bwrob/`.
+    Polish pages are skipped. Spelling stays with `typos`; banned AI vocabulary stays
+    in `tests/prose_rules.toml`.
   - **`zizmor`**: GitHub Actions security auditor (`.zizmor.yml`).
 - **Verification & CI Hygiene**:
   - Before finalizing changes, run `uv run poe code-quality` and

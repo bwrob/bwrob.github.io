@@ -139,7 +139,8 @@ dimensions:
 
 - [ ] Is the opening hook authentic and engaging within the first two sentences?
 - [ ] Does the writing sound like a natural conversation with an experienced colleague?
-- [ ] Are passive-voice constructions replaced with active, direct language?
+- [ ] Are passive-voice constructions replaced with active, direct language? Run
+      `uv run poe vale-review` to list them with line numbers.
 
 ### B. AI Speech & Idiosyncrasy Audit
 

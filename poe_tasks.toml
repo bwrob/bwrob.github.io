@@ -70,6 +70,27 @@
     cmd  = "uv audit"
     help = "Audit locked dependencies in uv.lock against security advisories"
 
+[tasks.vale-sync]
+    cmd  = "vale sync"
+    help = "Download the Vale style packages pinned in .vale.ini"
+
+[tasks._vale_ensure]
+    shell = "[ -d .vale/styles/proselint ] && [ -d .vale/styles/write-good ] || vale sync"
+
+[tasks._vale_check]
+    cmd = "vale --minAlertLevel=warning posts teaching resume"
+
+[tasks.vale]
+    help     = "Lint English prose with Vale; fails on error-level alerts"
+    sequence = [ "_vale_ensure", "_vale_check" ]
+
+[tasks._vale_all]
+    cmd = "vale posts teaching resume"
+
+[tasks.vale-review]
+    help     = "Show every Vale alert, including passive-voice suggestions, for editing"
+    sequence = [ "_vale_ensure", "_vale_all" ]
+
 [tasks.check-skills]
     cmd  = "python scripts/check_skills.py .agents/skills"
     help = "Validate structural invariants and frontmatter of agent skills"
@@ -110,6 +131,7 @@
         "format-check-md",
         "check_md",
         "typos",
+        "vale",
         "type-check",
         "zizmor",
         "check-skills",

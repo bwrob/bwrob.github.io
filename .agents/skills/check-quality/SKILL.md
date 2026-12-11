@@ -21,6 +21,7 @@ conventions.
 | **`pyrefly`** | Static Type Checker    | `pyrefly.toml` (`assets/`, `scripts/`, `tests/`) | `uv run pyrefly check`         |
 | **`taplo`**   | TOML files             | Configured via `.taplo.toml`                     | `uv run taplo format`          |
 | **`typos`**   | English prose & code   | Configured via `typos.toml` (skips Polish)       | `uv run poe typos`             |
+| **`vale`**    | English prose style    | `.vale.ini`, house style `.vale/styles/Bwrob/`   | `uv run poe vale`              |
 | **`zizmor`**  | GitHub Actions         | Configured via `.zizmor.yml`                     | `uv run poe zizmor`            |
 | **`prek`**    | Git pre-commit hooks   | Configured via `prek.toml`                       | `uv run prek run --all-files`  |
 
@@ -50,15 +51,29 @@ uv run poe code-quality
 This verification pipeline runs:
 
 1. WebP-only image format check across `posts/`, `teaching/`, and `assets/images/`.
+
 2. `ruff format --check .` and `ruff check .` on Python files.
+
 3. `taplo format --check` on TOML files.
+
 4. `rumdl fmt --check` and `rumdl check` on Markdown and Quarto files.
+
 5. English spell check with `typos` (use `uv run poe typos-fix` or add scoped rules in
-   `typos.toml` for domain terms).
+   `typos.toml` for domain terms), then Vale prose lint (`uv run poe vale`): clichés,
+   redundancy ("exact same"), skunked terms, repeated words, and moralizing wrap-ups.
+
+   Vale fails only on errors. `uv run poe vale-review` also lists passive voice and
+   filler such as "very" for an editing pass. To silence a false positive, turn the rule
+   off or lower its level in `.vale.ini` and give the reason in a comment there. Do not
+   reword correct prose to please the linter.
+
 6. Strict static type checking with `pyrefly check` across `assets/`, `scripts/`,
    `tests/`, and skill scripts.
+
 7. GitHub Actions security audit with `zizmor`.
+
 8. Agent skill structural and link validation with `scripts/check_skills.py`.
+
 9. Offline invariant test suite with `pytest`: frontmatter, 900×600 WebP covers with
    descriptive alt text and `.nolightbox`, `.qmd` relative link integrity, companion
    script links, SCSS `:root` palette tokens, Quant Jobs Watch logic, and the prose
