@@ -88,8 +88,22 @@ def test_pace_is_thread_safe() -> None:
     assert adapters._next_start["k"] >= time.monotonic() + 6
 
 
+def test_pace_leaves_slots_available_after_a_board_deadline(
+    no_sleep: list[float],
+) -> None:
+    """A board that cannot use a slot leaves it for another board on the cluster."""
+    adapters._pace("shared", 10)
+    reserved_until = adapters._next_start["shared"]
+    with adapters.board_budget(1), pytest.raises(adapters.BudgetExceededError):
+        adapters._pace("shared", 10)
+    assert adapters._next_start["shared"] == reserved_until
+    assert no_sleep == [0]
+
+
 class _Response(BytesIO):
     """In-memory HTTP response stub supporting context-manager protocol."""
+
+    url = "https://example.com"
 
 
 def _http_error(code: int, retry_after: str | None = None) -> HTTPError:
@@ -177,6 +191,139 @@ def test_ci_blocked_source_raises_no_stale_alert() -> None:
     assert refresh.alerts({}, snapshot, now) == [
         "Other Board has never been fetched successfully"
     ]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "alert"),
+    [(1, 0, False), (2, 0, False), (3, 0, True), (6, 2, True)],
+)
+def test_listing_drops_alert_only_on_large_changes(
+    before: int, after: int, *, alert: bool
+) -> None:
+    """Keep alerts for meaningful drops when a source refresh succeeds."""
+    last = {"Board": _source([_job(str(i)) for i in range(before)])}
+    snapshot = {"Board": _source([_job(str(i)) for i in range(after)])}
+    assert bool(refresh.alerts(last, snapshot, "2026-12-11T04:17:00+00:00")) is alert
+
+
+@pytest.mark.parametrize("total", [0, 1, None])
+def test_pracuj_requires_a_confirmed_empty_search(
+    monkeypatch: pytest.MonkeyPatch, total: int | None
+) -> None:
+    """An explicit zero is fresh, while missing or inconsistent data is stale."""
+    queries: list[dict[str, object]] = []
+    if total is not None:
+        queries.append(
+            {
+                "queryKey": ["jobOffers", {"kw": ["example"], "pn": 1}],
+                "state": {
+                    "status": "success",
+                    "data": {"groupedOffers": [], "groupedOffersTotalCount": total},
+                },
+            }
+        )
+    payload = {"props": {"pageProps": {"dehydratedState": {"queries": queries}}}}
+    html = f'<script id="__NEXT_DATA__">{json.dumps(payload)}</script>'
+
+    def get(_: str) -> str:
+        return html
+
+    monkeypatch.setattr(adapters, "_get", get)
+
+    if total == 0:
+        assert adapters._pracuj("Example", "example", "example") == []
+    else:
+        with pytest.raises(ValueError, match="Pracuj"):
+            adapters._pracuj("Example", "example", "example")
+
+
+@pytest.mark.parametrize("repeat_page", [False, True])
+def test_pwc_reads_polish_careers_pages(
+    monkeypatch: pytest.MonkeyPatch, *, repeat_page: bool
+) -> None:
+    """Use public posting IDs and reject a search that keeps serving page one."""
+    first = {
+        "jobId": "123WD",
+        "title": "Credit Risk Modelling",
+        "country": "Poland",
+        "multi_location": ["Warszawa, Poland", "Gdańsk, Poland"],
+        "postedDate": "2026-12-11T00:00:00Z",
+    }
+    second = {**first, "jobId": "456WD", "country": "Germany"}
+
+    def get(url: str) -> str:
+        row = first if repeat_page or "from=0" in url else second
+        data = {"status": 200, "totalHits": 2, "data": {"jobs": [row]}}
+        payload = json.dumps({"eagerLoadRefineSearch": data})
+        return f"<script>phApp.ddo = {payload}</script>"
+
+    monkeypatch.setattr(adapters, "_get", get)
+    if repeat_page:
+        with pytest.raises(ValueError, match="PwC search repeated"):
+            adapters._pwc()
+    else:
+        [job] = adapters._pwc()
+        assert job["url"] == "https://kariera.pwc.pl/pl/pl/job/123WD"
+        assert job["updated"] == "2026-12-11"
+        assert set(job["location"].split(", ")) == {"Warsaw", "Gdańsk"}
+
+
+def test_pwc_description_reads_top_level_widget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ignore tracking configuration that shares the posting widget's name."""
+    data = {
+        "siteConfig": {"jobDetail": "data.job"},
+        "jobDetail": {
+            "status": 200,
+            "data": {"job": {"jobDescription": "<p>Quantitative analysis</p>"}},
+        },
+    }
+
+    def get(_: str) -> str:
+        return f"<script>phApp.ddo = {json.dumps(data)}</script>"
+
+    monkeypatch.setattr(adapters, "_get", get)
+    assert adapters._pwc_description("https://example.com") == (
+        "<p>Quantitative analysis</p>"
+    )
+
+
+@pytest.mark.parametrize("redirect", [False, True])
+def test_sap_public_jobs_reads_sitemap_and_posting(
+    monkeypatch: pytest.MonkeyPatch, *, redirect: bool
+) -> None:
+    """Keep Polish postings and their publication dates using public pages."""
+    root = "https://jobs.example.com"
+    url = f"{root}/job/Warszawa-Quant-Analyst/123/"
+    destination = f"{root}/job/Warszawa-Quant-Analyst/456-en_GB/"
+    sitemap = (
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"<url><loc>{url}</loc></url>"
+        f"<url><loc>{root}/job/London-Quant-Analyst/456/</loc></url>"
+        "</urlset>"
+    )
+    posting = (
+        '<span itemprop="title">Quant Analyst</span>'
+        "<span>Posting Start Date:&nbsp;</span><span>01/12/2026</span>"
+    )
+    pages = {f"{root}/sitemap.xml": sitemap, destination: posting}
+
+    def get(path: str) -> str:
+        return pages[path]
+
+    def get_with_url(path: str) -> tuple[str, str]:
+        assert path == url
+        return (
+            ("<title> Job Details</title>", destination) if redirect else (posting, url)
+        )
+
+    monkeypatch.setattr(adapters, "_get", get)
+    monkeypatch.setattr(adapters, "_get_with_url", get_with_url)
+    [job] = adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+    assert job["url"] == url
+    assert job["updated"] == "2026-12-01"
+    assert job["location"] == "Warsaw"
 
 
 @pytest.mark.parametrize(
@@ -272,6 +419,25 @@ def test_workday_retries_by_failure(
     with pytest.raises(OSError, match="curl"):
         adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
     assert len(calls) == attempts
+
+
+def test_workday_honours_retry_after(
+    monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]
+) -> None:
+    """Pass the server's wait through to backoff and strip it from the JSON."""
+    limited = _Completed(22, "curl: (22) The requested URL returned error: 429")
+    limited.stdout = "\n30"
+    success = _Completed(0)
+    success.stdout = '{"total": 0}\n'
+    responses = iter([limited, success])
+
+    def run(*_: object, **__: object) -> _Completed:
+        return next(responses)
+
+    monkeypatch.setattr(adapters.subprocess, "run", run)
+    result = adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
+    assert result == '{"total": 0}'
+    assert no_sleep[1] >= 30
 
 
 def test_verdict_cache_skips_known_descriptions() -> None:

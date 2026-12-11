@@ -46,6 +46,7 @@ ICIMS_MAX_PAGES = 20
 JUSTJOIN = "https://justjoin.it"
 PRACUJ = "https://www.pracuj.pl"
 PRACUJ_MAX_PAGES = 10
+PWC_PORTAL = "https://kariera.pwc.pl/pl/pl"
 JUSTJOIN_MIN_KEY = 5
 JUSTJOIN_ALIASES = ("citigroup-", "jp-morgan", "jpmorgan")
 JUSTJOIN_SLUGS = re.compile(
@@ -130,7 +131,12 @@ WORKDAY_GAP = 1.0
 WORKDAY_GAPS = {"wd3": 3.0}
 # Hosts that several boards share, and the gap between requests to each.
 # Pracuj.pl turns away bursts with 403 Forbidden.
-HOST_GAPS = {"www.pracuj.pl": 2.0}
+HOST_GAPS = {
+    "www.pracuj.pl": 2.0,
+    "kariera.pwc.pl": 1.0,
+    "jobs.engie.com": 1.0,
+    "jobs.standardchartered.com": 1.0,
+}
 _next_start: dict[str, float] = {}
 _pace_lock = Lock()
 
@@ -199,6 +205,9 @@ def _pace(key: str, gap: float) -> None:
     with _pace_lock:
         now = time.monotonic()
         start = max(now, _next_start.get(key, 0.0))
+        if (deadline := _deadline.get()) is not None and start >= deadline:
+            msg = "board time budget used up"
+            raise BudgetExceededError(msg)
         _next_start[key] = start + gap
     time.sleep(start - now)
 
@@ -213,6 +222,12 @@ def _workday_pace(url: str) -> None:
 def _get(
     url: str, headers: dict[str, str] | None = None, *, data: bytes | None = None
 ) -> str:
+    return _get_with_url(url, headers, data=data)[0]
+
+
+def _get_with_url(
+    url: str, headers: dict[str, str] | None = None, *, data: bytes | None = None
+) -> tuple[str, str]:
     request = Request(  # noqa: S310  # Fixed HTTPS boards.
         url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})}
     )
@@ -223,7 +238,7 @@ def _get(
         _check_budget()
         try:
             with urlopen(request, timeout=15) as response:  # noqa: S310  # Fixed HTTPS boards.
-                return response.read().decode("utf-8-sig")
+                return response.read().decode("utf-8-sig"), response.url
         except HTTPError as error:
             if error.code not in RETRYABLE_STATUS or delay is None:
                 raise
@@ -1294,6 +1309,8 @@ def _workday_request(url: str, *, payload: str = "") -> str:
                 "15",
                 "--user-agent",
                 USER_AGENT,
+                "--write-out",
+                "\n%header{retry-after}",
                 *(post if payload else []),
                 url,
             ],
@@ -1301,14 +1318,15 @@ def _workday_request(url: str, *, payload: str = "") -> str:
             text=True,
             check=False,
         )
+        body, _, retry_after = result.stdout.rpartition("\n")
         if not result.returncode:
-            return result.stdout
+            return body
         status = re.search(r"returned error: (\d{3})", result.stderr)
         throttled = status is not None and int(status[1]) in RETRYABLE_STATUS
         network = result.returncode in CURL_NETWORK_ERRORS
         if delay is None or not (throttled or (network and attempt < NETWORK_RETRIES)):
             raise OSError(result.stderr.strip())
-        _backoff(delay)
+        _backoff(delay, retry_after.strip())
     raise AssertionError  # pragma: no cover
 
 
@@ -1467,13 +1485,67 @@ def _sp_global() -> list[Job]:
     )
 
 
-def _pwc() -> list[Job]:
-    return _workday(
-        "PwC",
-        "https://pwc.wd3.myworkdayjobs.com/Global_Experienced_Careers",
-        "pwc",
-        "locations",
+class PwcPosition(TypedDict):
+    """Fields from one posting on the PwC Poland careers site."""
+
+    jobId: str
+    title: str
+    country: str
+    multi_location: list[str]
+    postedDate: str
+
+
+def _pwc_widget(url: str, widget: str) -> dict[str, object]:
+    html = _get(url)
+    match = re.search(r"\bphApp\.ddo\s*=\s*", html)
+    if not match:
+        msg = f"PwC careers page did not contain {widget}"
+        raise ValueError(msg)
+    page, _ = json.JSONDecoder().raw_decode(html, match.end())
+    response = page[widget]
+    if response["status"] != 200:  # noqa: PLR2004
+        msg = f"PwC careers page returned an error for {widget}"
+        raise ValueError(msg)
+    return response
+
+
+def _pwc_page(
+    offset: int, seen_pages: set[frozenset[str]]
+) -> tuple[int, list[PwcPosition]]:
+    data = _pwc_widget(
+        f"{PWC_PORTAL}/search-results?from={offset}&s=1", "eagerLoadRefineSearch"
     )
+    rows = cast("dict[str, list[PwcPosition]]", data["data"])["jobs"]
+    page_ids = frozenset(row["jobId"] for row in rows)
+    if page_ids in seen_pages:
+        msg = f"PwC search repeated a page at offset {offset}"
+        raise ValueError(msg)
+    seen_pages.add(page_ids)
+    return cast("int", data["totalHits"]), rows
+
+
+def _pwc_description(url: str) -> str:
+    data = _pwc_widget(url, "jobDetail")
+    return cast("dict[str, dict[str, str]]", data["data"])["job"]["jobDescription"]
+
+
+def _pwc() -> list[Job]:
+    postings: dict[str, Job] = {}
+    seen_pages: set[frozenset[str]] = set()
+    for row in _pages(lambda offset: _pwc_page(offset, seen_pages)):
+        if row["country"] != "Poland":
+            continue
+        location = _polish_cities(", ".join(row["multi_location"])) or "Poland"
+        url = f"{PWC_PORTAL}/job/{quote(row['jobId'], safe='')}"
+        postings[url] = Job(
+            title=row["title"],
+            employer="PwC",
+            location=location,
+            category="",
+            updated=row["postedDate"][:10],
+            url=url,
+        )
+    return list(_classify_postings(postings.values(), _pwc_description).values())
 
 
 def _aviva() -> list[Job]:
@@ -2362,6 +2434,7 @@ def _pracuj(employer: str, keyword: str, company: str) -> list[Job]:
     """Read one employer's public Pracuj.pl listings from the search page data."""
     postings: dict[str, Job] = {}
     teasers: dict[str, str] = {}
+    groups_seen = 0
     for number in range(1, PRACUJ_MAX_PAGES + 1):
         html = _get(f"{PRACUJ}/praca/{quote(keyword)};kw?pn={number}")
         state = re.search(
@@ -2373,13 +2446,26 @@ def _pracuj(employer: str, keyword: str, company: str) -> list[Job]:
         queries = json.loads(state[1])["props"]["pageProps"]["dehydratedState"][
             "queries"
         ]
-        groups = next(
-            query["state"]["data"]["groupedOffers"]
-            for query in queries
-            if query["queryKey"][0] == "jobOffers"
+        search = next(
+            (
+                query["state"]["data"]
+                for query in queries
+                if query["queryKey"][0] == "jobOffers"
+                and query["queryKey"][1]["pn"] == number
+                and query["queryKey"][1]["kw"] == [keyword]
+                and query["state"]["status"] == "success"
+            ),
+            None,
         )
-        if not groups:
-            break
+        if search is None:
+            msg = f"{employer} could not read Pracuj.pl results for page {number}"
+            raise ValueError(msg)
+        groups = search["groupedOffers"]
+        total = search["groupedOffersTotalCount"]
+        groups_seen += len(groups)
+        if not groups and groups_seen < total:
+            msg = f"{employer} Pracuj.pl returned an incomplete search"
+            raise ValueError(msg)
         for group in groups:
             if not group["companyName"].casefold().startswith(company.casefold()):
                 continue
@@ -2394,8 +2480,10 @@ def _pracuj(employer: str, keyword: str, company: str) -> list[Job]:
                     updated="",
                     url=url,
                 )
-    if not postings:
-        msg = f"{employer} has no listings on Pracuj.pl"
+        if groups_seen >= total:
+            break
+    else:
+        msg = f"{employer} Pracuj.pl search exceeded {PRACUJ_MAX_PAGES} pages"
         raise ValueError(msg)
     return list(
         _classify_postings(postings.values(), lambda url: teasers[url]).values()
@@ -2446,85 +2534,78 @@ def _ey() -> list[Job]:
     )
 
 
-def _sap_search_page(
-    root: str,
-    locale: str,
-    offset: int,
-) -> tuple[int, list[dict[str, dict[str, str | list[str]]]]]:
-    empty_facets: dict[str, str] = {}
-    empty_skills: list[str] = []
-    data = json.loads(
-        _post_json(
-            f"{root}/services/recruiting/v1/jobs",
-            {
-                "locale": locale,
-                "pageNumber": offset // 10,
-                "sortBy": "",
-                "keywords": "",
-                "location": "Poland",
-                "facetFilters": empty_facets,
-                "brand": "",
-                "skills": empty_skills,
-                "categoryId": 0,
-                "alertId": "",
-                "rcmCandidateId": "",
-            },
+def _sap_posting_date(html: str, date_format: str) -> str:
+    if stamp := re.search(
+        r"Posting Start Date:[^<]*</span>\s*<span[^>]*>([^<]+)", html
+    ):
+        try:
+            return datetime.strptime(stamp[1].strip(), date_format).date().isoformat()  # noqa: DTZ007
+        except ValueError:
+            return ""
+    return ""
+
+
+def _sap_public_jobs(employer: str, root: str, date_format: str) -> list[Job]:
+    """Use the public sitemap and posting pages for SuccessFactors career sites."""
+    sitemap = ET.fromstring(_get(f"{root}/sitemap.xml"))  # noqa: S314  # Public HTTPS sitemap.
+    urls = {
+        link.text
+        for link in sitemap.findall(".//{*}loc")
+        if link.text and link.text.startswith(f"{root}/job/")
+    }
+    if not urls:
+        msg = f"{employer} jobs missing from the sitemap"
+        raise ValueError(msg)
+    jobs: dict[str, Job] = {}
+    title_pattern = r'itemprop="title"[^>]*>\s*([^<]+)'
+    for url in sorted(urls):
+        slug = unquote(urlsplit(url).path.split("/")[2])
+        town, _, title_hint = slug.partition("-")
+        city = _polish_cities(town)
+        if not city:
+            continue
+        try:
+            html, destination = _get_with_url(url)
+            title = re.search(title_pattern, html)
+            if (
+                not title
+                and destination != url
+                and destination.startswith(f"{root}/job/")
+            ):
+                # The redirect can return a blank template for a valid posting.
+                html = _get(destination)
+                title = re.search(title_pattern, html)
+        except HTTPError as error:
+            if error.code == HTTP_NOT_FOUND:
+                continue  # The sitemap can outlive a closed posting.
+            raise
+        if not title:
+            if (
+                f'rel="canonical" href="{root}/job///"' in html
+                and not _heuristic_category(title_hint.replace("-", " "))
+            ):
+                continue  # SuccessFactors left a blank page for an unrelated role.
+            msg = f"{employer} job title missing from {url}"
+            raise ValueError(msg)
+        _add_job(
+            jobs,
+            employer,
+            title[1],
+            city,
+            url,
+            updated=_sap_posting_date(html, date_format),
         )
-    )
-    return data["totalJobs"], data["jobSearchResult"]
-
-
-def _sap_start_date(row: dict[str, str]) -> str:
-    """Return the posting date of an SAP listing (``dd/mm/yyyy``) as ISO."""
-    try:
-        parsed = datetime.strptime(row.get("unifiedStandardStart", ""), "%d/%m/%Y")  # noqa: DTZ007
-    except ValueError:
-        return ""
-    return parsed.date().isoformat()
+    return list(jobs.values())
 
 
 def _standard_chartered() -> list[Job]:
-    root = "https://jobs.standardchartered.com"
-    jobs: dict[str, Job] = {}
-    for value in _pages(lambda offset: _sap_search_page(root, "en_GB", offset)):
-        row = cast("dict[str, str]", value["response"])
-        locations = value["response"]["jobLocationShort"]
-        countries = value["response"]["jobLocationCountry"]
-        if "Poland" not in countries:
-            continue
-        city = _polish_cities(", ".join(locations)) or "Poland"
-        link = f"{root}/job/{row['unifiedUrlTitle']}/{row['id']}-en_GB/"
-        _add_job(
-            jobs,
-            "Standard Chartered",
-            row["unifiedStandardTitle"],
-            city,
-            link,
-            updated=_sap_start_date(row),
-        )
-    return list(jobs.values())
+    return _sap_public_jobs(
+        "Standard Chartered", "https://jobs.standardchartered.com", "%d/%m/%Y"
+    )
 
 
 def _engie() -> list[Job]:
-    root = "https://jobs.engie.com"
-    jobs: dict[str, Job] = {}
-    for item in _pages(lambda offset: _sap_search_page(root, "en_US", offset)):
-        row = cast("dict[str, str]", item["response"])
-        locations = cast("list[str]", item["response"]["jobLocationShort"])
-        location = _polish_cities(
-            ", ".join(place for place in locations if ", poland," in place.casefold())
-        )
-        path = quote(row["unifiedUrlTitle"], safe="%")
-        if row["id"].isdecimal():
-            _add_job(
-                jobs,
-                "ENGIE",
-                row["unifiedStandardTitle"],
-                location,
-                f"{root}/job/{path}/{row['id']}-en_US/",
-                updated=_sap_start_date(row),
-            )
-    return list(jobs.values())
+    return _sap_public_jobs("ENGIE", "https://jobs.engie.com", "%m/%d/%y")
 
 
 def _capgemini() -> list[Job]:

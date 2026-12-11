@@ -99,7 +99,7 @@ BOARDS = {
     "S&P Global": "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
     "Aon": "https://jobs.aon.com/jobs?location=Poland",
     "IG Group": "https://ig.wd103.myworkdayjobs.com/EXT_IG",
-    "PwC": "https://jobs-cee.pwc.com/ce/en/",
+    "PwC": "https://kariera.pwc.pl/pl/pl/search-results",
     "OANDA": "https://oanda.wd10.myworkdayjobs.com/External",
     "Innocap": "https://www.innocap.com/en/careers/",
     "StoneX": "https://join.stonex.com/jobs?location=Poland",

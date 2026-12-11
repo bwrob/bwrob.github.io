@@ -36,6 +36,7 @@ BOARD_BUDGET_SECONDS = 300
 # access policy they stay unfetched in CI and show as Unavailable, so their
 # staleness raises no alert. A drop in listings still does.
 CI_BLOCKED = frozenset({"Respect Energy"})
+ZERO_DROP_MIN_PREVIOUS = 3
 DROP_MIN_PREVIOUS = 6
 # Boards refused by a rate limit or a network error get one more try once every
 # other board is done: the refusals come and go within minutes.
@@ -172,7 +173,7 @@ def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> li
                 problems.append(f"{name} has never been fetched successfully")
             elif age >= STALE_DAYS:
                 problems.append(f"{name} has been stale for {age} days")
-        elif before and not after:
+        elif before >= ZERO_DROP_MIN_PREVIOUS and not after:
             problems.append(f"{name} went from {before} listings to none")
         elif before >= DROP_MIN_PREVIOUS and after < before * DROP_RATIO:
             problems.append(f"{name} dropped from {before} listings to {after}")
