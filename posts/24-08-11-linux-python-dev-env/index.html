@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2024-08-11">
-<meta name="description" content="Modern Python development setup on Linux.">
+<meta name="description" content="Install Python dev tools on Linux without polluting the system interpreter: Homebrew runtimes, pipx-isolated CLI tools, and per-project environments.">
 
 <title>Linux Python Dev Env – bwrob.dev</title>
 <style>
@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -383,7 +383,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">Linux Python Dev Env</h1>
                   <div>
         <div class="description">
-          Modern Python development setup on Linux.
+          Install Python dev tools on Linux without polluting the system interpreter: Homebrew runtimes, pipx-isolated CLI tools, and per-project environments.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -406,7 +406,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">June 1, 2025</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -422,7 +422,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul class="collapse">
   <li><a href="#installing-python-runtimes" id="toc-installing-python-runtimes" class="nav-link active" data-scroll-target="#installing-python-runtimes">Installing Python Runtimes</a></li>
-  <li><a href="#global-cli-tools-with-pipx" id="toc-global-cli-tools-with-pipx" class="nav-link" data-scroll-target="#global-cli-tools-with-pipx">Global CLI Tools with Pipx</a></li>
+  <li><a href="#global-cli-tools-with-pipx" id="toc-global-cli-tools-with-pipx" class="nav-link" data-scroll-target="#global-cli-tools-with-pipx">Global CLI Tools with pipx</a></li>
   <li><a href="#installing-core-developer-utilities" id="toc-installing-core-developer-utilities" class="nav-link" data-scroll-target="#installing-core-developer-utilities">Installing Core Developer Utilities</a></li>
   <li><a href="#initializing-a-project-repository" id="toc-initializing-a-project-repository" class="nav-link" data-scroll-target="#initializing-a-project-repository">Initializing a Project Repository</a></li>
   </ul>
@@ -438,22 +438,31 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Linux Python dev env"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Linux Python dev env"></a></p>
-</figure>
-</div>
-<figcaption>Linux Python dev env</figcaption>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Terminal with a Python development environment on Linux</figcaption>
 </figure>
 </div>
 <p>Installing Python development tools on Linux can easily pollute your system environment if done carelessly. This guide covers how to set up an isolated, reproducible Python development workstation on Linux using <code>brew</code>, <code>pipx</code>, and modern project tooling.</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>2026 update: uv does all of this now
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>This post predates <code>uv</code> taking over my setup. Today <code>uv python install</code> replaces the Homebrew runtimes, <code>uv tool install</code> replaces <code>pipx</code>, and <code>uv sync</code> replaces <code>poetry install</code>. The isolation ideas below still hold; the <a href="../../teaching/2025-python-academy/25-11-27-python-academy-environment-management/">environment management lesson</a> shows the <code>uv</code> version.</p>
+</div>
+</div>
 <section id="installing-python-runtimes" class="level2">
 <h2 class="anchored" data-anchor-id="installing-python-runtimes">Installing Python Runtimes</h2>
 <p>First, install the target Python interpreters via Homebrew:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="ex">brew</span> install python@3.12 python@3.13</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="global-cli-tools-with-pipx" class="level2">
-<h2 class="anchored" data-anchor-id="global-cli-tools-with-pipx">Global CLI Tools with Pipx</h2>
+<h2 class="anchored" data-anchor-id="global-cli-tools-with-pipx">Global CLI Tools with pipx</h2>
 <p>Development CLI utilities (such as linters, formatters, and task runners) should be accessible globally across all terminal sessions, but should never be installed into your default system or global Python site-packages.</p>
 <p>The solution is <code>pipx</code>, which installs each CLI tool into its own isolated virtual environment while exposing its binary on your <code>$PATH</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="ex">brew</span> install pipx</span>
@@ -466,7 +475,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/1.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Pipx argcomplete setup in terminal"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/1.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Pipx argcomplete setup in terminal"></a></p>
+<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/1.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Pipx argcomplete setup in terminal"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/1.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Pipx argcomplete setup in terminal"></a></p>
 </figure>
 </div>
 <figcaption>Pipx argcomplete setup in terminal</figcaption>
@@ -481,21 +490,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Installing core utilities with pipx"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Installing core utilities with pipx"></a></p>
+<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Installing core utilities with pipx"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Installing core utilities with pipx"></a></p>
 </figure>
 </div>
 <figcaption>Installing core utilities with pipx</figcaption>
 </figure>
 </div>
 <section id="how-pipx-manages-isolation" class="level3">
-<h3 class="anchored" data-anchor-id="how-pipx-manages-isolation">How Pipx Manages Isolation</h3>
+<h3 class="anchored" data-anchor-id="how-pipx-manages-isolation">How pipx Manages Isolation</h3>
 <p>Inspect the generated launcher for any installed tool:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="fu">nano</span> <span class="va">$(</span><span class="fu">which</span> poetry<span class="va">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/3.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Inspecting pipx launcher shebang in nano"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/3.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Inspecting pipx launcher shebang in nano"></a></p>
+<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/3.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Inspecting pipx launcher shebang in nano"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/3.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Inspecting pipx launcher shebang in nano"></a></p>
 </figure>
 </div>
 <figcaption>Inspecting pipx launcher shebang in nano</figcaption>
@@ -508,7 +517,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/4.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-5" title="Directory listing of pipx virtual environments"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/4.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Directory listing of pipx virtual environments"></a></p>
+<p><a href="../../assets/images/posts/24-08-11-linux-python-dev-env/4.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Directory listing of pipx virtual environments"><img src="../../assets/images/posts/24-08-11-linux-python-dev-env/4.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Directory listing of pipx virtual environments"></a></p>
 </figure>
 </div>
 <figcaption>Directory listing of pipx virtual environments</figcaption>
@@ -528,7 +537,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-7"><a href="#cb7-7" aria-label="7"></a></span>
 <span id="cb7-8"><a href="#cb7-8" aria-label="8"></a><span class="co"># Run checks across all files to verify environment integrity</span></span>
 <span id="cb7-9"><a href="#cb7-9" aria-label="9"></a><span class="ex">pre-commit</span> run <span class="at">--all-files</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>With this architecture, your global tools stay isolated, dependencies never conflict, and each repository manages its own hermetic virtual environment.</p>
+<p>Global tools now live in their own <code>pipx</code> environments, and the project’s dependencies live in its own virtual environment. Upgrading <code>ruff</code> globally can no longer break a project pinned to an older version, and vice versa.</p>
 
 
 </section>

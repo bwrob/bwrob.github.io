@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2025-12-12">
-<meta name="description" content="How to unlock the power of Python’s special methods to build intuitive and consistent classes.">
+<meta name="description" content="Why does len() work on lists but not on your Portfolio class? Implement a handful of dunder methods and your own classes get indexing, iteration, membership, +, and readable printing.">
 
 <title>The Python Data Model – bwrob.dev</title>
 <style>
@@ -84,11 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
-<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
-<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<link href="../../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -383,7 +380,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">The Python Data Model</h1>
                   <div>
         <div class="description">
-          How to unlock the power of Python’s special methods to build intuitive and consistent classes.
+          Why does len() work on lists but not on your Portfolio class? Implement a handful of dunder methods and your own classes get indexing, iteration, membership, +, and readable printing.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -406,7 +403,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">February 20, 2026</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -427,7 +424,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#emulating-a-collection" id="toc-emulating-a-collection" class="nav-link" data-scroll-target="#emulating-a-collection">Emulating a Collection</a></li>
   <li><a href="#membership-and-truthiness" id="toc-membership-and-truthiness" class="nav-link" data-scroll-target="#membership-and-truthiness">Membership and Truthiness</a></li>
   <li><a href="#operator-overloading-combining-portfolios" id="toc-operator-overloading-combining-portfolios" class="nav-link" data-scroll-target="#operator-overloading-combining-portfolios">Operator Overloading: Combining Portfolios</a></li>
-  <li><a href="#string-representation-repr-vs-str" id="toc-string-representation-repr-vs-str" class="nav-link" data-scroll-target="#string-representation-repr-vs-str">String Representation: Repr Vs Str</a></li>
+  <li><a href="#string-representation-repr-vs.-str" id="toc-string-representation-repr-vs.-str" class="nav-link" data-scroll-target="#string-representation-repr-vs.-str">String Representation: repr vs.&nbsp;str</a></li>
   <li><a href="#architectural-takeaway" id="toc-architectural-takeaway" class="nav-link" data-scroll-target="#architectural-takeaway">Architectural Takeaway</a></li>
   </ul>
 </nav>
@@ -442,30 +439,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Python Data Model cover"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Python Data Model cover"></a></p>
-</figure>
-</div>
-<figcaption>Python Data Model cover</figcaption>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Portfolio object plugged into Python built-ins like len and for</figcaption>
 </figure>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
 <p>Python’s built-in types just… work. <code>len()</code> for sizes, <code>[]</code> for lookups, <code>for</code> loops for iteration. It all feels consistent because it is.</p>
 <p>That consistency comes from the <strong>Python Data Model</strong>. By implementing a few “special methods” (you might know them as <em>dunder</em> methods, short for <strong>d</strong>ouble <strong>under</strong>score), you can make your own custom classes behave exactly like the built-ins.</p>
-<p>In this post, we’re going to build a <code>Portfolio</code> class that feels like a native part of the language. Instead of clunky custom methods, we’ll use the patterns Python already knows and loves.</p>
+<p>So what does <code>len()</code> actually call? And why can’t it call anything on <em>your</em> class? Let’s find out by building a <code>Portfolio</code> class that feels like a native part of the language.</p>
 </section>
 <section id="the-goal-a-pythonic-portfolio" class="level2">
 <h2 class="anchored" data-anchor-id="the-goal-a-pythonic-portfolio">The Goal: a Pythonic Portfolio</h2>
 <p>We want a <code>Portfolio</code> class that stores a list of financial positions. But we don’t want a clunky interface like <code>portfolio.get_position_by_ticker("AAPL")</code>. We want the market-standard syntax:</p>
 <ul>
 <li><code>len(portfolio)</code> to size up our exposure.</li>
-<li><code>portfolio["AAPL"]</code> to get a quote instantly.</li>
+<li><code>portfolio["AAPL"]</code> to look up a position by ticker.</li>
 <li><code>for position in portfolio</code> to audit our holdings.</li>
 </ul>
 <p>Let’s start by defining a simple <code>Position</code> container. To keep our balance sheet clean, we’ll track the total USD value rather than quantity and price.</p>
-<div id="6c525555" class="cell" data-execution_count="1">
+<div id="538b1441" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
@@ -484,7 +477,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="the-initial-portfolio-class" class="level2">
 <h2 class="anchored" data-anchor-id="the-initial-portfolio-class">The Initial Portfolio Class</h2>
 <p>We start with a standard class definition. To index our strategy efficiently, we’ll store the positions in a dictionary keyed by their symbol. We name it <code>_contents</code> to signal it’s an internal implementation detail—a trade secret, if you will—encouraging users to access data through the public interface.</p>
-<div id="d783e66c" class="cell" data-execution_count="2">
+<div id="260b6703" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">class</span> Portfolio:</span>
@@ -524,7 +517,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="emulating-a-collection" class="level2">
 <h2 class="anchored" data-anchor-id="emulating-a-collection">Emulating a Collection</h2>
 <p>Right now, if we try to gauge the size of our portfolio, it raises a <code>TypeError</code>.</p>
-<div id="0aac363f" class="cell" data-execution_count="3">
+<div id="f8884bf6" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="cf">try</span>:</span>
@@ -539,7 +532,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>To enable the <code>len()</code> function, we implement <code>__len__</code>.</p>
 <section id="length" class="level3">
 <h3 class="anchored" data-anchor-id="length">Length</h3>
-<div id="ff603e20" class="cell" data-execution_count="4">
+<div id="6906bb35" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="co"># Inheriting to add methods incrementally for this post</span></span>
@@ -560,7 +553,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="item-access" class="level3">
 <h3 class="anchored" data-anchor-id="item-access">Item Access</h3>
 <p>Instead of writing a custom <code>get_position()</code> helper, <code>__getitem__</code> allows instances to support Python’s standard square bracket indexing: <code>portfolio["AAPL"]</code>.</p>
-<div id="357838a1" class="cell" data-execution_count="5">
+<div id="84121e7b" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -585,7 +578,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="enabling-iteration" class="level3">
 <h3 class="anchored" data-anchor-id="enabling-iteration">Enabling Iteration</h3>
 <p>Iterating through a collection is fundamental. Since we backed our portfolio with a dictionary, default iteration would just give us the keys (symbols). But when we loop through a portfolio, we usually want the assets themselves. We can dictate this behavior by implementing <code>__iter__</code>.</p>
-<div id="f88750a2" class="cell" data-execution_count="6">
+<div id="1e48eeac" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -612,7 +605,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="membership-and-truthiness">Membership and Truthiness</h2>
 <p>We can already check membership via <code>__iter__</code>, but that’s O(N). Since we have a dictionary underneath, <code>__contains__</code> gives us O(1) lookup.</p>
 <p>We also want to know if our portfolio is empty. By default, Python checks <code>len()</code>, but implementing <code>__bool__</code> allows us to be explicit about what constitutes a “truthy” portfolio.</p>
-<div id="67d36640" class="cell" data-execution_count="7">
+<div id="74a82388" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -648,7 +641,7 @@ Is empty_p truthy? False</code></pre>
 <h2 class="anchored" data-anchor-id="operator-overloading-combining-portfolios">Operator Overloading: Combining Portfolios</h2>
 <p>In Python, objects can be combined using operators. If we have two portfolios, it makes intuitive sense to “add” them together using <code>+</code>.</p>
 <p>We implement this via <code>__add__</code>. This is a consolidation rather than simple concatenation: we merge manager lists and sum overlapping asset positions.</p>
-<div id="79a87656" class="cell" data-execution_count="8">
+<div id="c332902c" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -692,15 +685,15 @@ Merged AAPL: Position(symbol='AAPL', value_usd=23000.0)</code></pre>
 </div>
 </div>
 </section>
-<section id="string-representation-repr-vs-str" class="level2">
-<h2 class="anchored" data-anchor-id="string-representation-repr-vs-str">String Representation: Repr Vs Str</h2>
+<section id="string-representation-repr-vs.-str" class="level2">
+<h2 class="anchored" data-anchor-id="string-representation-repr-vs.-str">String Representation: repr vs.&nbsp;str</h2>
 <p>Finally, we need to decide how our portfolio presents itself to the world.</p>
 <ul>
 <li><strong><code>__repr__</code> (The Private Ledger):</strong> Unambiguous, developer-focused. It should ideally allow you to recreate the object.</li>
 <li><strong><code>__str__</code> (The Public Face):</strong> Readable, user-focused. “What does this object represent to a human?”</li>
 </ul>
 <p>If <code>__str__</code> is not defined, Python falls back to <code>__repr__</code>. But we want a nice summary.</p>
-<div id="81950c47" class="cell" data-execution_count="9">
+<div id="33f87b4d" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -721,7 +714,8 @@ Repr: Portfolio(name='Tech Fund', managers=('Alice', 'Bob'), contents=[Position(
 </section>
 <section id="architectural-takeaway" class="level2">
 <h2 class="anchored" data-anchor-id="architectural-takeaway">Architectural Takeaway</h2>
-<p>Implementing special methods transforms bespoke data structures into first-class citizens in Python’s runtime. Standard operators (<code>len</code>, <code>in</code>, <code>+</code>, <code>[]</code>) behave predictably, allowing your domain classes to integrate naturally with standard library algorithms, debugging tools, and serialization pipelines.</p>
+<p>Count what we got for nine short methods. Because <code>Portfolio</code> is iterable, code we never wrote now works on it: <code>sorted(p, key=lambda pos: pos.value_usd)</code>, <code>max(p, key=...)</code>, <code>list(p)</code>, and <code>sum(pos.value_usd for pos in p)</code>. That’s the real payoff of the data model: you implement the protocol once, and the whole standard library comes along.</p>
+<p>One warning before you go dunder-crazy: only overload an operator when its meaning is obvious. <code>p1 + p2</code> merging portfolios reads naturally. <code>p1 * 2</code> meaning “double every position” or “duplicate the portfolio” is ambiguous, so write a named method instead.</p>
 <p>In the <a href="../25-12-18-python-academy-oop-basics/">next post</a>, we explore inheritance, composition, and protocols to model financial yield curves.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
@@ -1320,38 +1314,6 @@ document.addEventListener("DOMContentLoaded", function () {
     </div>
   </div>
 </footer>
-<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
-(function() {
-  let previousOnload = window.onload;
-  window.onload = () => {
-    if (previousOnload) {
-      previousOnload();
-    }
-    lightboxQuarto.on('slide_before_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      const href = trigger.getAttribute('href');
-      if (href !== null) {
-        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
-        if (imgEl !== null) {
-          const srcAttr = imgEl.getAttribute("src");
-          if (srcAttr && srcAttr.startsWith("data:")) {
-            slideConfig.href = srcAttr;
-          }
-        }
-      } 
-    });
-  
-    lightboxQuarto.on('slide_after_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(slideNode);
-      }
-    });
-  
-  };
-  
-})();
-          </script>
 
 
 

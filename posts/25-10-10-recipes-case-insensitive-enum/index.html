@@ -7,9 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2025-10-10">
-<meta name="description" content="Implementing case-insensitive enums in Python.">
+<meta name="description" content="Users type “USD”, “usd”, and “Usd”. A small StrEnum subclass accepts all three, keeps members lowercase, and fails at class creation if someone breaks the rule.">
 
-<title>Case Insensitive Enum – bwrob.dev</title>
+<title>Case-Insensitive Enum – bwrob.dev</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -84,11 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
-<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
-<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -380,10 +377,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default page-columns page-full">
   <div class="quarto-title-banner page-columns page-full">
     <div class="quarto-title column-body">
-      <h1 class="title">Case Insensitive Enum</h1>
+      <h1 class="title">Case-Insensitive Enum</h1>
                   <div>
         <div class="description">
-          Implementing case-insensitive enums in Python.
+          Users type “USD”, “usd”, and “Usd”. A small StrEnum subclass accepts all three, keeps members lowercase, and fails at class creation if someone breaks the rule.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -406,7 +403,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">October 10, 2025</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -436,15 +433,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Case Insensitive Enum cover"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Case Insensitive Enum cover"></a></p>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Enum members matched regardless of letter case</figcaption>
 </figure>
 </div>
-<figcaption>Case Insensitive Enum cover</figcaption>
-</figure>
-</div>
-<p>Standard Python <code>StrEnum</code> lookups are strictly case-sensitive. Accepting user input or external API payloads often demands more forgiving string matching. By subclassing <code>StrEnum</code> and intercepting class creation with the <code>__init_subclass__</code> hook, we can enforce lowercase canonical members while supporting case-insensitive lookups seamlessly.</p>
+<p>Standard Python <code>StrEnum</code> lookups are strictly case-sensitive. Accepting user input or external API payloads often demands more forgiving string matching. By subclassing <code>StrEnum</code>, overriding <code>_missing_</code>, and validating members in <code>__init_subclass__</code>, we get lowercase canonical members and lookups that ignore case. The trade-off: <code>_missing_</code> only runs after the exact lookup fails, so mixed-case input pays for a linear scan over the members. For an enum of a few dozen currencies or asset classes, that’s noise.</p>
 <section id="implementation" class="level2">
 <h2 class="anchored" data-anchor-id="implementation">Implementation</h2>
 <div id="case-insensitive-enum-implementation" class="cell" data-execution_count="1">
@@ -511,7 +504,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="example-usage" class="level2">
 <h2 class="anchored" data-anchor-id="example-usage">Example Usage</h2>
-<p>Here is an example of how to use the <code>CaseInsensitiveStrEnum</code> class:</p>
+<p>Any casing of a member name resolves to the same member, and an uppercase member definition fails at class creation time rather than at the first lookup:</p>
 <div id="test-case-insensitive-enum" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
@@ -1143,38 +1136,6 @@ document.addEventListener("DOMContentLoaded", function () {
     </div>
   </div>
 </footer>
-<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
-(function() {
-  let previousOnload = window.onload;
-  window.onload = () => {
-    if (previousOnload) {
-      previousOnload();
-    }
-    lightboxQuarto.on('slide_before_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      const href = trigger.getAttribute('href');
-      if (href !== null) {
-        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
-        if (imgEl !== null) {
-          const srcAttr = imgEl.getAttribute("src");
-          if (srcAttr && srcAttr.startsWith("data:")) {
-            slideConfig.href = srcAttr;
-          }
-        }
-      } 
-    });
-  
-    lightboxQuarto.on('slide_after_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(slideNode);
-      }
-    });
-  
-  };
-  
-})();
-          </script>
 
 
 

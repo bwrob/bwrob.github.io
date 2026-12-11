@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2024-04-28">
-<meta name="description" content="Implementing the strategy design pattern in Python.">
+<meta name="description" content="Rectangle rule or Monte Carlo? The Strategy pattern lets you swap numerical integration schemes without touching the code that calls them.">
 
 <title>Strategies for Numerical Integration – bwrob.dev</title>
 <style>
@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -412,7 +412,7 @@ window.Quarto = {
       <h1 class="title">Strategies for Numerical Integration</h1>
                   <div>
         <div class="description">
-          Implementing the strategy design pattern in Python.
+          Rectangle rule or Monte Carlo? The Strategy pattern lets you swap numerical integration schemes without touching the code that calls them.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -435,7 +435,7 @@ window.Quarto = {
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">August 30, 2024</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -470,29 +470,26 @@ window.Quarto = {
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Numerical integration schemes"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Numerical integration schemes"></a></p>
-</figure>
-</div>
-<figcaption>Numerical integration schemes</figcaption>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Area under a curve split by different numerical integration schemes</figcaption>
 </figure>
 </div>
 <section id="numerical-integration" class="level2">
 <h2 class="anchored" data-anchor-id="numerical-integration">Numerical Integration</h2>
 <p>Calculation of many financial methods or metrics relies on a mathematical tool called numerical integration. In simple terms, numerical integration takes a function that represents a continuous process (like the changing value of an investment over time) and approximates the area under its curve. This area can then be used to calculate important quantities, like the total return of the investment or price of a derivative instrument.</p>
 <p>So we are tasked with a problem, and one that has many different ways of solving, or rather approximating the solution. You most likely (taking into account you’re still reading this) encountered rectangle rule, or Riemann summation in your Calculus 101 course/self-learning. But there are many other techniques, which we call schemes.</p>
-<p>For quantitative analysts, the choice of the integration method matters. Different integration schemes offer varying levels of accuracy and efficiency. Unfortunately there’s no <em>best technique</em>. Same algorithm can be a perfect fit for problems with As quantitative developers, we need software architectures that let us swap between these numerical schemes without rewriting downstream caller code.</p>
+<p>For quantitative analysts, the choice of the integration method matters. Different integration schemes offer varying levels of accuracy and efficiency. Unfortunately there’s no <em>best technique</em>. The same algorithm can be a perfect fit for problems with certain characteristics and unusable for others. And then there is the old-as-time performance vs.&nbsp;accuracy trade-off.</p>
+<p>So the real question is architectural: how do we swap between these numerical schemes without rewriting downstream caller code every time?</p>
 </section>
 <section id="design-patterns" class="level2">
 <h2 class="anchored" data-anchor-id="design-patterns">Design Patterns</h2>
 <p>This is where design patterns come in. Design patterns are reusable solutions to common programming problems. Their widespread adoption in software development is largely attributed to the publication of <a href="https://www.oreilly.com/library/view/design-patterns-elements/0201633612/">Design Patterns: Elements of Reusable Object-Oriented Software</a> in 1994. Authored by E. Gamma, R. Helm, R. Johnson, and J. Vlissides (often referred to as the “Gang of Four” or GoF), this book cataloged 23 essential software design patterns. These patterns provided solutions to common design problems in object-oriented programming, promoting code reusability, maintainability, and flexibility.</p>
 <p>Some design patterns can feel clunky or inelegant when implemented in Python. The language itself often has built-in features or idioms that achieve the same result in a more Pythonic way (meaning it follows Python’s style and conventions). Sometimes, design patterns can be seen as overcomplicating simple problems. On the other hand, usage of well-known and understood patterns may enhance your engineering skills and improve code readability.</p>
-<p>Ultimately, the decision of whether or not to use design patterns in Python depends on the specific context of your project and your coding style. There’s no right or wrong answer. But first, you need to know the classics to diss the classics. We’ll hold on with the dissing for now, cause in the example below chosen design pattern makes for a very clean implementation. You’ll see for yourself.</p>
+<p>But you need to know the classics to diss the classics. We’ll hold off on the dissing for now, because in the example below the pattern makes for a very clean implementation. You’ll see for yourself.</p>
 </section>
 <section id="strategy-pattern" class="level2">
 <h2 class="anchored" data-anchor-id="strategy-pattern">Strategy Pattern</h2>
-<p>We know the stage now — one problem statement, multiple strategies to tackle. An important observation is that we do not care which numerical method is used. When you pass the integral value to client code — a formula or downstream algorithm — how the system computed it is irrelevant, as long as it satisfies the required level of accuracy. This means the problem should be decoupled from the algorithms that solve it. We want an implementation where you can state a problem (<em>Calculate the integral of</em> <span class="math inline">\(\\sin(x)\)</span> <em>from</em> <span class="math inline">\(0\)</span> <em>to</em> <span class="math inline">\(\\pi\)</span>) and apply different algorithms to solve it. So let’s get coding!</p>
+<p>We know the stage now — one problem statement, multiple strategies to tackle. An important observation is that we do not care which numerical method is used. When you pass the integral value to client code — a formula or downstream algorithm — how the system computed it is irrelevant, as long as it satisfies the required level of accuracy. This means the problem should be decoupled from the algorithms that solve it. We want an implementation where you can state a problem (<em>Calculate the integral of</em> <span class="math inline">\(\sin(x)\)</span> <em>from</em> <span class="math inline">\(0\)</span> <em>to</em> <span class="math inline">\(\pi\)</span>) and apply different algorithms to solve it. So let’s get coding!</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -510,7 +507,7 @@ Note
 <section id="abstract-schema" class="level2">
 <h2 class="anchored" data-anchor-id="abstract-schema">Abstract Schema</h2>
 <p>Each scheme that we’d come up with, even the most complex ones, would have the same main purpose — ‘integrate’. To make the implementation for it, we create a template class that all concrete schemes will inherit from.</p>
-<div id="811c4827" class="cell" data-execution_count="1">
+<div id="584326b1" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">from</span> abc <span class="im">import</span> ABC, abstractmethod</span>
@@ -565,7 +562,7 @@ Note
 </figure>
 </div>
 <p>Implementing this idea is trivial when using <a href="https://numpy.org/">NumPy</a>, but let’s add some syntactic sugar so the class is sweeter to work with.</p>
-<div id="52c9094e" class="cell" data-execution_count="2">
+<div id="3abcbffe" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -625,7 +622,7 @@ Note
 <section id="simple-monte-carlo" class="level3">
 <h3 class="anchored" data-anchor-id="simple-monte-carlo">Simple Monte Carlo</h3>
 <p>This guy sounds fancy with its luxurious Monaco vibes, but it’s just a peasant in a nice suit. Instead of looking at equally-spaced points, we shuffle them from uniform distribution on the interval of integration. We calculate the integrand function values at those points and sum them up. Then multiply the sum by the average distance between points and through the magic of probability theory (and not opening actual probability textbook in 10 years) you get a good probabilistic estimator of the integral value. The implementation is analogous to the <code>RectangleScheme</code>.</p>
-<div id="56b4b7d5" class="cell" data-execution_count="3">
+<div id="ff6122b1" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> Optional</span>
@@ -696,7 +693,7 @@ Note
 <section id="integrator" class="level2">
 <h2 class="anchored" data-anchor-id="integrator">Integrator</h2>
 <p>What’s left is to have a way of defining the problem to solve and define how our schemes (strategies) interact with it.</p>
-<div id="2ff125e3" class="cell" data-execution_count="4">
+<div id="2e46834c" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-4"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-4-1"><a href="#annotated-cell-4-1" aria-label="1"></a><span class="co">"""An integrator class that allows to perform integration using different schemas."""</span></span>
@@ -755,7 +752,7 @@ Note
 <section id="lets-integrate" class="level2">
 <h2 class="anchored" data-anchor-id="lets-integrate">Let’s Integrate</h2>
 <p>Ok, now to the integrating! Let’s set up the stage:</p>
-<div id="c067ad35" class="cell" data-execution_count="5">
+<div id="c7d8fb0a" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a>start, end <span class="op">=</span> <span class="dv">0</span>, np.pi <span class="op">/</span> <span class="fl">2.0</span></span>
@@ -768,7 +765,7 @@ Note
 <p>Excited? Don’t be… yet.</p>
 <p>We should get some benchmark value first. Luckily, this one integrates by hand: the antiderivative of <span class="math inline">\(\sin x + \cos x\)</span> is <span class="math inline">\(\sin x - \cos x\)</span>, so the exact value is <span class="math inline">\((1 - 0) - (0 - 1) = 2\)</span> (<a href="https://www.wolframalpha.com/input?i=integrate+sin%28x%29+%2B+cos%28x%29+over+0+to+pi%2F2">Wolfram Alpha agrees</a>).</p>
 <p>Now let’s use our <code>Integrator</code> class and see.</p>
-<div id="0460c7c7" class="cell" data-execution_count="6">
+<div id="b37b528e" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a>integrator <span class="op">=</span> Integrator(</span>
@@ -800,7 +797,7 @@ Using Monte Carlo schema with 1048576 random points.
 Rectangle scheme results:
 [np.float64(1.5707963267948966), np.float64(1.986172817555692), np.float64(1.9995804632216618), np.float64(1.9999869013603688), np.float64(1.9999995906791064)].
 Monte Carlo scheme results:
-[np.float64(2.2127473213094304), np.float64(2.033839875913596), np.float64(2.0032481720054918), np.float64(2.000139553352465), np.float64(1.9999829003316958)].</code></pre>
+[np.float64(1.9213582910499043), np.float64(1.9705022664337704), np.float64(2.006189720483995), np.float64(2.0001875294598412), np.float64(1.9999083518367953)].</code></pre>
 </div>
 </div>
 <p>The convergence of these simple numerical implementations is relatively slow. For production systems, intensive numerical integration is offloaded to vectorized C/Rust extensions or compiled with Numba. Furthermore, production libraries like SciPy employ adaptive quadrature algorithms refined over decades.</p>

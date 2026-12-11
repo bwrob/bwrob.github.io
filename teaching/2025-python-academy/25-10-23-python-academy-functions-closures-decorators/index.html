@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2025-10-23">
-<meta name="description" content="How to treat your functions well.">
+<meta name="description" content="Functions are objects, closures keep variables alive after their scope ends, and decorators are just functions that wrap functions. We build a cache and a repeat decorator from scratch to prove it.">
 
 <title>Functions, Closures and Decorators – bwrob.dev</title>
 <style>
@@ -84,11 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
-<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
-<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<link href="../../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -412,7 +409,7 @@ window.Quarto = {
       <h1 class="title">Functions, Closures and Decorators</h1>
                   <div>
         <div class="description">
-          How to treat your functions well.
+          Functions are objects, closures keep variables alive after their scope ends, and decorators are just functions that wrap functions. We build a cache and a repeat decorator from scratch to prove it.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -435,7 +432,7 @@ window.Quarto = {
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">February 20, 2026</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -466,18 +463,14 @@ window.Quarto = {
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Functions, Closures, and Decorators cover"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Functions, Closures, and Decorators cover"></a></p>
-</figure>
-</div>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
 <figcaption>Functions, Closures, and Decorators cover</figcaption>
 </figure>
 </div>
-<p>Functions in Python are full-fledged objects. You can assign them to variables, store them in data structures, pass them into callers, or return them from outer scopes. Once you combine this first-class capability with closures and decorators, you unlock clean architectural patterns without polluting call sites.</p>
+<p>Functions in Python are full-fledged objects. You can assign them to variables, store them in data structures, pass them into callers, or return them from outer scopes. Combine that with closures and decorators, and you can add caching, logging, or retries to a function without touching a single call site.</p>
 <p>Let’s unpack what the <code>@decorator</code> syntax is actually doing under the hood by building our own caching and repetition wrappers from scratch.</p>
 <p>Let’s use a function from our previous post on Fibonacci numbers to see this in action.</p>
-<div id="0c715587" class="cell" data-execution_count="1">
+<div id="a0342cee" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">def</span> fibonacci_iterative(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -494,7 +487,7 @@ window.Quarto = {
 </details>
 </div>
 <p>Because functions are objects, they come with some handy attributes. For instance, you can get the docstring with <code>__doc__</code> and the function’s name with <code>__name__</code>.</p>
-<div id="e3cf88c8" class="cell" data-execution_count="2">
+<div id="fb02f437" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="bu">print</span>(fibonacci_iterative.__doc__)</span>
@@ -506,7 +499,7 @@ fibonacci_iterative</code></pre>
 </div>
 </div>
 <p>And just like other objects, functions inherit from the <code>object</code> base class.</p>
-<div id="e5cd8c55" class="cell" data-execution_count="3">
+<div id="6f995d6b" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="bu">isinstance</span>(fibonacci_iterative, <span class="bu">object</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -519,7 +512,7 @@ fibonacci_iterative</code></pre>
 <section id="benchmarking-fibonacci-implementations" class="level2">
 <h2 class="anchored" data-anchor-id="benchmarking-fibonacci-implementations">Benchmarking Fibonacci Implementations</h2>
 <p>To really drive home the point that functions are first-class citizens, let’s put a few of our Fibonacci functions into a list and pass them to a benchmarking function. This function will test each one and see how they perform.</p>
-<div id="cf0163b1" class="cell" data-execution_count="4">
+<div id="1ba81636" class="cell" data-execution_count="4">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">def</span> fibonacci_iterative(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -565,7 +558,7 @@ fibonacci_iterative</code></pre>
 <span id="cb6-41"><a href="#cb6-41" aria-label="41"></a>    <span class="cf">return</span> result</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<div id="f7388b64" class="cell" data-execution_count="5">
+<div id="a88d83ad" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="im">import</span> time</span>
@@ -589,9 +582,9 @@ fibonacci_iterative</code></pre>
 <span id="cb7-19"><a href="#cb7-19" aria-label="19"></a>benchmark(fib_functions, <span class="dv">30</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
-<pre><code>Function fibonacci_recursive took 0.119792 seconds.
-Function fibonacci_recursive_cached took 0.000021 seconds.
-Function fibonacci_iterative took 0.000003 seconds.</code></pre>
+<pre><code>Function fibonacci_recursive took 0.105673 seconds.
+Function fibonacci_recursive_cached took 0.000013 seconds.
+Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 </div>
 </div>
 </section>
@@ -599,7 +592,7 @@ Function fibonacci_iterative took 0.000003 seconds.</code></pre>
 <h2 class="anchored" data-anchor-id="closures-the-scope-persistence-puzzle">Closures: the Scope Persistence Puzzle</h2>
 <p>Here is a puzzle: when a Python function finishes executing, all its local variables and execution frames are popped off the call stack and garbage collected.</p>
 <p>Now look at <code>get_greeter</code>:</p>
-<div id="f983398b" class="cell" data-execution_count="6">
+<div id="8e195e6a" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="kw">def</span> get_greeter(greeting: <span class="bu">str</span>) <span class="op">-&gt;</span> Callable[[<span class="bu">str</span>], <span class="bu">str</span>]:</span>
@@ -620,9 +613,9 @@ Function fibonacci_iterative took 0.000003 seconds.</code></pre>
 </div>
 <p>When <code>get_greeter("Good morning")</code> returns, its execution frame is finished. In theory, the <code>greeting</code> variable should be dead. Yet when you invoke <code>good_morning_greeter("World")</code> minutes later, it still greets you with <code>"Good morning"</code>.</p>
 <p>How does the inner function hold onto a variable whose enclosing scope was already destroyed?</p>
-<p>That is a <strong>closure</strong>. Python attaches a hidden tuple of <code>cell</code> objects to the returned function object (<code>__closure__</code>), freezing references to the outer variables it relies on.</p>
+<p>That is a <strong>closure</strong>. Python attaches a hidden tuple of <code>cell</code> objects to the returned function object (<code>__closure__</code>), keeping the outer variables it relies on alive. Note: a cell holds the <em>variable</em>, not a snapshot of its value. That’s why closures created in a loop all see the loop variable’s last value, the classic late-binding gotcha.</p>
 <p>We can inspect this directly:</p>
-<div id="2d442672" class="cell" data-execution_count="7">
+<div id="611f4e55" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a>good_morning_greeter.__closure__[<span class="dv">0</span>].cell_contents</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -635,7 +628,7 @@ Function fibonacci_iterative took 0.000003 seconds.</code></pre>
 <p>Closures are a key ingredient for decorators, which we’ll get to next. They also let us create “function factories” that can produce specialized functions.</p>
 <p>For a more mathematical example, let’s create a function factory that builds a polynomial function from a tuple of coefficients.</p>
 <p>A polynomial is defined as <span class="math inline">\(P(x) = \sum_{i=0}^{n} a_i x^i = a_n x^n + a_{n-1} x^{n-1} + \dots + a_1 x + a_0\)</span>.</p>
-<div id="d3e04017" class="cell" data-execution_count="8">
+<div id="7b590c12" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-8"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-8-1"><a href="#annotated-cell-8-1" aria-label="1"></a><span class="kw">def</span> polynomial_factory(coefficients: <span class="bu">tuple</span>[<span class="bu">float</span>, ...]) <span class="op">-&gt;</span> Callable:</span>
@@ -682,7 +675,7 @@ Function fibonacci_iterative took 0.000003 seconds.</code></pre>
 <section id="decorators" class="level2">
 <h2 class="anchored" data-anchor-id="decorators">Decorators</h2>
 <p>Decorators provide clean syntactic sugar for wrapping a function or method in another callable. In our previous post, we used <code>@cache</code> from <code>functools</code>. Let’s build a caching decorator ourselves to see the mechanics.</p>
-<div id="548d168b" class="cell" data-execution_count="9">
+<div id="e90efec9" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-9"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-9-1"><a href="#annotated-cell-9-1" aria-label="1"></a><span class="im">from</span> functools <span class="im">import</span> wraps</span>
@@ -729,7 +722,7 @@ Function fibonacci_iterative took 0.000003 seconds.</code></pre>
 </div>
 </div>
 <p>Decorators can also accept arguments. To achieve this, we create a decorator factory—a function that returns the decorator itself:</p>
-<div id="2af5b238" class="cell" data-execution_count="10">
+<div id="5f8c0305" class="cell" data-execution_count="10">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-10"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-10-1"><a href="#annotated-cell-10-1" aria-label="1"></a><span class="kw">def</span> repeat(times: <span class="bu">int</span>) <span class="op">-&gt;</span> Callable:</span>
@@ -1366,38 +1359,6 @@ document.addEventListener("DOMContentLoaded", function () {
     </div>
   </div>
 </footer>
-<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
-(function() {
-  let previousOnload = window.onload;
-  window.onload = () => {
-    if (previousOnload) {
-      previousOnload();
-    }
-    lightboxQuarto.on('slide_before_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      const href = trigger.getAttribute('href');
-      if (href !== null) {
-        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
-        if (imgEl !== null) {
-          const srcAttr = imgEl.getAttribute("src");
-          if (srcAttr && srcAttr.startsWith("data:")) {
-            slideConfig.href = srcAttr;
-          }
-        }
-      } 
-    });
-  
-    lightboxQuarto.on('slide_after_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(slideNode);
-      }
-    });
-  
-  };
-  
-})();
-          </script>
 
 
 

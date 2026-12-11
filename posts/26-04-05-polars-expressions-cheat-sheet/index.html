@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-04-05">
-<meta name="description" content="Polars expressions and contexts applied to S&amp;P 500 OHLCV data.">
+<meta name="description" content="Log returns, rolling volatility, drawdowns, z-scores, and correlation matrices on S&amp;P 500 prices: the Polars expressions a quant reaches for daily, with the Pandas habits they replace.">
 
 <title>Polars in Finance Cheat Sheet – bwrob.dev</title>
 <style>
@@ -84,11 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
-<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
-<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,6 +117,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <script type="application/javascript">define('jquery', [],function() {return window.jQuery;})</script>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 <link rel="stylesheet" href="../../css/styles.css">
 <meta property="og:title" content="bwrob.dev">
@@ -386,11 +412,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">Polars in Finance Cheat Sheet</h1>
                   <div>
         <div class="description">
-          Polars expressions and contexts applied to S&amp;P 500 OHLCV data.
+          Log returns, rolling volatility, drawdowns, z-scores, and correlation matrices on S&amp;P 500 prices: the Polars expressions a quant reaches for daily, with the Pandas habits they replace.
         </div>
       </div>
                           <div class="quarto-categories">
-                <div class="quarto-category">Python Recipes</div>
+                <div class="quarto-category">Data Science</div>
               </div>
                   </div>
   </div>
@@ -409,7 +435,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">April 5, 2026</p>
+        <p class="date-modified">December 11, 2026</p>
       </div>
     </div>
       
@@ -430,7 +456,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#context-aggregation" id="toc-context-aggregation" class="nav-link" data-scroll-target="#context-aggregation">4. Context: Aggregation</a></li>
   <li><a href="#power-selectors" id="toc-power-selectors" class="nav-link" data-scroll-target="#power-selectors">5. Power Selectors</a></li>
   <li><a href="#window-functions" id="toc-window-functions" class="nav-link" data-scroll-target="#window-functions">6. Window Functions</a></li>
-  <li><a href="#time-series-rolling-metrics-asof-joins" id="toc-time-series-rolling-metrics-asof-joins" class="nav-link" data-scroll-target="#time-series-rolling-metrics-asof-joins">7. Time Series: Rolling Metrics &amp; Asof Joins</a></li>
+  <li><a href="#time-series-rolling-metrics" id="toc-time-series-rolling-metrics" class="nav-link" data-scroll-target="#time-series-rolling-metrics">7. Time Series: Rolling Metrics</a></li>
   <li><a href="#reshaping-for-correlation-analysis" id="toc-reshaping-for-correlation-analysis" class="nav-link" data-scroll-target="#reshaping-for-correlation-analysis">8. Reshaping for Correlation Analysis</a></li>
   <li><a href="#performance-categoricals-streaming" id="toc-performance-categoricals-streaming" class="nav-link" data-scroll-target="#performance-categoricals-streaming">9. Performance: Categoricals &amp; Streaming</a></li>
   </ul>
@@ -446,18 +472,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<div class="quarto-figure quarto-figure-center">
-<figure class="figure">
-<p><a href="cover.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Polars in finance cheat sheet"><img src="cover.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:98.0%" alt="Polars in finance cheat sheet"></a></p>
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Polars expressions applied to stock price charts</figcaption>
 </figure>
 </div>
-<figcaption>Polars in finance cheat sheet</figcaption>
-</figure>
-</div>
-<p>Polars expressions and contexts applied to S&amp;P 500 OHLCV data. If you know Pandas, the patterns here should click fast.</p>
+<p>Every snippet below runs on daily S&amp;P 500 OHLCV (open, high, low, close, volume) data. If you know Pandas, the patterns should click fast. The one habit to unlearn: in Polars you describe <em>what</em> a column is with an expression, then hand it to a context (<code>select</code>, <code>with_columns</code>, <code>group_by</code>) that decides <em>where</em> it runs.</p>
 <section id="loading-financial-data" class="level2">
 <h2 class="anchored" data-anchor-id="loading-financial-data">1. Loading Financial Data</h2>
-<div id="0e824432" class="cell" data-execution_count="1">
+<div id="80d95897" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
@@ -573,7 +595,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="expressions-the-atomic-units-of-logic" class="level2">
 <h2 class="anchored" data-anchor-id="expressions-the-atomic-units-of-logic">2. Expressions: the Atomic Units of Logic</h2>
 <p>Expressions are reusable, composable chunks of logic. Define once, apply anywhere.</p>
-<div id="5cb309a2" class="cell" data-execution_count="2">
+<div id="59ce237d" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a>log_return <span class="op">=</span> (</span>
@@ -593,7 +615,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-2" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-2" data-code-lines="3" data-code-annotation="1">Log returns: ln(P_t / P_{t-1}), calculated within each ticker via <code>.over()</code>.</span>
+<span data-code-cell="annotated-cell-2" data-code-lines="3" data-code-annotation="1">Log returns, <span class="math inline">\(\ln(P_t / P_{t-1})\)</span>, calculated within each ticker via <code>.over()</code>.</span>
 </dd>
 <dt data-target-cell="annotated-cell-2" data-target-annotation="2">2</dt>
 <dd>
@@ -610,7 +632,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="context-selection-feature-engineering" class="level2">
 <h2 class="anchored" data-anchor-id="context-selection-feature-engineering">3. Context: Selection &amp; Feature Engineering</h2>
 <p><code>with_columns</code> adds multiple indicators in a single pass.</p>
-<div id="9bf8e757" class="cell" data-execution_count="3">
+<div id="7926e261" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a>df <span class="op">=</span> df.with_columns(</span>
@@ -739,7 +761,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="context-aggregation" class="level2">
 <h2 class="anchored" data-anchor-id="context-aggregation">4. Context: Aggregation</h2>
-<div id="dc806cc3" class="cell" data-execution_count="4">
+<div id="79d2e196" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-4"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-4-1"><a href="#annotated-cell-4-1" aria-label="1"></a>risk_summary <span class="op">=</span> df.group_by(<span class="st">"ticker"</span>).agg(</span>
@@ -838,7 +860,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="power-selectors" class="level2">
 <h2 class="anchored" data-anchor-id="power-selectors">5. Power Selectors</h2>
 <p>Target columns by properties instead of hardcoding names — handy for scenario shocks.</p>
-<div id="38ad0690" class="cell" data-execution_count="5">
+<div id="5ed2ffd8" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-5"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><a class="code-annotation-anchor" data-target-cell="annotated-cell-5" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-5-1" class="code-annotation-target"><a href="#annotated-cell-5-1" aria-label="1"></a>price_shock <span class="op">=</span> cs.starts_with(<span class="st">"open"</span>, <span class="st">"high"</span>, <span class="st">"low"</span>, <span class="st">"close"</span>) <span class="op">*</span> <span class="fl">1.01</span></span>
@@ -923,7 +945,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="window-functions" class="level2">
 <h2 class="anchored" data-anchor-id="window-functions">6. Window Functions</h2>
 <p>Compute group-level stats and project them back onto individual rows — no merge needed.</p>
-<div id="e651888e" class="cell" data-execution_count="6">
+<div id="1b0d2e7e" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-6"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-6-1"><a href="#annotated-cell-6-1" aria-label="1"></a>df.with_columns(</span>
@@ -1061,21 +1083,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </section>
-<section id="time-series-rolling-metrics-asof-joins" class="level2">
-<h2 class="anchored" data-anchor-id="time-series-rolling-metrics-asof-joins">7. Time Series: Rolling Metrics &amp; Asof Joins</h2>
-<div id="55bfa779" class="cell" data-execution_count="7">
+<section id="time-series-rolling-metrics" class="level2">
+<h2 class="anchored" data-anchor-id="time-series-rolling-metrics">7. Time Series: Rolling Metrics</h2>
+<div id="c5e6d180" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-7"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-7-1"><a href="#annotated-cell-7-1" aria-label="1"></a>df.with_columns(</span>
-<span id="annotated-cell-7-2"><a href="#annotated-cell-7-2" aria-label="2"></a>    vwap<span class="op">=</span>(pl.col(<span class="st">"close"</span>) <span class="op">*</span> pl.col(<span class="st">"volume"</span>)).rolling_sum(<span class="dv">20</span>)</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-7-3" class="code-annotation-target"><a href="#annotated-cell-7-3" aria-label="3"></a>    <span class="op">/</span> pl.col(<span class="st">"volume"</span>).rolling_sum(<span class="dv">20</span>)</span>
-<span id="annotated-cell-7-4"><a href="#annotated-cell-7-4" aria-label="4"></a>).head(<span class="dv">5</span>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="annotated-cell-7-2"><a href="#annotated-cell-7-2" aria-label="2"></a>    vwap<span class="op">=</span>(</span>
+<span id="annotated-cell-7-3"><a href="#annotated-cell-7-3" aria-label="3"></a>        (pl.col(<span class="st">"close"</span>) <span class="op">*</span> pl.col(<span class="st">"volume"</span>)).rolling_sum(<span class="dv">20</span>)</span>
+<span id="annotated-cell-7-4"><a href="#annotated-cell-7-4" aria-label="4"></a>        <span class="op">/</span> pl.col(<span class="st">"volume"</span>).rolling_sum(<span class="dv">20</span>)</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-7-5" class="code-annotation-target"><a href="#annotated-cell-7-5" aria-label="5"></a>    ).over(<span class="st">"ticker"</span>)</span>
+<span id="annotated-cell-7-6"><a href="#annotated-cell-7-6" aria-label="6"></a>).tail(<span class="dv">5</span>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-annotation">
 <dl class="code-annotation-container-grid">
 <dt data-target-cell="annotated-cell-7" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-7" data-code-lines="3" data-code-annotation="1">20-day rolling VWAP.</span>
+<span data-code-cell="annotated-cell-7" data-code-lines="5" data-code-annotation="1">20-day rolling VWAP per ticker. Drop the <code>.over("ticker")</code> and the first 19 rows of every ticker silently average in the previous ticker’s prices, because the frame is sorted by ticker, then date.</span>
 </dd>
 </dl>
 </div>
@@ -1119,69 +1143,69 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>2006-01-03</td>
-<td>"A"</td>
-<td>19.918699</td>
-<td>20.025999</td>
-<td>19.5728</td>
-<td>19.9783</td>
-<td>5.307088e6</td>
-<td>null</td>
-<td>null</td>
-<td>19.859035</td>
-<td>null</td>
+<td>2026-04-22</td>
+<td>"ZTS"</td>
+<td>118.949997</td>
+<td>119.910004</td>
+<td>116.599998</td>
+<td>117.519997</td>
+<td>3.5146e6</td>
+<td>-0.0056</td>
+<td>0.272725</td>
+<td>118.010002</td>
+<td>118.300278</td>
 </tr>
 <tr class="even">
-<td>2006-01-04</td>
-<td>"A"</td>
-<td>20.008101</td>
-<td>20.1751</td>
-<td>19.900801</td>
-<td>20.032</td>
-<td>4.195817e6</td>
-<td>0.002684</td>
-<td>null</td>
-<td>20.035969</td>
-<td>null</td>
+<td>2026-04-23</td>
+<td>"ZTS"</td>
+<td>117.190002</td>
+<td>117.599998</td>
+<td>114.949997</td>
+<td>116.059998</td>
+<td>4.5328e6</td>
+<td>-0.012501</td>
+<td>0.276069</td>
+<td>116.203331</td>
+<td>118.241745</td>
 </tr>
 <tr class="odd">
-<td>2006-01-05</td>
-<td>"A"</td>
-<td>19.9485</td>
-<td>20.556801</td>
-<td>19.9485</td>
-<td>20.556801</td>
-<td>4.835402e6</td>
-<td>0.025861</td>
-<td>null</td>
-<td>20.354034</td>
-<td>null</td>
+<td>2026-04-24</td>
+<td>"ZTS"</td>
+<td>116.010002</td>
+<td>117.050003</td>
+<td>115.410004</td>
+<td>116.870003</td>
+<td>4.1851e6</td>
+<td>0.006955</td>
+<td>0.276144</td>
+<td>116.443344</td>
+<td>118.242195</td>
 </tr>
 <tr class="even">
-<td>2006-01-06</td>
-<td>"A"</td>
-<td>20.574699</td>
-<td>20.747601</td>
-<td>20.3302</td>
-<td>20.664101</td>
-<td>6.146307e6</td>
-<td>0.005206</td>
-<td>null</td>
-<td>20.580635</td>
-<td>null</td>
+<td>2026-04-27</td>
+<td>"ZTS"</td>
+<td>116.620003</td>
+<td>119.68</td>
+<td>116.599998</td>
+<td>117.870003</td>
+<td>3.1603e6</td>
+<td>0.00852</td>
+<td>0.277579</td>
+<td>118.050003</td>
+<td>118.525543</td>
 </tr>
 <tr class="odd">
-<td>2006-01-09</td>
-<td>"A"</td>
-<td>20.664101</td>
-<td>20.753599</td>
-<td>20.527</td>
-<td>20.6045</td>
-<td>4.082859e6</td>
-<td>-0.002888</td>
-<td>null</td>
-<td>20.628368</td>
-<td>null</td>
+<td>2026-04-28</td>
+<td>"ZTS"</td>
+<td>117.230003</td>
+<td>118.290001</td>
+<td>116.080002</td>
+<td>116.650002</td>
+<td>2.9725e6</td>
+<td>-0.010404</td>
+<td>0.260076</td>
+<td>117.006668</td>
+<td>118.561096</td>
 </tr>
 </tbody>
 </table>
@@ -1192,7 +1216,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="reshaping-for-correlation-analysis" class="level2">
 <h2 class="anchored" data-anchor-id="reshaping-for-correlation-analysis">8. Reshaping for Correlation Analysis</h2>
 <p>Pivot from long to wide for correlation / covariance matrices.</p>
-<div id="f4d47143" class="cell" data-execution_count="8">
+<div id="e857f4f2" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-8"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-8-1"><a href="#annotated-cell-8-1" aria-label="1"></a>wide_returns <span class="op">=</span> df.pivot(</span>
@@ -1777,7 +1801,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="performance-categoricals-streaming" class="level2">
 <h2 class="anchored" data-anchor-id="performance-categoricals-streaming">9. Performance: Categoricals &amp; Streaming</h2>
 <p>Cast string columns to <code>Categorical</code> for memory savings. For datasets that exceed RAM, use <code>LazyFrame</code> + streaming to process in batches.</p>
-<div id="2fae3129" class="cell" data-execution_count="9">
+<div id="0b5148b6" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-9"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-9-1"><a href="#annotated-cell-9-1" aria-label="1"></a>df <span class="op">=</span> (</span>
@@ -2399,38 +2423,6 @@ document.addEventListener("DOMContentLoaded", function () {
     </div>
   </div>
 </footer>
-<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
-(function() {
-  let previousOnload = window.onload;
-  window.onload = () => {
-    if (previousOnload) {
-      previousOnload();
-    }
-    lightboxQuarto.on('slide_before_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      const href = trigger.getAttribute('href');
-      if (href !== null) {
-        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
-        if (imgEl !== null) {
-          const srcAttr = imgEl.getAttribute("src");
-          if (srcAttr && srcAttr.startsWith("data:")) {
-            slideConfig.href = srcAttr;
-          }
-        }
-      } 
-    });
-  
-    lightboxQuarto.on('slide_after_load', (data) => {
-      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
-      if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(slideNode);
-      }
-    });
-  
-  };
-  
-})();
-          </script>
 
 
 

@@ -35,13 +35,15 @@ def batched[T](
 def unbox[T](iterable: Iterable[T]) -> T:
     """Unbox an iterable if it contains a single element."""
     iterator = iter(iterable)
-    first_value = next(iterator)
     try:
-        _ = next(iterator)
+        first_value = next(iterator)
+    except StopIteration:
+        msg = "Iterable is empty."
+        raise ValueError(msg) from None
+    for _ in iterator:
         msg = "Iterable contains more than one element."
         raise ValueError(msg)
-    except StopIteration:
-        return first_value
+    return first_value
 
 
 def unzip[T](iterable: Iterable[tuple[T, ...]]) -> tuple[Iterable[T], ...]:

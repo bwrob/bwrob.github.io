@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.js"></script>
 <link href="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.css" rel="stylesheet">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
@@ -470,7 +470,7 @@ window.Quarto = {
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
-<figcaption>Profiling Python OOMs cover</figcaption>
+<figcaption>Memory usage graph spiking before an OOM kill</figcaption>
 </figure>
 </div>
 <p>A while back, one of our UAT (staging) servers, a machine with <strong>128 GB of RAM</strong>, crashed while running a single trade valuation through a tree pricing engine. All it left behind in the logs was one word: <code>Killed</code>. No Python traceback, no error message, and no <code>MemoryError</code>.</p>
@@ -486,7 +486,7 @@ window.Quarto = {
 <section id="setting-a-memory-cap" class="level3">
 <h3 class="anchored" data-anchor-id="setting-a-memory-cap">Setting a Memory Cap</h3>
 <p>First, here is a helper that caps how much memory the current Python process is allowed to reserve:</p>
-<div id="2934cb77" class="cell" data-execution_count="1">
+<div id="2e01edb0" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> os</span>
@@ -513,7 +513,7 @@ window.Quarto = {
 <section id="allocating-in-python-and-in-numpy" class="level3">
 <h3 class="anchored" data-anchor-id="allocating-in-python-and-in-numpy">Allocating in Python and in NumPy</h3>
 <p>To test both worlds, one function below grows a pure Python <code>bytes</code> object by 50% on each pass, and the other grows a NumPy <code>float64</code> array allocated in C:</p>
-<div id="11c9fa35" class="cell" data-execution_count="2">
+<div id="3dbe3df8" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="kw">def</span> leak_python() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
@@ -569,7 +569,7 @@ window.Quarto = {
 <section id="catching-memoryerror" class="level3">
 <h3 class="anchored" data-anchor-id="catching-memoryerror">Catching MemoryError</h3>
 <p>In the main block, we set a <code>1 GiB</code> cap and wrap the run in <code>try/except MemoryError</code>:</p>
-<div id="163dcfd5" class="cell" data-execution_count="3">
+<div id="e6005260" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
@@ -654,7 +654,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-flamegraph.webp" class="lightbox" data-glightbox="description: .lightbox-desc-1;title:Memray Flamegraph;" data-gallery="memray" title="Memray Flamegraph"><img src="memray-flamegraph.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Flamegraph"></a></p>
+<p><a href="memray-flamegraph.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-1;title:Memray Flamegraph;" title="Memray Flamegraph"><img src="memray-flamegraph.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Flamegraph"></a></p>
 </figure>
 </div>
 <figcaption>Memray Flamegraph</figcaption>
@@ -670,7 +670,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-stats.webp" class="lightbox" data-glightbox="description: .lightbox-desc-2;title:Memray Stats;" data-gallery="memray" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
+<p><a href="memray-stats.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-2;title:Memray Stats;" title="Memray Stats"><img src="memray-stats.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Stats"></a></p>
 </figure>
 </div>
 <figcaption>Memray Stats</figcaption>
@@ -686,7 +686,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-tree.webp" class="lightbox" data-glightbox="description: .lightbox-desc-3;title:Memray Tree;" data-gallery="memray" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
+<p><a href="memray-tree.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-3;title:Memray Tree;" title="Memray Tree"><img src="memray-tree.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Tree"></a></p>
 </figure>
 </div>
 <figcaption>Memray Tree</figcaption>
@@ -702,7 +702,7 @@ window.Quarto = {
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><a href="memray-live.webp" class="lightbox" data-glightbox="description: .lightbox-desc-4;title:Memray Live TUI;" data-gallery="memray" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
+<p><a href="memray-live.webp" class="lightbox" data-gallery="memray" data-glightbox="description: .lightbox-desc-4;title:Memray Live TUI;" title="Memray Live TUI"><img src="memray-live.webp" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:90.0%" alt="Memray Live TUI"></a></p>
 </figure>
 </div>
 <figcaption>Memray Live TUI</figcaption>
