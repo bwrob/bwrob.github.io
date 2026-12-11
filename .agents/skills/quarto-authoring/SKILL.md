@@ -16,7 +16,7 @@ couplings across `posts/`, `teaching/`, and `assets/`.
 
 Every post and lesson must satisfy the repository frontmatter and cover invariants.
 
-### Cover Image Alt-Text Contract (MD045 Vs Hidden Figcaption)
+### Cover Image Alt-Text Contract (MD045 vs Hidden Figcaption)
 
 Always include descriptive alt text on the cover image embed right below frontmatter:
 
@@ -46,7 +46,7 @@ Always include descriptive alt text on the cover image embed right below frontma
   `teaching/2025-python-academy/<YY-MM-DD>-<slug>/` prefix must match frontmatter
   `date: "YYYY-MM-DD"`.
 
-## 2. Line-Length Split: 88 Vs 79 Columns
+## 2. Line-Length Split: 88 vs 79 Columns
 
 `rumdl.toml` and `ruff.toml` enforce two different widths depending on context:
 

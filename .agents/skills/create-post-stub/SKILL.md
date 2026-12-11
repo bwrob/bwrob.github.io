@@ -127,7 +127,7 @@ format-links: [html]
 toc-depth: 2
 ---
 
-![Cover image](cover.webp){width="98%" fig-align="center"}
+![<Post title> cover](cover.webp){width="98%" fig-align="center" .nolightbox}
 
 Opening hook paragraph introducing the problem, tool, or pattern. Explain why this
 matters to developers and what the post demonstrates.
@@ -173,8 +173,9 @@ After scaffolding, verify the stub:
 
 2. **Verify Frontmatter**: Check `posts/<YY-MM-DD>-<slug>/index.qmd` to ensure
    `draft: true`, `image: cover.webp`, and the alt-text cover embed
-   `![Cover image](cover.webp){width="98%" fig-align="center"}` are present (`rumdl`
-   MD045 requires alt text; `css/styles.css` hides `<figcaption>` on cover images).
+   `![<Post title> cover](cover.webp){width="98%" fig-align="center" .nolightbox}` are
+   present (`rumdl` MD045 requires alt text; `css/styles.css` hides `<figcaption>` on
+   cover images).
 
 ## Finalization Handoff (When Ready to Publish)
 

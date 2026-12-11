@@ -97,7 +97,7 @@ format-links: [html]
 toc-depth: 2
 ---
 
-![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
+![Descriptive cover alt text](cover.webp){width="98%" fig-align="center" .nolightbox}
 ```
 
 *(Never use empty `![](cover.webp)`: `rumdl` `MD045` requires alt text, while

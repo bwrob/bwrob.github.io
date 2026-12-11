@@ -141,7 +141,7 @@ dimensions:
 - [ ] Post title is crisp and descriptive.
 - [ ] Cover image embed includes descriptive alt text (`rumdl` MD045 requires alt text;
       `css/styles.css` hides `<figcaption>` on `cover.*` images):
-      `![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}`.
+      `![Descriptive cover alt text](cover.webp){width="98%" fig-align="center" .nolightbox}`.
 - [ ] Links have descriptive text (no bare `[here]` or `[link]`, complying with MD059).
 - [ ] In bash/shell blocks, `# <1>` annotations never trail a line-continuation `\`.
 - [ ] If bilingual (`index-pl.qmd` exists), verify matching frontmatter,

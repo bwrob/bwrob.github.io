@@ -34,7 +34,8 @@ FENCED_BLOCK_RE = re.compile(
 )
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\((<[^>]+>|[^)\s]+)\)")
-COVER_EMBED_RE = re.compile(r"!\[([^\]]*)\]\(cover\.webp\)")
+COVER_EMBED_RE = re.compile(r"!\[([^\]]*)\]\(cover\.webp\)(\{[^}]*\})?")
+GENERIC_COVER_ALT = {"cover", "cover image", "image"}
 
 
 def _article_paths() -> list[Path]:
@@ -145,9 +146,16 @@ def test_article_cover_image_and_alt_text(article_path: Path) -> None:
 
     embed_match = COVER_EMBED_RE.search(body)
     assert embed_match is not None, f"{rel}: body is missing cover.webp image embed"
-    assert embed_match.group(1).strip(), (
+    alt_text = embed_match.group(1).strip()
+    assert alt_text, (
         f"{rel}: cover.webp embed must have descriptive alt text "
         "(rumdl MD045 requires alt text; css/styles.css hides the figcaption)"
+    )
+    assert alt_text.lower() not in GENERIC_COVER_ALT, (
+        f"{rel}: cover alt text '{alt_text}' is generic; describe what the image shows"
+    )
+    assert ".nolightbox" in (embed_match.group(2) or ""), (
+        f"{rel}: cover embed must carry .nolightbox so _quarto.yml lightbox skips it"
     )
 
 

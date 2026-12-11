@@ -35,7 +35,7 @@ the **[Style Guide](./references/style-guide.md)**.
   MD045 requires alt text, while `css/styles.css` hides the `<figcaption>` on covers):
 
   ```markdown
-  ![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
+  ![Descriptive cover alt text](cover.webp){width="98%" fig-align="center" .nolightbox}
   ```
 
 > [!NOTE]
@@ -119,7 +119,7 @@ categories: [Dev Env]
 image: cover.webp
 ---
 
-![Descriptive cover alt text](cover.webp){width="98%" fig-align="center"}
+![Descriptive cover alt text](cover.webp){width="98%" fig-align="center" .nolightbox}
 ```
 
 ### 7. Verify & Remediate
