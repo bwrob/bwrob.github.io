@@ -134,9 +134,9 @@ dimensions:
 
 ### D. Formatting, Code & Frontmatter Standards
 
-- [ ] Category belongs to the canonical list (`Dev Env`, `Python Recipes`,
-      `Data Science`, `Performance`, `Financial Markets`, `Pythonic Distractions`,
-      `Career`).
+- [ ] Frontmatter `categories` has **exactly one** tag (never multiple), belonging to
+      the canonical list (`Dev Env`, `Python Recipes`, `Data Science`, `Performance`,
+      `Financial Markets`, `Pythonic Distractions`, `Career`).
 - [ ] Post title is crisp and descriptive.
 - [ ] Cover image embed is captionless:
       `![](cover.webp){width="98%" fig-align="center"}`.

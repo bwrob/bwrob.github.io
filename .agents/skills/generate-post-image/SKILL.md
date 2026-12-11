@@ -58,7 +58,7 @@ flowchart TD
 
 Read `posts/<post-slug>/index.qmd`:
 
-- Note the title, description, categories, and core technical theme.
+- Note the title, description, single category, and core technical theme.
 - Identify the central technology, library, framework, or architectural pattern
   discussed.
 
@@ -120,7 +120,7 @@ embeds it at the top of the body:
 ---
 title: "Your Post Title"
 description: "Your Post Description"
-categories: [...]
+categories: [Dev Env]
 image: cover.webp
 ---
 

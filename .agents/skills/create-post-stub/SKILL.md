@@ -45,7 +45,8 @@ Adhere to the following conventions when structuring post directories and metada
 
 ### Canonical Categories
 
-Select one or more appropriate categories from the blog's standard taxonomy:
+Assign **exactly one** category per article from the blog's standard taxonomy (never
+assign multiple tags):
 
 | Category                    | Typical Topics                                                                             |
 | :-------------------------- | :----------------------------------------------------------------------------------------- |
@@ -82,8 +83,8 @@ uv run python .agents/skills/create-post-stub/scripts/scaffold.py \
   draft implementation directly into the post walkthrough code block.
 - **Bilingual Edition**: `--bilingual` scaffolds both `index.qmd` (English) and
   `index-pl.qmd` (Polish) with `.lang-switcher` buttons.
-- **Multi-category**: Pass `--category` multiple times (e.g.
-  `--category "Dev Env" --category "Python Recipes"`).
+- **Single Category Only**: Pass `--category` once (articles must carry exactly one
+  tag).
 - **Custom Date**: Override default today's date with `--date "YYYY-MM-DD"`.
 - **Custom Opening Hook**: Pass `--hook "Opening introductory sentence..."`.
 

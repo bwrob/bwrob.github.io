@@ -2,18 +2,25 @@
 """Standardized Blog Post Scaffolding Script for bwrob.dev.
 
 Creates a new blog post directory with proper date prefixes, placeholder cover
-image, and normalized index.qmd frontmatter.
+image, and normalized index.qmd frontmatter with a single canonical category.
 """
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import datetime as dt
 import re
 import shutil
 import sys
 from pathlib import Path
+from typing import Annotated
+
+import typer
+
+app = typer.Typer(
+    add_completion=False,
+    help="Scaffold a new draft blog post for bwrob.dev.",
+)
 
 CANONICAL_CATEGORIES = [
     "Dev Env",
@@ -38,67 +45,6 @@ DEFAULT_EXPLANATION = (
 )
 
 
-def parse_args() -> argparse.Namespace:
-    """Parse and return command-line arguments."""
-    parser = argparse.ArgumentParser(
-        description="Scaffold a new draft blog post for bwrob.dev"
-    )
-    parser.add_argument(
-        "--slug",
-        required=True,
-        help="Kebab-case post slug identifier (e.g., 'fast-ipc-pyarrow')",
-    )
-    parser.add_argument(
-        "--title",
-        required=True,
-        help="Post title (e.g., 'Fast IPC with PyArrow')",
-    )
-    parser.add_argument(
-        "--description",
-        default="A short, engaging description of the post topic.",
-        help="Brief 1-2 sentence description of the post",
-    )
-    parser.add_argument(
-        "--category",
-        action="append",
-        dest="categories",
-        help="Category name (can be repeated for multiple categories)",
-    )
-    parser.add_argument(
-        "--date",
-        default=None,
-        help="Post date in YYYY-MM-DD format (defaults to current date)",
-    )
-    parser.add_argument(
-        "--hook",
-        default=None,
-        help="Optional opening hook paragraph for the post body",
-    )
-    parser.add_argument(
-        "--target-dir",
-        default="posts",
-        help="Target base directory relative to repo root (default: 'posts')",
-    )
-    parser.add_argument(
-        "--from-drafts",
-        "--from-not-posted",
-        dest="from_drafts",
-        default=None,
-        help="Seed implementation code from a draft in _drafts/",
-    )
-    parser.add_argument(
-        "--bilingual",
-        action="store_true",
-        help="Scaffold bilingual edition (index.qmd and index-pl.qmd with switcher)",
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Overwrite existing post folder if it already exists",
-    )
-    return parser.parse_args()
-
-
 def validate_slug(slug: str) -> None:
     """Validate that the post slug follows kebab-case convention."""
     if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", slug):
@@ -106,7 +52,7 @@ def validate_slug(slug: str) -> None:
             f"Invalid slug '{slug}'. Must be lower-case alphanumeric "
             "with hyphens (e.g., 'my-post-slug')."
         )
-        raise ValueError(msg)
+        raise typer.BadParameter(msg)
 
 
 def resolve_post_date(date_str: str | None) -> dt.date:
@@ -114,20 +60,28 @@ def resolve_post_date(date_str: str | None) -> dt.date:
     if date_str:
         try:
             return dt.date.fromisoformat(date_str)
-        except ValueError:
-            sys.exit(f"Error: Invalid date format '{date_str}'. Expected YYYY-MM-DD.")
+        except ValueError as exc:
+            msg = f"Invalid date format '{date_str}'. Expected YYYY-MM-DD."
+            raise typer.BadParameter(msg) from exc
     return dt.datetime.now(tz=dt.UTC).date()
 
 
-def validate_categories(categories: list[str]) -> None:
-    """Warn if any provided category is outside the canonical taxonomy."""
-    for cat in categories:
-        if cat not in CANONICAL_CATEGORIES:
-            warning_msg = (
-                f"Warning: Category '{cat}' is not in canonical list: "
-                f"{CANONICAL_CATEGORIES}"
-            )
-            print(warning_msg, file=sys.stderr)
+def validate_category(category: str) -> str:
+    """Enforce a single category and warn if outside the canonical taxonomy."""
+    cleaned = category.strip()
+    if not cleaned or "," in cleaned:
+        msg = (
+            f"Invalid category '{category}'. Assign exactly one category per article "
+            "(no comma-separated lists)."
+        )
+        raise typer.BadParameter(msg)
+    if cleaned not in CANONICAL_CATEGORIES:
+        warning_msg = (
+            f"Warning: Category '{cleaned}' is not in canonical list: "
+            f"{CANONICAL_CATEGORIES}"
+        )
+        print(warning_msg, file=sys.stderr)
+    return cleaned
 
 
 def load_seed_code(repo_root: Path, from_drafts: str | None) -> str | None:
@@ -163,7 +117,7 @@ class PostContext:
     title: str
     description: str
     iso_date: str
-    categories: list[str]
+    category: str
     hook: str | None = None
     seed_code: str | None = None
     is_pl: bool = False
@@ -183,14 +137,13 @@ def render_content(template: str, ctx: PostContext) -> str:
             ":::\n\n"
         )
 
-    categories_formatted = ", ".join(ctx.categories)
     hook_text = ctx.hook or DEFAULT_HOOK
 
     content = (
         template.replace("{{TITLE}}", ctx.title)
         .replace("{{DESCRIPTION}}", ctx.description)
         .replace("{{DATE}}", ctx.iso_date)
-        .replace("{{CATEGORIES}}", categories_formatted)
+        .replace("{{CATEGORY}}", ctx.category)
         .replace("{{HOOK_PARAGRAPH}}", hook_text)
         .replace("{{CONTEXT_AND_BACKGROUND}}", DEFAULT_CONTEXT)
         .replace("{{EXPLANATION}}", DEFAULT_EXPLANATION)
@@ -204,66 +157,143 @@ def render_content(template: str, ctx: PostContext) -> str:
     return content
 
 
-def main() -> None:
+@app.command()
+def main(  # noqa: PLR0913
+    *,
+    slug: Annotated[
+        str,
+        typer.Option(
+            "--slug",
+            help="Kebab-case post slug identifier (e.g., 'fast-ipc-pyarrow').",
+        ),
+    ],
+    title: Annotated[
+        str,
+        typer.Option(
+            "--title",
+            help="Post title (e.g., 'Fast IPC with PyArrow').",
+        ),
+    ],
+    description: Annotated[
+        str,
+        typer.Option(
+            "--description",
+            help="Brief 1-2 sentence description of the post.",
+        ),
+    ] = "A short, engaging description of the post topic.",
+    category: Annotated[
+        str,
+        typer.Option(
+            "--category",
+            help="Single category name from the canonical taxonomy (one per article).",
+        ),
+    ] = "Dev Env",
+    date: Annotated[
+        str | None,
+        typer.Option(
+            "--date",
+            help="Post date in YYYY-MM-DD format (defaults to current date).",
+        ),
+    ] = None,
+    hook: Annotated[
+        str | None,
+        typer.Option(
+            "--hook",
+            help="Optional opening hook paragraph for the post body.",
+        ),
+    ] = None,
+    target_dir: Annotated[
+        str,
+        typer.Option(
+            "--target-dir",
+            help="Target base directory relative to repo root.",
+        ),
+    ] = "posts",
+    from_drafts: Annotated[
+        str | None,
+        typer.Option(
+            "--from-drafts",
+            "--from-not-posted",
+            help="Seed implementation code from a draft in _drafts/.",
+        ),
+    ] = None,
+    bilingual: Annotated[
+        bool,
+        typer.Option(
+            "--bilingual",
+            help="Scaffold bilingual edition (index.qmd and index-pl.qmd).",
+        ),
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Overwrite existing post folder if it already exists.",
+        ),
+    ] = False,
+) -> None:
     """Scaffold a new blog post directory and template files."""
-    args = parse_args()
-    validate_slug(args.slug)
+    validate_slug(slug)
+    validated_category = validate_category(category)
 
-    post_date = resolve_post_date(args.date)
+    post_date = resolve_post_date(date)
     iso_date = post_date.strftime("%Y-%m-%d")
     folder_prefix = post_date.strftime("%y-%m-%d")
-    folder_name = f"{folder_prefix}-{args.slug}"
+    folder_name = f"{folder_prefix}-{slug}"
 
     script_dir = Path(__file__).resolve().parent
     skill_dir = script_dir.parent
     repo_root = skill_dir.parents[2]
-    target_post_dir = repo_root / args.target_dir / folder_name
+    target_post_dir = repo_root / target_dir / folder_name
 
-    if target_post_dir.exists() and not args.force:
+    if target_post_dir.exists() and not force:
         err_msg = (
             f"Error: Target directory already exists: {target_post_dir}\n"
             "Use --force to overwrite."
         )
-        sys.exit(err_msg)
-
-    categories = args.categories or ["Dev Env"]
-    validate_categories(categories)
+        print(err_msg, file=sys.stderr)
+        raise typer.Exit(code=1)
 
     placeholder_cover = skill_dir / "resources" / "placeholder-cover.webp"
     template_file = skill_dir / "resources" / "post-template.qmd"
 
     if not placeholder_cover.exists():
-        sys.exit(f"Error: Placeholder cover not found at {placeholder_cover}")
+        print(
+            f"Error: Placeholder cover not found at {placeholder_cover}",
+            file=sys.stderr,
+        )
+        raise typer.Exit(code=1)
     if not template_file.exists():
-        sys.exit(f"Error: Template file not found at {template_file}")
+        print(f"Error: Template file not found at {template_file}", file=sys.stderr)
+        raise typer.Exit(code=1)
 
     target_post_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(placeholder_cover, target_post_dir / "cover.webp")
 
     template_text = template_file.read_text(encoding="utf-8")
-    seed_code = load_seed_code(repo_root, args.from_drafts)
+    seed_code = load_seed_code(repo_root, from_drafts)
 
     ctx_en = PostContext(
-        title=args.title,
-        description=args.description,
+        title=title,
+        description=description,
         iso_date=iso_date,
-        categories=categories,
-        hook=args.hook,
+        category=validated_category,
+        hook=hook,
         seed_code=seed_code,
         is_pl=False,
-        is_bilingual=args.bilingual,
+        is_bilingual=bilingual,
     )
     (target_post_dir / "index.qmd").write_text(
         render_content(template_text, ctx_en), encoding="utf-8"
     )
 
-    if args.bilingual:
+    if bilingual:
         ctx_pl = PostContext(
-            title=args.title,
-            description=args.description,
+            title=title,
+            description=description,
             iso_date=iso_date,
-            categories=categories,
-            hook=args.hook,
+            category=validated_category,
+            hook=hook,
             seed_code=seed_code,
             is_pl=True,
             is_bilingual=True,
@@ -275,12 +305,12 @@ def main() -> None:
     rel_post_dir = target_post_dir.relative_to(repo_root)
     print(f"✅ Successfully scaffolded post stub in '{rel_post_dir}':")
     print(f"   - Index file:  {rel_post_dir / 'index.qmd'}")
-    if args.bilingual:
+    if bilingual:
         print(f"   - Polish file: {rel_post_dir / 'index-pl.qmd'}")
     print(f"   - Cover image: {rel_post_dir / 'cover.webp'} (900x600 placeholder)")
     print("   - Status:      draft: true")
-    print(f"   - Categories:  [{', '.join(categories)}]")
+    print(f"   - Category:    [{validated_category}]")
 
 
 if __name__ == "__main__":
-    main()
+    app()

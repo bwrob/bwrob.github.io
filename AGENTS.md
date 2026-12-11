@@ -63,7 +63,8 @@ toc-depth: 2
 
 ### Canonical Category Taxonomy
 
-Use standard categories to avoid tag fragmentation:
+Assign **exactly one** category per article (never multiple tags) from the canonical
+taxonomy to avoid tag fragmentation:
 
 - **`Dev Env`**: Shell, tmux, terminal tools, Linux/macOS workflows.
 - **`Python Recipes`**: Idiomatic Python, design patterns, standard library tricks,
