@@ -86,6 +86,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
 <link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<script src="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.js"></script>
+<link href="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -434,7 +436,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>There might be other conventions your team strives to follow: clear titles, descriptive explanations, clean sectioning. Without automated pre-commit guardrails, maintaining that discipline across a team is nearly impossible.</p>
 <p>Since notebooks are just JSON files under the hood, we can easily prepare a zero-dependency Python script to be our watchdog.</p>
 <p>Let’s define a helper class to represent the structure of a notebook cell, and then write some functions to check for common quality issues.</p>
-<div id="432b4477" class="cell" data-execution_count="1">
+<div id="233621dc" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="co">"""Check Jupyter notebooks for quality criteria."""</span></span>
@@ -456,7 +458,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </details>
 </div>
 <p>This script will perform a couple of simple checks on each notebook:</p>
-<div id="d4d99bd5" class="cell" data-execution_count="2">
+<div id="fbabadf7" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-2-1" class="code-annotation-target"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="kw">def</span> first_cell_is_markdown(cells: <span class="bu">list</span>[Cell]) <span class="op">-&gt;</span> <span class="bu">bool</span>:</span>
@@ -488,7 +490,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>Then we need some logic to run these checks on all notebooks in a directory:</p>
-<div id="773158c2" class="cell" data-execution_count="3">
+<div id="2f928af5" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-3-1" class="code-annotation-target"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="kw">def</span> check_notebook(path: Path) <span class="op">-&gt;</span> <span class="bu">bool</span>:</span>
@@ -549,6 +551,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-6"><a href="#cb2-6" aria-label="6"></a><span class="at">      </span><span class="fu">language</span><span class="kw">:</span><span class="at"> system</span></span>
 <span id="cb2-7"><a href="#cb2-7" aria-label="7"></a><span class="at">      </span><span class="fu">pass_filenames</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
 <span id="cb2-8"><a href="#cb2-8" aria-label="8"></a><span class="at">      </span><span class="fu">types</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">jupyter</span><span class="kw">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">git commit -m "Add Q4 backtest"</span>
+<span data-ty="">Notebook quality checks..................................Failed</span>
+<span data-ty="">- hook id: notebook-quality</span>
+<span data-ty="">- exit code: 1</span>
+<span data-ty=""></span>
+<span data-ty=""><b>Failed check on notebooks:</b></span>
+<span data-ty="">    analysis/q4_backtest.ipynb</span>
+</div>
 <p>If all you want is stripped outputs, <a href="https://github.com/kynan/nbstripout"><code>nbstripout</code></a> does that one job and rewrites the files for you. The value of a custom script is the house rules: title cells today, maybe banned imports or hard-coded paths tomorrow.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">

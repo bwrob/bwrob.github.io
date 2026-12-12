@@ -86,6 +86,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
 <link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<script src="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.js"></script>
+<link href="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -447,7 +449,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="remote-ssh-workflow" class="level2">
 <h2 class="anchored" data-anchor-id="remote-ssh-workflow">1. Remote SSH Workflow</h2>
 <p>Connect directly into a persistent tmux session over SSH without opening an intermediate shell:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="fu">ssh</span> <span class="at">-t</span> user@remote <span class="st">"tmux new-session -A -s work"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">ssh -t user@remote "tmux new-session -A -s work"</span>
+<span data-ty="">[attached (session work)]</span>
+</div>
 <ul>
 <li><code>-t</code>: Force pseudo-terminal allocation (essential for interactive multiplexers).</li>
 <li><code>tmux new-session</code>: Launch the tmux binary on the remote host.</li>
@@ -460,7 +465,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Control sessions directly from the terminal shell without entering tmux:</p>
 <section id="create-a-session" class="level3">
 <h3 class="anchored" data-anchor-id="create-a-session">Create a Session</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="ex">tmux</span> new <span class="at">-s</span> <span class="op">&lt;</span>name<span class="op">&gt;</span> -d <span class="at">--</span> <span class="st">"&lt;cmd&gt;"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">tmux new -s &lt;name&gt; -d -- "&lt;cmd&gt;"</span>
+</div>
 <ul>
 <li><code>new</code>: Start a new session (<code>new</code> or <code>new-session</code>).</li>
 <li><code>-s &lt;name&gt;</code>: Assign session name.</li>
@@ -470,7 +477,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="reconnect-attach" class="level3">
 <h3 class="anchored" data-anchor-id="reconnect-attach">Reconnect / Attach</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a><span class="ex">tmux</span> a <span class="at">-t</span> <span class="op">&lt;</span>name<span class="op">&gt;</span> -d</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">tmux a -t &lt;name&gt; -d</span>
+<span data-ty="">[detached (from session &lt;name&gt;)]</span>
+</div>
 <ul>
 <li><code>a</code>: Attach to an existing session (<code>a</code> or <code>attach-session</code>).</li>
 <li><code>-t &lt;name&gt;</code>: Target session name (omit to attach to the most recent session).</li>
@@ -484,6 +494,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>tmux kill-session -t &lt;name&gt;</code> — Kill session <code>&lt;name&gt;</code> (add <code>-a</code> to kill all <em>except</em> <code>&lt;name&gt;</code>).</li>
 <li><code>tmux kill-server</code> — Terminate all sessions and shutdown tmux daemon.</li>
 </ul>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">tmux ls</span>
+<span data-ty="">etl: 2 windows (created Sun Sep 20 09:12:04 2026)</span>
+<span data-ty="">work: 3 windows (created Sun Sep 20 09:05:11 2026) (attached)</span>
+<span data-ty="input" data-ty-prompt="$">tmux kill-session -t work</span>
+<span data-ty="input" data-ty-prompt="$">tmux ls</span>
+<span data-ty="">etl: 2 windows (created Sun Sep 20 09:12:04 2026)</span>
+</div>
 </section>
 </section>
 <section id="panes-splits" class="level2">
@@ -603,51 +621,51 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="essential-config-settings" class="level2">
 <h2 class="anchored" data-anchor-id="essential-config-settings">6. Essential Config Settings</h2>
 <p>Add these defaults to <code>~/.tmux.conf</code> for a modern, responsive terminal experience:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-4"><pre class="sourceCode numberSource tmux code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode"><a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-4-1" class="code-annotation-target"><a href="#annotated-cell-4-1" aria-label="1"></a>set -g mouse on</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-4-2" class="code-annotation-target"><a href="#annotated-cell-4-2" aria-label="2"></a>set -g base-index 1</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-4-3" class="code-annotation-target"><a href="#annotated-cell-4-3" aria-label="3"></a>set -g pane-base-index 1</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="4" onclick="event.preventDefault();">4</a><span id="annotated-cell-4-4" class="code-annotation-target"><a href="#annotated-cell-4-4" aria-label="4"></a>set -g history-limit 50000</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="5" onclick="event.preventDefault();">5</a><span id="annotated-cell-4-5" class="code-annotation-target"><a href="#annotated-cell-4-5" aria-label="5"></a>set -g default-terminal "tmux-256color"</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="6" onclick="event.preventDefault();">6</a><span id="annotated-cell-4-6" class="code-annotation-target"><a href="#annotated-cell-4-6" aria-label="6"></a>set -s escape-time 0</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="7" onclick="event.preventDefault();">7</a><span id="annotated-cell-4-7" class="code-annotation-target"><a href="#annotated-cell-4-7" aria-label="7"></a>bind | split-window -h -c "#{pane_current_path}"</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="8" onclick="event.preventDefault();">8</a><span id="annotated-cell-4-8" class="code-annotation-target"><a href="#annotated-cell-4-8" aria-label="8"></a>bind - split-window -v -c "#{pane_current_path}"</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="9" onclick="event.preventDefault();">9</a><span id="annotated-cell-4-9" class="code-annotation-target"><a href="#annotated-cell-4-9" aria-label="9"></a>bind r source-file ~/.tmux.conf \; display "Reloaded ~/.tmux.conf"</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-1"><pre class="sourceCode numberSource tmux code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode"><a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-1" class="code-annotation-target"><a href="#annotated-cell-1-1" aria-label="1"></a>set -g mouse on</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-1-2" class="code-annotation-target"><a href="#annotated-cell-1-2" aria-label="2"></a>set -g base-index 1</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-1-3" class="code-annotation-target"><a href="#annotated-cell-1-3" aria-label="3"></a>set -g pane-base-index 1</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="4" onclick="event.preventDefault();">4</a><span id="annotated-cell-1-4" class="code-annotation-target"><a href="#annotated-cell-1-4" aria-label="4"></a>set -g history-limit 50000</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="5" onclick="event.preventDefault();">5</a><span id="annotated-cell-1-5" class="code-annotation-target"><a href="#annotated-cell-1-5" aria-label="5"></a>set -g default-terminal "tmux-256color"</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="6" onclick="event.preventDefault();">6</a><span id="annotated-cell-1-6" class="code-annotation-target"><a href="#annotated-cell-1-6" aria-label="6"></a>set -s escape-time 0</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="7" onclick="event.preventDefault();">7</a><span id="annotated-cell-1-7" class="code-annotation-target"><a href="#annotated-cell-1-7" aria-label="7"></a>bind | split-window -h -c "#{pane_current_path}"</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="8" onclick="event.preventDefault();">8</a><span id="annotated-cell-1-8" class="code-annotation-target"><a href="#annotated-cell-1-8" aria-label="8"></a>bind - split-window -v -c "#{pane_current_path}"</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="9" onclick="event.preventDefault();">9</a><span id="annotated-cell-1-9" class="code-annotation-target"><a href="#annotated-cell-1-9" aria-label="9"></a>bind r source-file ~/.tmux.conf \; display "Reloaded ~/.tmux.conf"</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <dl class="code-annotation-container-grid">
-<dt data-target-cell="annotated-cell-4" data-target-annotation="1">1</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="1" data-code-annotation="1"><strong>Mouse mode</strong>: Click to focus panes, scroll with mouse wheel, and drag borders to resize.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="1" data-code-annotation="1"><strong>Mouse mode</strong>: Click to focus panes, scroll with mouse wheel, and drag borders to resize.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="2">2</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="2">2</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="2" data-code-annotation="2"><strong>1-based window indexing</strong>: Starts windows at 1 instead of 0, matching the number row on your keyboard (<code>Ctrl+b 1</code> for first tab).</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="2" data-code-annotation="2"><strong>1-based window indexing</strong>: Starts windows at 1 instead of 0, matching the number row on your keyboard (<code>Ctrl+b 1</code> for first tab).</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="3">3</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="3">3</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="3" data-code-annotation="3"><strong>1-based pane indexing</strong>: Starts pane indices at 1 for consistency with windows.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="3" data-code-annotation="3"><strong>1-based pane indexing</strong>: Starts pane indices at 1 for consistency with windows.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="4">4</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="4">4</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="4" data-code-annotation="4"><strong>History buffer</strong>: Expands scrollback from default 2,000 to 50,000 lines.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="4" data-code-annotation="4"><strong>History buffer</strong>: Expands scrollback from default 2,000 to 50,000 lines.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="5">5</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="5">5</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="5" data-code-annotation="5"><strong>256-color &amp; true color</strong>: Ensures syntax highlighting in Neovim and modern TUIs looks rich and accurate.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="5" data-code-annotation="5"><strong>256-color &amp; true color</strong>: Ensures syntax highlighting in Neovim and modern TUIs looks rich and accurate.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="6">6</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="6">6</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="6" data-code-annotation="6"><strong>Zero escape delay</strong>: Eliminates the delay when pressing <code>Esc</code> inside Vim / Neovim.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="6" data-code-annotation="6"><strong>Zero escape delay</strong>: Eliminates the delay when pressing <code>Esc</code> inside Vim / Neovim.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="7">7</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="7">7</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="7" data-code-annotation="7"><strong>Intuitive vertical split</strong>: Uses <code>Ctrl+b |</code> to split side-by-side, opening inside the current directory.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="7" data-code-annotation="7"><strong>Intuitive vertical split</strong>: Uses <code>Ctrl+b |</code> to split side-by-side, opening inside the current directory.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="8">8</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="8">8</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="8" data-code-annotation="8"><strong>Intuitive horizontal split</strong>: Uses <code>Ctrl+b -</code> to split top/bottom, opening inside the current directory.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="8" data-code-annotation="8"><strong>Intuitive horizontal split</strong>: Uses <code>Ctrl+b -</code> to split top/bottom, opening inside the current directory.</span>
 </dd>
-<dt data-target-cell="annotated-cell-4" data-target-annotation="9">9</dt>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="9">9</dt>
 <dd>
-<span data-code-cell="annotated-cell-4" data-code-lines="9" data-code-annotation="9"><strong>Fast reload</strong>: Reloads configuration instantly via <code>Ctrl+b r</code> without restarting active sessions.</span>
+<span data-code-cell="annotated-cell-1" data-code-lines="9" data-code-annotation="9"><strong>Fast reload</strong>: Reloads configuration instantly via <code>Ctrl+b r</code> without restarting active sessions.</span>
 </dd>
 </dl>
 

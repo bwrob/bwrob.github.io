@@ -86,6 +86,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
 <link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<script src="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.js"></script>
+<link href="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.css" rel="stylesheet">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -478,8 +480,15 @@ Note
 <section id="installing-and-setting-up-wsl" class="level2">
 <h2 class="anchored" data-anchor-id="installing-and-setting-up-wsl">Installing and Setting up WSL</h2>
 <p>First, we need to set up the WSL and install a chosen Linux distribution. Fortunately, this is “super easy, barely an inconvenience”. You can choose from a list of distros pre-packaged by Microsoft or download and build an image from scratch. You can even build Arch and be legally allowed to say <code>BTW, I use Arch (on Windows)</code>. For this guide, we’ll take a more conventional approach and opt for the long-term support (LTS) version of Ubuntu. Now, open the Powershell with administrative privileges and run:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource powershell number-lines code-with-copy"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a>wsl <span class="op">--</span>update</span>
-<span id="cb1-2"><a href="#cb1-2" aria-label="2"></a>wsl <span class="op">--</span>version</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-windows="" data-ty-title="PowerShell">
+<span data-ty="input" data-ty-prompt="PS>">wsl --update</span>
+<span data-ty="">Checking for updates.</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty="">The most recent version of Windows Subsystem for Linux is installed.</span>
+<span data-ty="input" data-ty-prompt="PS>">wsl --version</span>
+<span data-ty="">WSL version: 2.2.4.0</span>
+<span data-ty="">Kernel version: 5.15.153.1-2</span>
+</div>
 <p>These commands ensure that WSL is up to date and display the installed WSL version.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -492,7 +501,14 @@ Note
 </figure>
 </div>
 <p>Our next command will be:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource powershell number-lines code-with-copy"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a>wsl <span class="op">-</span>l <span class="op">-</span>o</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-windows="" data-ty-title="PowerShell">
+<span data-ty="input" data-ty-prompt="PS>">wsl -l -o</span>
+<span data-ty="">The following is a list of valid distributions that can be installed.</span>
+<span data-ty="">NAME                            FRIENDLY NAME</span>
+<span data-ty="">Ubuntu                          Ubuntu</span>
+<span data-ty="">Ubuntu-24.04                    Ubuntu 24.04 LTS</span>
+<span data-ty="">Debian                          Debian GNU/Linux</span>
+</div>
 <p>This lists the pre-packaged Linux distributions available directly from Microsoft.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -505,7 +521,12 @@ Note
 </figure>
 </div>
 <p>For the installation itself:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode numberSource powershell number-lines code-with-copy"><code class="sourceCode powershell"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a>wsl <span class="op">--</span>install <span class="op">-</span>d <span class="st">'Ubuntu-24.04'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-windows="" data-ty-title="PowerShell">
+<span data-ty="input" data-ty-prompt="PS>">wsl --install -d 'Ubuntu-24.04'</span>
+<span data-ty="">Installing: Ubuntu 24.04 LTS</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty=""><b>Ubuntu-24.04 has been installed.</b></span>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -545,11 +566,23 @@ Note
 <h3 class="anchored" data-anchor-id="brewing-starts">Brewing Starts</h3>
 <p>Before installing Homebrew, we need to equip our system with the essential tools. The build-essential package provides a collection of compilers and libraries necessary for building software from the source code. Git is a version control system used for managing code projects.</p>
 <p>Let’s install these prerequisites using the following command:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="fu">sudo</span> apt-get upgrade <span class="at">-y</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-label="2"></a><span class="fu">sudo</span> apt-get install build-essential git <span class="at">-y</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="ubuntu" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">sudo apt-get upgrade -y</span>
+<span data-ty="">Reading package lists... Done</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty="input" data-ty-prompt="$">sudo apt-get install build-essential git -y</span>
+<span data-ty="">Setting up build-essential (12.10ubuntu1) ...</span>
+<span data-ty="">Setting up git (1:2.43.0-1ubuntu7) ...</span>
+</div>
 <p>Execute the installation script for Homebrew:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="va">INSTALL_PATH</span><span class="op">=</span><span class="st">"https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-label="2"></a><span class="ex">/bin/bash</span> <span class="at">-c</span> <span class="st">"</span><span class="va">$(</span><span class="ex">curl</span> <span class="at">-fsSL</span> <span class="va">$INSTALL_PATH)</span><span class="st">"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="ubuntu" data-ty-typedelay="35" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">INSTALL_PATH=\
+  "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"</span>
+<span data-ty="input" data-ty-prompt="$">/bin/bash -c "$(curl -fsSL $INSTALL_PATH)"</span>
+<span data-ty="">==&gt; Checking for `sudo` access (which may request your password)...</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty=""><b>==&gt; Installation successful!</b></span>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -561,8 +594,11 @@ Note
 </figure>
 </div>
 <p>To make Homebrew accessible from your shell, you need to load its environment variables. The following command achieves this and subsequently runs a diagnostic check:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="bu">eval</span> <span class="st">"</span><span class="va">$(</span><span class="ex">/home/linuxbrew/.linuxbrew/bin/brew</span> shellenv<span class="va">)</span><span class="st">"</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-label="2"></a><span class="ex">brew</span> doctor</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="ubuntu" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"</span>
+<span data-ty="input" data-ty-prompt="$">brew doctor</span>
+<span data-ty=""><b>Your system is ready to brew.</b></span>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -574,16 +610,20 @@ Note
 </figure>
 </div>
 <p>Doctor’s orders to append brew to some set of paths! Let’s do this then:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="va">dir_export</span><span class="op">=</span><span class="st">'export XDG_DATA_DIRS="/home/linuxbrew/.linuxbrew/share:$XDG_DATA_DIRS"'</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-label="2"></a><span class="bu">echo</span> <span class="st">"</span><span class="va">$dir_export</span><span class="st">"</span> <span class="op">&gt;&gt;</span> ~/.profile</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="va">dir_export</span><span class="op">=</span><span class="st">'export XDG_DATA_DIRS="/home/linuxbrew/.linuxbrew/share:$XDG_DATA_DIRS"'</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-label="2"></a><span class="bu">echo</span> <span class="st">"</span><span class="va">$dir_export</span><span class="st">"</span> <span class="op">&gt;&gt;</span> ~/.profile</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="z-shell-sea-shell" class="level2">
 <h2 class="anchored" data-anchor-id="z-shell-sea-shell">Z-Shell — Sea-Shell</h2>
 <p>With Homebrew in place, install <code>zsh</code> itself:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-label="1"></a><span class="ex">brew</span> install zsh</span>
-<span id="cb8-2"><a href="#cb8-2" aria-label="2"></a><span class="fu">zsh</span> <span class="at">--version</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-label="3"></a><span class="fu">zsh</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="ubuntu" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">brew install zsh</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty="input" data-ty-prompt="$">zsh --version</span>
+<span data-ty="">zsh 5.9 (x86_64-pc-linux-gnu)</span>
+<span data-ty="input" data-ty-prompt="$">zsh</span>
+</div>
 <p>This will take you to interactive <code>.zshrc</code> file setup. The file contains commands that are run each time a shell is spawned. You can either generate empty file with <code>0</code> or go through the interactive setup with <code>1</code>.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -596,17 +636,27 @@ Note
 </figure>
 </div>
 <p>Add the brew initialization to <code>.zshrc</code> file as well. This way <code>brew</code> will always be by your side!</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="kw">(</span><span class="bu">echo</span><span class="kw">;</span> <span class="bu">echo</span> <span class="st">'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"'</span><span class="kw">)</span> <span class="op">&gt;&gt;</span> ~/.zshrc</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">(</span><span class="bu">echo</span><span class="kw">;</span> <span class="bu">echo</span> <span class="st">'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"'</span><span class="kw">)</span> <span class="op">&gt;&gt;</span> ~/.zshrc</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check the default shell and set it to <code>zsh</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="bu">echo</span> <span class="va">$SHELL</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-label="2"></a><span class="fu">sudo</span> chsh <span class="at">-s</span> <span class="va">$(</span><span class="fu">which</span> zsh<span class="va">)</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-label="3"></a><span class="bu">echo</span> <span class="va">$SHELL</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="zsh" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">echo $SHELL</span>
+<span data-ty="">/bin/bash</span>
+<span data-ty="input" data-ty-prompt="$">sudo chsh -s $(which zsh)</span>
+<span data-ty="input" data-ty-prompt="$">echo $SHELL</span>
+<span data-ty="">/home/linuxbrew/.linuxbrew/bin/zsh</span>
+</div>
 </section>
 <section id="github-command-line-tool" class="level2">
 <h2 class="anchored" data-anchor-id="github-command-line-tool">GitHub Command Line Tool</h2>
 <p>Remember <code>git != GitHub</code>, we need a way to authenticate and use GitHub from CLI. There’s a tool for that!</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a><span class="ex">brew</span> install gh</span>
-<span id="cb11-2"><a href="#cb11-2" aria-label="2"></a><span class="ex">gh</span> auth login</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="zsh" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">brew install gh</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+<span data-ty="input" data-ty-prompt="$">gh auth login</span>
+<span data-ty="">? What account do you want to log into? GitHub.com</span>
+<span data-ty="">? How would you like to authenticate GitHub CLI? Login with a web browser</span>
+<span data-ty=""><b>✓ Logged in as bwrob</b></span>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
@@ -618,8 +668,12 @@ Note
 </figure>
 </div>
 <p>Now create a convenient directory and copy your favourite <code>GitHub</code> repo:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-label="1"></a><span class="fu">mkdir</span> repos <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> repos</span>
-<span id="cb12-2"><a href="#cb12-2" aria-label="2"></a><span class="ex">gh</span> repo clone python_playground</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="zsh" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">mkdir repos &amp;&amp; cd repos</span>
+<span data-ty="input" data-ty-prompt="$">gh repo clone python_playground</span>
+<span data-ty="">Cloning into 'python_playground'...</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+</div>
 </section>
 <section id="connect-to-visual-studio-code" class="level2">
 <h2 class="anchored" data-anchor-id="connect-to-visual-studio-code">Connect to Visual Studio Code</h2>
@@ -629,7 +683,11 @@ Note
 <li><p><strong>Install the WSL Extension in VSC</strong>: Fire up VSC on your Windows machine and head over to the Extensions tab. Search for “WSL” and install the official extension by Microsoft: <a href="https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-wsl">WSL extension</a>.</p></li>
 <li><p><strong>Launching VSC from WSL</strong>: Within your WSL terminal, you can directly invoke VSC as if it were running natively on Windows. Use the following command:</p></li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode numberSource bash number-lines code-with-copy"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-label="1"></a><span class="ex">code</span> ~/repos/python_playground</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="zsh" data-ty-typedelay="40" data-ty-linedelay="300">
+<span data-ty="input" data-ty-prompt="$">code ~/repos/python_playground</span>
+<span data-ty="">Updating VS Code Server to version 1.92.0...</span>
+<span data-ty="progress" data-ty-progresspercent="100"></span>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <div class="quarto-figure quarto-figure-center">
