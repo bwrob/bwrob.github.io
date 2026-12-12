@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-12">
+<meta name="description" content="Stripping Python overhead from np.gradient barely moves the needle on large arrays. Real speedups come from killing temporary buffers, fusing loops, and respecting the DRAM wall.">
+
+<title>Why Is np.gradient So Slow? – bwrob.dev</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.5.1/dist/jquery.min.js" integrity="sha384-ZvpUoO/+PpLXR1lu4jmpXWu80pZlYUAfxl5NsBMWOEPSjUn/6Z/hRTt8+pR6L4N2" crossorigin="anonymous"></script><script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<link href="../../assets/logo/favicon.webp" rel="icon">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-15fb270c89c1e23cbee16632c34c86a1.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-16a3f6eeea2ad958fbdefc6e9d448769.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-285a0604135e3cf3e10214d222e35e4b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<script src="https://cdn.jsdelivr.net/npm/requirejs@2.3.6/require.min.js" integrity="sha384-c9c+LnTbwQ3aujuU7ULEPVvgLs+Fn6fJUvIGTsuu1ZcCf11fiEubah0ttpca4ntM sha384-6V1/AdqZRWk1KAlWbKBlGhN7VG4iE/yAZcO6NZPMF8od0vukrvr0tg4qY6NSrItx" crossorigin="anonymous"></script>
+
+<script type="application/javascript">define('jquery', [],function() {return window.jQuery;})</script>
+<script>
+window.PlotlyConfig = {MathJaxConfig: 'local'};
+if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}
+</script>
+<script type="module">import "https://cdn.plot.ly/plotly-4.1.1.min"</script>
+
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../css/styles.css">
+<meta property="og:title" content="bwrob.dev">
+<meta property="og:description" content="bwrob personal and professional blog">
+<meta property="og:image" content="https://bwrob.dev/posts/26-12-12-numpy-gradient-benchmarks/cover.webp">
+<meta property="og:site_name" content="bwrob.dev">
+<meta name="twitter:title" content="bwrob.dev">
+<meta name="twitter:description" content="bwrob personal and professional blog">
+<meta name="twitter:image" content="https://bwrob.dev/posts/26-12-12-numpy-gradient-benchmarks/cover.webp">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-dark"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = true;
+    const darkModeDefault = authorPrefersDark;
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../assets/logo/logo_full.webp" alt="" class="navbar-logo light-content">
+    <img src="../../assets/logo/logo_full.webp" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">bwrob.dev</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> <i class="bi bi-cpu" role="img">
+</i> 
+<span class="menu-text">posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../resume/index.html"> <i class="bi bi-file-earmark-text" role="img">
+</i> 
+<span class="menu-text">resume</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../teaching/index.html"> <i class="bi bi-tablet-landscape" role="img">
+</i> 
+<span class="menu-text">teaching</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../hobbies/index.html"> <i class="bi bi-controller" role="img">
+</i> 
+<span class="menu-text">hobbies</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../quant-jobs-watch/"> <i class="bi bi-briefcase" role="img">
+</i> 
+<span class="menu-text">quant jobs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://bwrob.github.io/debug-dojo/"> <i class="bi bi-bug-fill" role="img">
+</i> 
+<span class="menu-text">debug-dojo</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://bwrob.github.io/sus-inspector/"> <i class="bi bi-bug-fill" role="img">
+</i> 
+<span class="menu-text">sus-inspector</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/bartoszmwroblewski/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/bwrob/"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="../../index.xml"> <i class="bi bi-rss" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Why Is np.gradient So Slow?</h1>
+                  <div>
+        <div class="description">
+          Stripping Python overhead from np.gradient barely moves the needle on large arrays. Real speedups come from killing temporary buffers, fusing loops, and respecting the DRAM wall.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">Performance</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 12, 2026</p>
+      </div>
+    </div>
+    
+      <div>
+      <div class="quarto-title-meta-heading">Modified</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date-modified">December 12, 2026</p>
+      </div>
+    </div>
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#suspect-1-python-dispatch-overhead" id="toc-suspect-1-python-dispatch-overhead" class="nav-link active" data-scroll-target="#suspect-1-python-dispatch-overhead">Suspect 1: Python Dispatch Overhead</a></li>
+  <li><a href="#suspect-2-hidden-temporary-buffers-in-pure-numpy" id="toc-suspect-2-hidden-temporary-buffers-in-pure-numpy" class="nav-link" data-scroll-target="#suspect-2-hidden-temporary-buffers-in-pure-numpy">Suspect 2: Hidden Temporary Buffers in Pure NumPy</a></li>
+  <li><a href="#fusing-the-loop-numba-and-jax-plus-three-traps" id="toc-fusing-the-loop-numba-and-jax-plus-three-traps" class="nav-link" data-scroll-target="#fusing-the-loop-numba-and-jax-plus-three-traps">Fusing the Loop: Numba and JAX (Plus Three Traps)</a></li>
+  <li><a href="#what-about-convolution-and-a-free-upgrade-at-the-boundaries" id="toc-what-about-convolution-and-a-free-upgrade-at-the-boundaries" class="nav-link" data-scroll-target="#what-about-convolution-and-a-free-upgrade-at-the-boundaries">What About Convolution? (And a Free Upgrade at the Boundaries)</a></li>
+  <li><a href="#benchmarks-across-five-orders-of-magnitude" id="toc-benchmarks-across-five-orders-of-magnitude" class="nav-link" data-scroll-target="#benchmarks-across-five-orders-of-magnitude">Benchmarks Across Five Orders of Magnitude</a></li>
+  <li><a href="#why-the-speedup-hits-a-wall" id="toc-why-the-speedup-hits-a-wall" class="nav-link" data-scroll-target="#why-the-speedup-hits-a-wall">Why the Speedup Hits a Wall</a></li>
+  <li><a href="#which-one-should-you-ship" id="toc-which-one-should-you-ship" class="nav-link" data-scroll-target="#which-one-should-you-ship">Which One Should You Ship?</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+
+
+
+
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Finite-difference tangent vectors over a discretized wave feeding SIMD memory lanes</figcaption>
+</figure>
+</div>
+<p>Profile a finite-difference PDE pricer or a scenario engine differentiating thousands of discount curves for instantaneous forward rates, and sooner or later <code>np.gradient</code> shows up near the top of the flame graph.</p>
+<p>That always feels offensive the first time you see it. A central finite difference on a uniform 1D grid is two array lookups, one subtraction, and one multiply per point:</p>
+<p><span class="math display">\[\frac{df}{dx} \approx \frac{f(x + \Delta x) - f(x - \Delta x)}{2 \Delta x}\]</span></p>
+<p><code>np.gradient(y, dx)</code> is the standard scientific Python spelling because it handles arbitrary dimensions and uneven grid spacing cleanly. Yet on a 200-point curve it takes <strong>4.7 µs</strong> where a compiled loop takes <strong>0.47 µs</strong>—a <strong><span class="math inline">\(10\times\)</span> gap</strong>. Scale up to a 1,000,000-point grid and <code>np.gradient</code> takes <strong>0.71 ms</strong> against <strong>0.17 ms</strong> (<span class="math inline">\(4.1\times\)</span>). Push further to 100,000,000 points and the behavior flips again: single-threaded tricks hit a brick wall while multi-core kernels top out around <span class="math inline">\(5\times\)</span>.</p>
+<p>Why does such a tiny stencil behave completely differently at 200 points, 1 million points, and 100 million points? Let’s open up the internals, test every serious alternative across NumPy, Numba, JAX, and SciPy, and watch where each hypothesis breaks.</p>
+<section id="suspect-1-python-dispatch-overhead" class="level2">
+<h2 class="anchored" data-anchor-id="suspect-1-python-dispatch-overhead">Suspect 1: Python Dispatch Overhead</h2>
+<p>If you read <code>inspect.getsource(np.gradient)</code>, you can see how much administrative work happens before NumPy touches a single floating-point number:</p>
+<ol type="1">
+<li><strong>Axis and shape normalization</strong>: It parses <code>*varargs</code>, resolves negative axes, and checks that every target axis has enough elements for the requested boundary order.</li>
+<li><strong>Coordinate spacing checks</strong>: It inspects <code>dx</code> to decide whether you passed a scalar step size or a coordinate array requiring non-uniform three-point weights.</li>
+<li><strong>Dynamic slice tuple construction</strong>: To stay <span class="math inline">\(N\)</span>-dimensional, it allocates four mutable <code>[slice(None)] * N</code> lists and converts them to tuples (<code>tuple(slice1)</code>) repeatedly for the interior and both edges.</li>
+</ol>
+<p>Notice two things people often get wrong about <code>np.gradient</code>: despite supporting second-order edges via <code>edge_order=2</code>, it defaults to <strong>first-order</strong> forward and backward differences (<code>edge_order=1</code>) at the boundaries, and for 1D inputs it returns the <code>ndarray</code> directly rather than a 1-tuple.</p>
+<p>If Python setup is the bottleneck, stripping <code>np.gradient</code> down to six lines of direct 1D slicing should fix it:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="annotated-cell-1-2"><a href="#annotated-cell-1-2" aria-label="2"></a></span>
+<span id="annotated-cell-1-3"><a href="#annotated-cell-1-3" aria-label="3"></a></span>
+<span id="annotated-cell-1-4"><a href="#annotated-cell-1-4" aria-label="4"></a><span class="kw">def</span> deriv_slicing(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-1-5"><a href="#annotated-cell-1-5" aria-label="5"></a>    out <span class="op">=</span> np.empty_like(y)</span>
+<span id="annotated-cell-1-6"><a href="#annotated-cell-1-6" aria-label="6"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-1-7"><a href="#annotated-cell-1-7" aria-label="7"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-1-8"><a href="#annotated-cell-1-8" aria-label="8"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-9" class="code-annotation-target"><a href="#annotated-cell-1-9" aria-label="9"></a>    out[<span class="dv">1</span>:<span class="op">-</span><span class="dv">1</span>] <span class="op">=</span> (y[<span class="dv">2</span>:] <span class="op">-</span> y[:<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-1-10"><a href="#annotated-cell-1-10" aria-label="10"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-1-11"><a href="#annotated-cell-1-11" aria-label="11"></a>    out[<span class="op">-</span><span class="dv">1</span>] <span class="op">=</span> (y[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> y[<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-1-12"><a href="#annotated-cell-1-12" aria-label="12"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-1" data-code-lines="9" data-code-annotation="1"><code>y[2:]</code> and <code>y[:-2]</code> are zero-copy strided views over <code>y</code>, matching <code>np.gradient</code>’s default <code>edge_order=1</code> interior and boundary formulas bit-for-bit.</span>
+</dd>
+</dl>
+<p>Run <code>deriv_slicing</code> on a <strong>200-point</strong> curve and latency drops from <strong>4.73 µs</strong> to <strong>1.84 µs</strong>—a <strong><span class="math inline">\(2.6\times\)</span> speedup</strong>. <code>np.gradient</code> pays roughly 3 µs of fixed Python housekeeping per call, which is over 60% of the runtime when the array fits in two L1 cache lines.</p>
+<p>Now run the same function on <strong>1,000,000 points</strong>:</p>
+<ul>
+<li><code>np.gradient</code>: <strong>0.706 ms</strong></li>
+<li><code>deriv_slicing</code>: <strong>0.662 ms</strong> (<span class="math inline">\(1.07\times\)</span>)</li>
+</ul>
+<p>The speedup vanishes. Three microseconds of Python argument parsing is 0.4% of a 706 µs call. Something else is burning CPU cycles.</p>
+</section>
+<section id="suspect-2-hidden-temporary-buffers-in-pure-numpy" class="level2">
+<h2 class="anchored" data-anchor-id="suspect-2-hidden-temporary-buffers-in-pure-numpy">Suspect 2: Hidden Temporary Buffers in Pure NumPy</h2>
+<p>Look again at the interior assignment in <code>deriv_slicing</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a>out[<span class="dv">1</span>:<span class="op">-</span><span class="dv">1</span>] <span class="op">=</span> (y[<span class="dv">2</span>:] <span class="op">-</span> y[:<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_2dx</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In Python, binary operators evaluate eagerly one step at a time. At <span class="math inline">\(N = 1,000,000\)</span> <code>float64</code> elements (8 MB per array), here is what that single line actually asks C to do:</p>
+<ol type="1">
+<li><code>y[2:] - y[:-2]</code> allocates a brand-new <strong>8 MB temporary array</strong> (<code>tmp1</code>) on the heap, reads <code>y</code> twice (shifted), and writes 8 MB into <code>tmp1</code>.</li>
+<li><code>tmp1 * inv_2dx</code> allocates a <strong>second 8 MB temporary array</strong> (<code>tmp2</code>), reads <code>tmp1</code>, and writes 8 MB into <code>tmp2</code>.</li>
+<li><code>out[1:-1] = tmp2</code> reads <code>tmp2</code>, copies 8 MB into the pre-allocated <code>out</code> buffer, and frees both temporaries.</li>
+</ol>
+<p>You pre-allocate <code>out</code> thinking you are being memory-conscious, and NumPy still allocates and throws away two extra 8 MB buffers behind your back—turning a <strong>16 MB</strong> job (read <code>y</code> once, write <code>out</code> once) into <strong>56 MB</strong> of memory traffic.</p>
+<p>Can you kill those temporaries without leaving pure NumPy or adding a single third-party dependency? Yes—by routing ufunc outputs directly into <code>out[1:-1]</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="kw">def</span> deriv_inplace_ufunc(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-3-2"><a href="#annotated-cell-3-2" aria-label="2"></a>    out <span class="op">=</span> np.empty_like(y)</span>
+<span id="annotated-cell-3-3"><a href="#annotated-cell-3-3" aria-label="3"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-3-4"><a href="#annotated-cell-3-4" aria-label="4"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-3-5"><a href="#annotated-cell-3-5" aria-label="5"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-3-6" class="code-annotation-target"><a href="#annotated-cell-3-6" aria-label="6"></a>    np.subtract(y[<span class="dv">2</span>:], y[:<span class="op">-</span><span class="dv">2</span>], out<span class="op">=</span>out[<span class="dv">1</span>:<span class="op">-</span><span class="dv">1</span>])</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-3-7" class="code-annotation-target"><a href="#annotated-cell-3-7" aria-label="7"></a>    np.multiply(out[<span class="dv">1</span>:<span class="op">-</span><span class="dv">1</span>], inv_2dx, out<span class="op">=</span>out[<span class="dv">1</span>:<span class="op">-</span><span class="dv">1</span>])</span>
+<span id="annotated-cell-3-8"><a href="#annotated-cell-3-8" aria-label="8"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-3-9"><a href="#annotated-cell-3-9" aria-label="9"></a>    out[<span class="op">-</span><span class="dv">1</span>] <span class="op">=</span> (y[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> y[<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-3-10"><a href="#annotated-cell-3-10" aria-label="10"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-3" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-3" data-code-lines="6" data-code-annotation="1">Writes <code>y[2:] - y[:-2]</code> straight into the destination slice with zero temporary heap allocation.</span>
+</dd>
+<dt data-target-cell="annotated-cell-3" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-3" data-code-lines="7" data-code-annotation="2">Scales <code>out[1:-1]</code> in place rather than allocating a second intermediate buffer.</span>
+</dd>
+</dl>
+<p>At 1,000,000 points, <code>deriv_inplace_ufunc</code> drops from <strong>0.706 ms</strong> down to <strong>0.391 ms</strong>—a <strong><span class="math inline">\(1.8\times\)</span> speedup in plain NumPy</strong>.</p>
+<p>Still, <code>deriv_inplace_ufunc</code> touches <code>out[1:-1]</code> twice: one pass to subtract, a second pass to multiply. Fusing subtract-and-multiply into a single register pass takes a JIT compiler.</p>
+</section>
+<section id="fusing-the-loop-numba-and-jax-plus-three-traps" class="level2">
+<h2 class="anchored" data-anchor-id="fusing-the-loop-numba-and-jax-plus-three-traps">Fusing the Loop: Numba and JAX (Plus Three Traps)</h2>
+<p>Four compiled approaches look promising on paper, and three of them hide sharp edges worth knowing before you ship them to production.</p>
+<section id="single-threaded-numba-loop" class="level3">
+<h3 class="anchored" data-anchor-id="single-threaded-numba-loop">1. Single-Threaded Numba Loop</h3>
+<p>Handing a sequential C-style loop to Numba lets LLVM keep <code>y[i - 1]</code> and <code>y[i + 1]</code> in vector registers, multiply by <code>inv_2dx</code> before touching memory, and stream <code>out[i]</code> out in a single pass:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-4"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-4-1"><a href="#annotated-cell-4-1" aria-label="1"></a><span class="im">from</span> numba <span class="im">import</span> njit</span>
+<span id="annotated-cell-4-2"><a href="#annotated-cell-4-2" aria-label="2"></a></span>
+<span id="annotated-cell-4-3"><a href="#annotated-cell-4-3" aria-label="3"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-4" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-4-4" class="code-annotation-target"><a href="#annotated-cell-4-4" aria-label="4"></a><span class="at">@njit</span>(fastmath<span class="op">=</span><span class="va">True</span>, cache<span class="op">=</span><span class="va">True</span>)</span>
+<span id="annotated-cell-4-5"><a href="#annotated-cell-4-5" aria-label="5"></a><span class="kw">def</span> deriv_numba(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-4-6"><a href="#annotated-cell-4-6" aria-label="6"></a>    n <span class="op">=</span> <span class="bu">len</span>(y)</span>
+<span id="annotated-cell-4-7"><a href="#annotated-cell-4-7" aria-label="7"></a>    out <span class="op">=</span> np.empty(n, dtype<span class="op">=</span>y.dtype)</span>
+<span id="annotated-cell-4-8"><a href="#annotated-cell-4-8" aria-label="8"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-4-9"><a href="#annotated-cell-4-9" aria-label="9"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-4-10"><a href="#annotated-cell-4-10" aria-label="10"></a></span>
+<span id="annotated-cell-4-11"><a href="#annotated-cell-4-11" aria-label="11"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-4-12"><a href="#annotated-cell-4-12" aria-label="12"></a>    out[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> (y[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">-</span> y[n <span class="op">-</span> <span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-4-13"><a href="#annotated-cell-4-13" aria-label="13"></a></span>
+<span id="annotated-cell-4-14"><a href="#annotated-cell-4-14" aria-label="14"></a>    <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, n <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="annotated-cell-4-15"><a href="#annotated-cell-4-15" aria-label="15"></a>        out[i] <span class="op">=</span> (y[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> y[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-4-16"><a href="#annotated-cell-4-16" aria-label="16"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-4" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-4" data-code-lines="4" data-code-annotation="1"><code>cache=True</code> persists the compiled machine code to <code>__pycache__</code>. Without it, the first call in a fresh process pays <strong>~250 ms</strong> of LLVM compilation—equivalent to 350 calls to <code>np.gradient</code> at 1M points, or 50,000 calls at 200 points.</span>
+</dd>
+</dl>
+<p>Once warmed up, <code>deriv_numba</code> runs 1,000,000 points in <strong>0.174 ms</strong> (<span class="math inline">\(4.1\times\)</span> faster than <code>np.gradient</code>) and 200 points in <strong>0.47 µs</strong> (<span class="math inline">\(10.1\times\)</span> faster).</p>
+</section>
+<section id="multi-core-numba-why-generalized-ufuncs-fail-on-1d-arrays" class="level3">
+<h3 class="anchored" data-anchor-id="multi-core-numba-why-generalized-ufuncs-fail-on-1d-arrays">2. Multi-Core Numba: Why Generalized Ufuncs Fail on 1D Arrays</h3>
+<p>When arrays outgrow CPU cache, you want multiple cores pulling cache lines in parallel. A common reflex in Numba codebases is reaching for <code>@guvectorize</code> with <code>target="parallel"</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-5"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-5-1"><a href="#annotated-cell-5-1" aria-label="1"></a><span class="im">from</span> numba <span class="im">import</span> float64, guvectorize</span>
+<span id="annotated-cell-5-2"><a href="#annotated-cell-5-2" aria-label="2"></a></span>
+<span id="annotated-cell-5-3"><a href="#annotated-cell-5-3" aria-label="3"></a></span>
+<span id="annotated-cell-5-4"><a href="#annotated-cell-5-4" aria-label="4"></a><span class="at">@guvectorize</span>(</span>
+<span id="annotated-cell-5-5"><a href="#annotated-cell-5-5" aria-label="5"></a>    [(float64[:], float64, float64[:])],</span>
+<span id="annotated-cell-5-6"><a href="#annotated-cell-5-6" aria-label="6"></a>    <span class="st">"(n),()-&gt;(n)"</span>,</span>
+<span id="annotated-cell-5-7"><a href="#annotated-cell-5-7" aria-label="7"></a>    nopython<span class="op">=</span><span class="va">True</span>,</span>
+<span id="annotated-cell-5-8"><a href="#annotated-cell-5-8" aria-label="8"></a>    fastmath<span class="op">=</span><span class="va">True</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-5" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-5-9" class="code-annotation-target"><a href="#annotated-cell-5-9" aria-label="9"></a>    target<span class="op">=</span><span class="st">"parallel"</span>,</span>
+<span id="annotated-cell-5-10"><a href="#annotated-cell-5-10" aria-label="10"></a>)</span>
+<span id="annotated-cell-5-11"><a href="#annotated-cell-5-11" aria-label="11"></a><span class="kw">def</span> _guvec_trap(y: np.ndarray, dx: <span class="bu">float</span>, out: np.ndarray) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="annotated-cell-5-12"><a href="#annotated-cell-5-12" aria-label="12"></a>    n <span class="op">=</span> y.shape[<span class="dv">0</span>]</span>
+<span id="annotated-cell-5-13"><a href="#annotated-cell-5-13" aria-label="13"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-5-14"><a href="#annotated-cell-5-14" aria-label="14"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-5-15"><a href="#annotated-cell-5-15" aria-label="15"></a>    <span class="cf">if</span> n <span class="op">&gt;</span> <span class="dv">1</span>:</span>
+<span id="annotated-cell-5-16"><a href="#annotated-cell-5-16" aria-label="16"></a>        out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-5-17"><a href="#annotated-cell-5-17" aria-label="17"></a>        out[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> (y[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">-</span> y[n <span class="op">-</span> <span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-5-18"><a href="#annotated-cell-5-18" aria-label="18"></a>        <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, n <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="annotated-cell-5-19"><a href="#annotated-cell-5-19" aria-label="19"></a>            out[i] <span class="op">=</span> (y[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> y[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">*</span> inv_2dx</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-5" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-5" data-code-lines="9" data-code-annotation="1">Trap: <code>target="parallel"</code> parallelizes across <strong>outer broadcast dimensions</strong> (for example, an <code>(M, N)</code> batch of <code>M</code> curves), <em>not</em> inside the <code>(n)</code> core dimension!</span>
+</dd>
+</dl>
+<p>Run <code>_guvec_trap</code> on a single 100,000,000-point 1D array across 6 P-cores and it takes <strong>116.6 ms</strong>—slightly <em>slower</em> than single-threaded <code>deriv_numba</code> (<strong>110.8 ms</strong>). Because a 1D vector has an outer batch count of 1, Numba wakes up the thread pool and hands the entire <code>for</code> loop to a single worker thread.</p>
+<p>To shard a single 1D array across cores, use <code>@njit(parallel=True)</code> with <code>numba.prange</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-6"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-6-1"><a href="#annotated-cell-6-1" aria-label="1"></a><span class="im">import</span> numba</span>
+<span id="annotated-cell-6-2"><a href="#annotated-cell-6-2" aria-label="2"></a></span>
+<span id="annotated-cell-6-3"><a href="#annotated-cell-6-3" aria-label="3"></a></span>
+<span id="annotated-cell-6-4"><a href="#annotated-cell-6-4" aria-label="4"></a><span class="at">@njit</span>(fastmath<span class="op">=</span><span class="va">True</span>, parallel<span class="op">=</span><span class="va">True</span>, cache<span class="op">=</span><span class="va">True</span>)</span>
+<span id="annotated-cell-6-5"><a href="#annotated-cell-6-5" aria-label="5"></a><span class="kw">def</span> deriv_numba_prange(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-6-6"><a href="#annotated-cell-6-6" aria-label="6"></a>    n <span class="op">=</span> <span class="bu">len</span>(y)</span>
+<span id="annotated-cell-6-7"><a href="#annotated-cell-6-7" aria-label="7"></a>    out <span class="op">=</span> np.empty(n, dtype<span class="op">=</span>y.dtype)</span>
+<span id="annotated-cell-6-8"><a href="#annotated-cell-6-8" aria-label="8"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-6-9"><a href="#annotated-cell-6-9" aria-label="9"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-6-10"><a href="#annotated-cell-6-10" aria-label="10"></a></span>
+<span id="annotated-cell-6-11"><a href="#annotated-cell-6-11" aria-label="11"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-6-12"><a href="#annotated-cell-6-12" aria-label="12"></a>    out[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> (y[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">-</span> y[n <span class="op">-</span> <span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-6-13"><a href="#annotated-cell-6-13" aria-label="13"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-6" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-6-14" class="code-annotation-target"><a href="#annotated-cell-6-14" aria-label="14"></a>    <span class="cf">for</span> i <span class="kw">in</span> numba.prange(<span class="dv">1</span>, n <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="annotated-cell-6-15"><a href="#annotated-cell-6-15" aria-label="15"></a>        out[i] <span class="op">=</span> (y[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> y[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-6-16"><a href="#annotated-cell-6-16" aria-label="16"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-6" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-6" data-code-lines="14" data-code-annotation="1"><code>prange</code> partitions <code>[1, n - 1)</code> into contiguous chunks across Numba’s worker threads.</span>
+</dd>
+</dl>
+<p>On 100,000,000 points, <code>deriv_numba_prange</code> drops from <strong>110.8 ms</strong> to <strong>53.4 ms</strong> (<span class="math inline">\(5.1\times\)</span> faster than <code>np.gradient</code>). On 1,000,000 points, however, <code>prange</code> is <em>slower</em> than sequential <code>@njit</code> (<strong>0.37 ms</strong> vs <strong>0.17 ms</strong>): waking and synchronizing six threads costs more than running a cache-resident loop on one core.</p>
+</section>
+<section id="numba-stencils-clean-syntax-double-allocation-pass" class="level3">
+<h3 class="anchored" data-anchor-id="numba-stencils-clean-syntax-double-allocation-pass">3. Numba Stencils: Clean Syntax, Double Allocation Pass</h3>
+<p>Numba also ships a <code>@stencil</code> decorator built specifically for relative neighborhood indexing:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-7"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-7-1"><a href="#annotated-cell-7-1" aria-label="1"></a><span class="im">from</span> numba <span class="im">import</span> stencil</span>
+<span id="annotated-cell-7-2"><a href="#annotated-cell-7-2" aria-label="2"></a></span>
+<span id="annotated-cell-7-3"><a href="#annotated-cell-7-3" aria-label="3"></a></span>
+<span id="annotated-cell-7-4"><a href="#annotated-cell-7-4" aria-label="4"></a><span class="at">@stencil</span></span>
+<span id="annotated-cell-7-5"><a href="#annotated-cell-7-5" aria-label="5"></a><span class="kw">def</span> _central_kernel(y: np.ndarray, inv_2dx: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="annotated-cell-7-6"><a href="#annotated-cell-7-6" aria-label="6"></a>    <span class="cf">return</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="op">-</span><span class="dv">1</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-7-7"><a href="#annotated-cell-7-7" aria-label="7"></a></span>
+<span id="annotated-cell-7-8"><a href="#annotated-cell-7-8" aria-label="8"></a></span>
+<span id="annotated-cell-7-9"><a href="#annotated-cell-7-9" aria-label="9"></a><span class="at">@njit</span>(fastmath<span class="op">=</span><span class="va">True</span>)</span>
+<span id="annotated-cell-7-10"><a href="#annotated-cell-7-10" aria-label="10"></a><span class="kw">def</span> deriv_numba_stencil(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-7-11"><a href="#annotated-cell-7-11" aria-label="11"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-7-12" class="code-annotation-target"><a href="#annotated-cell-7-12" aria-label="12"></a>    out <span class="op">=</span> _central_kernel(y, <span class="fl">0.5</span> <span class="op">/</span> dx)</span>
+<span id="annotated-cell-7-13"><a href="#annotated-cell-7-13" aria-label="13"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-7-14"><a href="#annotated-cell-7-14" aria-label="14"></a>    out[<span class="op">-</span><span class="dv">1</span>] <span class="op">=</span> (y[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> y[<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_dx</span>
+<span id="annotated-cell-7-15"><a href="#annotated-cell-7-15" aria-label="15"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-7" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-7" data-code-lines="12" data-code-annotation="1"><code>@stencil</code> allocates <code>out</code>, zero-fills it (<code>np.zeros</code>) to guard out-of-bounds halo elements, and only then runs the interior stencil.</span>
+</dd>
+</dl>
+<p>That zero-initialization forces an extra memory-write pass over the entire buffer. At 1,000,000 points, <code>deriv_numba_stencil</code> takes <strong>0.91 ms</strong>—five times slower than the explicit <code>@njit</code> loop and even slower than <code>np.gradient</code>.</p>
+</section>
+<section id="jax-xla-compilation-and-the-silent-float32-cheat" class="level3">
+<h3 class="anchored" data-anchor-id="jax-xla-compilation-and-the-silent-float32-cheat">4. JAX XLA Compilation and the Silent Float32 Cheat</h3>
+<p>JAX traces array slicing and compiles the whole expression—including <code>jnp.concatenate</code>—into a single fused XLA kernel:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-8"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-8-1"><a href="#annotated-cell-8-1" aria-label="1"></a><span class="im">import</span> jax</span>
+<span id="annotated-cell-8-2"><a href="#annotated-cell-8-2" aria-label="2"></a><span class="im">import</span> jax.numpy <span class="im">as</span> jnp</span>
+<span id="annotated-cell-8-3"><a href="#annotated-cell-8-3" aria-label="3"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-8" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-8-4" class="code-annotation-target"><a href="#annotated-cell-8-4" aria-label="4"></a>jax.config.update(<span class="st">"jax_enable_x64"</span>, <span class="va">True</span>)</span>
+<span id="annotated-cell-8-5"><a href="#annotated-cell-8-5" aria-label="5"></a></span>
+<span id="annotated-cell-8-6"><a href="#annotated-cell-8-6" aria-label="6"></a></span>
+<span id="annotated-cell-8-7"><a href="#annotated-cell-8-7" aria-label="7"></a><span class="at">@jax.jit</span></span>
+<span id="annotated-cell-8-8"><a href="#annotated-cell-8-8" aria-label="8"></a><span class="kw">def</span> _deriv_jax_kernel(y: jax.Array, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> jax.Array:</span>
+<span id="annotated-cell-8-9"><a href="#annotated-cell-8-9" aria-label="9"></a>    inv_dx <span class="op">=</span> <span class="fl">1.0</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-8-10"><a href="#annotated-cell-8-10" aria-label="10"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-8-11"><a href="#annotated-cell-8-11" aria-label="11"></a>    left <span class="op">=</span> jnp.array([(y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">0</span>]) <span class="op">*</span> inv_dx])</span>
+<span id="annotated-cell-8-12"><a href="#annotated-cell-8-12" aria-label="12"></a>    middle <span class="op">=</span> (y[<span class="dv">2</span>:] <span class="op">-</span> y[:<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-8-13"><a href="#annotated-cell-8-13" aria-label="13"></a>    right <span class="op">=</span> jnp.array([(y[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> y[<span class="op">-</span><span class="dv">2</span>]) <span class="op">*</span> inv_dx])</span>
+<span id="annotated-cell-8-14"><a href="#annotated-cell-8-14" aria-label="14"></a>    <span class="cf">return</span> jnp.concatenate((left, middle, right))</span>
+<span id="annotated-cell-8-15"><a href="#annotated-cell-8-15" aria-label="15"></a></span>
+<span id="annotated-cell-8-16"><a href="#annotated-cell-8-16" aria-label="16"></a></span>
+<span id="annotated-cell-8-17"><a href="#annotated-cell-8-17" aria-label="17"></a><span class="kw">def</span> deriv_jax(y_jax: jax.Array, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> jax.Array:</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-8" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-8-18" class="code-annotation-target"><a href="#annotated-cell-8-18" aria-label="18"></a>    <span class="cf">return</span> _deriv_jax_kernel(y_jax, dx).block_until_ready()</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-8" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-8" data-code-lines="4" data-code-annotation="1">Mandatory for honest benchmarks. By default, <code>jnp.asarray(y_float64)</code> <strong>silently downcasts 64-bit inputs to <code>float32</code></strong>, cutting memory traffic in half while throwing away 29 bits of mantissa. On 100M points, default <code>float32</code> JAX reports a flattering <strong>33.0 ms</strong> instead of the true 64-bit <strong>63.1 ms</strong>.</span>
+</dd>
+<dt data-target-cell="annotated-cell-8" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-8" data-code-lines="18" data-code-annotation="2">JAX dispatches kernels asynchronously; omitting <code>.block_until_ready()</code> only times how fast Python enqueues a C++ pointer.</span>
+</dd>
+</dl>
+<p>Watch out for the small-array regime too: at <span class="math inline">\(N = 200\)</span>, XLA dispatch plus <code>block_until_ready()</code> takes <strong>5.00 µs</strong>, making JAX slightly slower than plain <code>np.gradient</code> (<strong>4.73 µs</strong>) and <span class="math inline">\(10\times\)</span> slower than <code>@njit</code>.</p>
+</section>
+</section>
+<section id="what-about-convolution-and-a-free-upgrade-at-the-boundaries" class="level2">
+<h2 class="anchored" data-anchor-id="what-about-convolution-and-a-free-upgrade-at-the-boundaries">What About Convolution? (And a Free Upgrade at the Boundaries)</h2>
+<p>Sooner or later in code review, someone points out that a central finite difference is just discrete 1D convolution against the 3-tap filter <code>[0.5, 0.0, -0.5] / dx</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="im">import</span> scipy.ndimage</span>
+<span id="cb2-2"><a href="#cb2-2" aria-label="2"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-label="3"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-label="4"></a><span class="kw">def</span> deriv_convolve(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="cb2-5"><a href="#cb2-5" aria-label="5"></a>    <span class="co"># Discrete convolution flips the kernel: (y * k)[i] = sum_m y[i - m] k[m]</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-label="6"></a>    kernel <span class="op">=</span> np.array([<span class="fl">1.0</span>, <span class="fl">0.0</span>, <span class="op">-</span><span class="fl">1.0</span>]) <span class="op">*</span> (<span class="fl">0.5</span> <span class="op">/</span> dx)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-label="7"></a>    <span class="cf">return</span> np.convolve(y, kernel, mode<span class="op">=</span><span class="st">"same"</span>)</span>
+<span id="cb2-8"><a href="#cb2-8" aria-label="8"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-label="9"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-label="10"></a><span class="kw">def</span> deriv_scipy(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="cb2-11"><a href="#cb2-11" aria-label="11"></a>    weights <span class="op">=</span> np.array([<span class="fl">1.0</span>, <span class="fl">0.0</span>, <span class="op">-</span><span class="fl">1.0</span>]) <span class="op">*</span> (<span class="fl">0.5</span> <span class="op">/</span> dx)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-label="12"></a>    <span class="cf">return</span> scipy.ndimage.convolve1d(y, weights, mode<span class="op">=</span><span class="st">"constant"</span>, cval<span class="op">=</span><span class="fl">0.0</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Before timing anything, test every implementation on a 6-point parabola where you can check the exact calculus in your head: <span class="math inline">\(y = x^2\)</span> on <span class="math inline">\(x = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]\)</span> (<span class="math inline">\(\Delta x = 0.5\)</span>), whose analytical derivative is <span class="math inline">\(y'(x) = 2x = [0, 1, 2, 3, 4, 5]\)</span>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 32%">
+<col style="width: 11%">
+<col style="width: 26%">
+<col style="width: 14%">
+<col style="width: 15%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Method</th>
+<th style="text-align: left;">Left (<span class="math inline">\(x=0\)</span>)</th>
+<th style="text-align: left;">Interior (<span class="math inline">\(x=0.5 \dots 2.0\)</span>)</th>
+<th style="text-align: left;">Right (<span class="math inline">\(x=2.5\)</span>)</th>
+<th style="text-align: left;">Edge Accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Analytical <span class="math inline">\(y'(x) = 2x\)</span></strong></td>
+<td style="text-align: left;"><code>0.0</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;"><code>5.0</code></td>
+<td style="text-align: left;">Exact reference</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong><code>np.gradient</code> (<code>edge_order=1</code>)</strong></td>
+<td style="text-align: left;"><code>0.5</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;"><code>4.5</code></td>
+<td style="text-align: left;"><span class="math inline">\(O(\Delta x)\)</span></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Slicing / <code>out=</code> / Numba / JAX</strong></td>
+<td style="text-align: left;"><code>0.5</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;"><code>4.5</code></td>
+<td style="text-align: left;"><span class="math inline">\(O(\Delta x)\)</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong><code>np.gradient</code> (<code>edge_order=2</code>)</strong></td>
+<td style="text-align: left;"><strong><code>0.0</code></strong></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;"><strong><code>5.0</code></strong></td>
+<td style="text-align: left;"><span class="math inline">\(O(\Delta x^2)\)</span></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>np.convolve</code> (<code>mode="same"</code>)</strong></td>
+<td style="text-align: left;">❌ <code>0.25</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;">❌ <strong><code>-4.0</code></strong></td>
+<td style="text-align: left;">Broken (0-pad)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong><code>convolve1d</code> (<code>cval=0.0</code>)</strong></td>
+<td style="text-align: left;">❌ <code>0.25</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;">❌ <strong><code>-4.0</code></strong></td>
+<td style="text-align: left;">Broken (0-pad)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>convolve1d</code> (<code>mode="nearest"</code>)</strong></td>
+<td style="text-align: left;">❌ <code>0.25</code></td>
+<td style="text-align: left;"><code>[1.0, 2.0, 3.0, 4.0]</code></td>
+<td style="text-align: left;">❌ <code>2.25</code></td>
+<td style="text-align: left;">Broken (<span class="math inline">\(\div 2\)</span>)</td>
+</tr>
+</tbody>
+</table>
+<p>Two things jump right off that table:</p>
+<ol type="1">
+<li><strong>Convolution cannot get the boundaries right under any padding mode</strong>. With zero padding, the right endpoint assumes the parabola fell off a cliff to <code>0.0</code> at <span class="math inline">\(x = 3.0\)</span> and reports <strong><code>-4.0</code></strong> instead of <code>+5.0</code>. Switching <code>convolve1d</code> to <code>mode="nearest"</code> repeats the edge value <span class="math inline">\(y_{n-1}\)</span>, computing <span class="math inline">\((y_{n-1} - y_{n-2}) / (2\Delta x) = 2.25\)</span>—half the slope, because the fixed kernel still divides by <span class="math inline">\(2\Delta x\)</span>.</li>
+<li><strong>Second-order boundaries are essentially free in Numba</strong>. Default <code>edge_order=1</code> uses a two-point secant at the ends (<code>0.5</code> and <code>4.5</code>), which introduces noticeable <span class="math inline">\(O(\Delta x)\)</span> delta kinks near PDE barrier boundaries. Swapping the two boundary lines in <code>deriv_numba</code> for the three-point <code>edge_order=2</code> stencil recovers exact quadratic derivatives (<code>0.0</code> and <code>5.0</code>) across the entire grid:</li>
+</ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-10"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-10-1"><a href="#annotated-cell-10-1" aria-label="1"></a><span class="at">@njit</span>(fastmath<span class="op">=</span><span class="va">True</span>, cache<span class="op">=</span><span class="va">True</span>)</span>
+<span id="annotated-cell-10-2"><a href="#annotated-cell-10-2" aria-label="2"></a><span class="kw">def</span> deriv_numba_eo2(y: np.ndarray, dx: <span class="bu">float</span>) <span class="op">-&gt;</span> np.ndarray:</span>
+<span id="annotated-cell-10-3"><a href="#annotated-cell-10-3" aria-label="3"></a>    n <span class="op">=</span> <span class="bu">len</span>(y)</span>
+<span id="annotated-cell-10-4"><a href="#annotated-cell-10-4" aria-label="4"></a>    out <span class="op">=</span> np.empty(n, dtype<span class="op">=</span>y.dtype)</span>
+<span id="annotated-cell-10-5"><a href="#annotated-cell-10-5" aria-label="5"></a>    inv_2dx <span class="op">=</span> <span class="fl">0.5</span> <span class="op">/</span> dx</span>
+<span id="annotated-cell-10-6"><a href="#annotated-cell-10-6" aria-label="6"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-10" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-10-7" class="code-annotation-target"><a href="#annotated-cell-10-7" aria-label="7"></a>    out[<span class="dv">0</span>] <span class="op">=</span> (<span class="op">-</span><span class="fl">3.0</span> <span class="op">*</span> y[<span class="dv">0</span>] <span class="op">+</span> <span class="fl">4.0</span> <span class="op">*</span> y[<span class="dv">1</span>] <span class="op">-</span> y[<span class="dv">2</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-10-8"><a href="#annotated-cell-10-8" aria-label="8"></a>    out[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> (<span class="fl">3.0</span> <span class="op">*</span> y[n <span class="op">-</span> <span class="dv">1</span>] <span class="op">-</span> <span class="fl">4.0</span> <span class="op">*</span> y[n <span class="op">-</span> <span class="dv">2</span>] <span class="op">+</span> y[n <span class="op">-</span> <span class="dv">3</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-10-9"><a href="#annotated-cell-10-9" aria-label="9"></a></span>
+<span id="annotated-cell-10-10"><a href="#annotated-cell-10-10" aria-label="10"></a>    <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, n <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="annotated-cell-10-11"><a href="#annotated-cell-10-11" aria-label="11"></a>        out[i] <span class="op">=</span> (y[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> y[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">*</span> inv_2dx</span>
+<span id="annotated-cell-10-12"><a href="#annotated-cell-10-12" aria-label="12"></a>    <span class="cf">return</span> out</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-10" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-10" data-code-lines="7" data-code-annotation="1">Three-point one-sided finite difference (<span class="math inline">\(O(\Delta x^2)\)</span> truncation error; requires <code>n &gt;= 3</code>). At 1M points it runs in <strong>0.176 ms</strong> vs <strong>0.174 ms</strong>—indistinguishable from first-order edges.</span>
+</dd>
+</dl>
+</section>
+<section id="benchmarks-across-five-orders-of-magnitude" class="level2">
+<h2 class="anchored" data-anchor-id="benchmarks-across-five-orders-of-magnitude">Benchmarks Across Five Orders of Magnitude</h2>
+<p>To avoid mixing fast and slow silicon on a hybrid processor, I pinned all benchmarks exclusively to the <strong>6 homogeneous Avalanche P-cores</strong> (<code>taskset -c 4-9</code>, 3.50 GHz) on an Apple M2 Pro running Linux <code>aarch64</code> (Python 3.13.18, NumPy 2.5.5, Numba 0.68.1 with 6 threads, JAX 0.12.1 with <code>x64</code> enabled, SciPy 1.18.1). I warmed up every JIT kernel ahead of timing, and numbers report the minimum across repeated runs.</p>
+<div id="cell-fig-gradient-speedup" class="cell" data-execution_count="1">
+<div id="fig-gradient-speedup" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-gradient-speedup-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div style="height:400px; width:100%;">            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-4.1.1.min.js" integrity="sha256-O24V1F27f8pb0glCkelh3cVHLNiHAJ5gCaVtq2aNch8=" crossorigin="anonymous"></script>                <div id="b493000c-ec5f-48f2-a7d4-931c5db1f741" class="plotly-graph-div" style="height:100%; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("b493000c-ec5f-48f2-a7d4-931c5db1f741")) {                    Plotly.newPlot(                        "b493000c-ec5f-48f2-a7d4-931c5db1f741",                        [{"customdata":["0.47 \u00b5s","1.74 \u00b5s","0.174 ms","10.8 ms","110.8 ms"],"hovertemplate":"\u003cb\u003eNumba @njit (1T)\u003c\u002fb\u003e\u003cbr\u003eSpeedup: %{y:.2f}\u00d7 vs np.gradient\u003cbr\u003eLatency: %{customdata}\u003cextra\u003e\u003c\u002fextra\u003e","line":{"color":"#38bdf8","dash":"solid","width":2.6},"marker":{"color":"#38bdf8","size":8},"mode":"lines+markers","name":"Numba @njit (1T)","x":["200\u003cbr\u003e(1.6 KB)","10k\u003cbr\u003e(80 KB)","1M\u003cbr\u003e(8 MB)","10M\u003cbr\u003e(80 MB)","100M\u003cbr\u003e(800 MB)"],"y":[10.05,5.95,4.06,2.52,2.44],"type":"scatter"},{"customdata":["3.61 \u00b5s","6.15 \u00b5s","0.368 ms","6.63 ms","53.4 ms"],"hovertemplate":"\u003cb\u003eNumba prange (6T)\u003c\u002fb\u003e\u003cbr\u003eSpeedup: %{y:.2f}\u00d7 vs np.gradient\u003cbr\u003eLatency: %{customdata}\u003cextra\u003e\u003c\u002fextra\u003e","line":{"color":"#10b981","dash":"solid","width":2.6},"marker":{"color":"#10b981","size":8},"mode":"lines+markers","name":"Numba prange (6T)","x":["200\u003cbr\u003e(1.6 KB)","10k\u003cbr\u003e(80 KB)","1M\u003cbr\u003e(8 MB)","10M\u003cbr\u003e(80 MB)","100M\u003cbr\u003e(800 MB)"],"y":[1.31,1.68,1.92,4.12,5.06],"type":"scatter"},{"customdata":["5.00 \u00b5s","10.0 \u00b5s","0.379 ms","7.00 ms","63.1 ms"],"hovertemplate":"\u003cb\u003eJAX @jit (x64)\u003c\u002fb\u003e\u003cbr\u003eSpeedup: %{y:.2f}\u00d7 vs np.gradient\u003cbr\u003eLatency: %{customdata}\u003cextra\u003e\u003c\u002fextra\u003e","line":{"color":"#a78bfa","dash":"solid","width":2.6},"marker":{"color":"#a78bfa","size":8},"mode":"lines+markers","name":"JAX @jit (x64)","x":["200\u003cbr\u003e(1.6 KB)","10k\u003cbr\u003e(80 KB)","1M\u003cbr\u003e(8 MB)","10M\u003cbr\u003e(80 MB)","100M\u003cbr\u003e(800 MB)"],"y":[0.95,1.03,1.86,3.9,4.28],"type":"scatter"},{"customdata":["1.81 \u00b5s","6.68 \u00b5s","0.391 ms","16.2 ms","163.5 ms"],"hovertemplate":"\u003cb\u003eNumPy ufunc (out=)\u003c\u002fb\u003e\u003cbr\u003eSpeedup: %{y:.2f}\u00d7 vs np.gradient\u003cbr\u003eLatency: %{customdata}\u003cextra\u003e\u003c\u002fextra\u003e","line":{"color":"#f59e0b","dash":"dash","width":2.6},"marker":{"color":"#f59e0b","size":8},"mode":"lines+markers","name":"NumPy ufunc (out=)","x":["200\u003cbr\u003e(1.6 KB)","10k\u003cbr\u003e(80 KB)","1M\u003cbr\u003e(8 MB)","10M\u003cbr\u003e(80 MB)","100M\u003cbr\u003e(800 MB)"],"y":[2.61,1.55,1.81,1.69,1.65],"type":"scatter"},{"customdata":["1.84 \u00b5s","7.21 \u00b5s","0.662 ms","27.5 ms","267.4 ms"],"hovertemplate":"\u003cb\u003eNumPy slicing\u003c\u002fb\u003e\u003cbr\u003eSpeedup: %{y:.2f}\u00d7 vs np.gradient\u003cbr\u003eLatency: %{customdata}\u003cextra\u003e\u003c\u002fextra\u003e","line":{"color":"#94a3b8","dash":"dot","width":2.6},"marker":{"color":"#94a3b8","size":8},"mode":"lines+markers","name":"NumPy slicing","x":["200\u003cbr\u003e(1.6 KB)","10k\u003cbr\u003e(80 KB)","1M\u003cbr\u003e(8 MB)","10M\u003cbr\u003e(80 MB)","100M\u003cbr\u003e(800 MB)"],"y":[2.57,1.44,1.07,0.99,1.01],"type":"scatter"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermap":[{"type":"scattermap","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"margin":{"b":0,"l":0,"r":0,"t":30}}},"shapes":[{"line":{"color":"rgba(148, 163, 184, 0.55)","dash":"dot"},"type":"line","x0":0,"x1":1,"xref":"x domain","y0":1.0,"y1":1.0,"yref":"y"}],"annotations":[{"font":{"color":"#94a3b8"},"showarrow":false,"text":"np.gradient baseline (1.0\u00d7)","x":1,"xanchor":"right","xref":"x domain","y":1.0,"yanchor":"top","yref":"y"}],"font":{"color":"#94a3b8","size":12},"margin":{"l":48,"r":24,"t":28,"b":48},"legend":{"orientation":"h","yanchor":"bottom","y":1.03,"xanchor":"left","x":0.0},"xaxis":{"title":{"text":"Array Length N (Single-Array Footprint)"},"gridcolor":"rgba(148, 163, 184, 0.16)","zeroline":false},"yaxis":{"title":{"text":"Speedup vs np.gradient (\u00d7)"},"gridcolor":"rgba(148, 163, 184, 0.16)","rangemode":"tozero"},"paper_bgcolor":"rgba(0,0,0,0)","plot_bgcolor":"rgba(0,0,0,0)","height":400},                        {"responsive": true}                    ).then(function(){
+                            
+var gd = document.getElementById('b493000c-ec5f-48f2-a7d4-931c5db1f741');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-gradient-speedup-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Speedup vs np.gradient across five scales on 6 M2 Pro P-cores.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>Look at how the curves cross as the working set moves down the memory hierarchy:</p>
+<section id="cache-resident-regimes-200-points-and-1-million-points" class="level3">
+<h3 class="anchored" data-anchor-id="cache-resident-regimes-200-points-and-1-million-points">Cache-Resident Regimes (200 Points and 1 Million Points)</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 27%">
+<col style="width: 12%">
+<col style="width: 14%">
+<col style="width: 19%">
+<col style="width: 13%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Implementation</th>
+<th style="text-align: left;"><span class="math inline">\(N = 200\)</span> (L1)</th>
+<th style="text-align: left;">Speedup</th>
+<th style="text-align: left;"><span class="math inline">\(N = 1\text{M}\)</span> (SLC)</th>
+<th style="text-align: left;">Speedup</th>
+<th style="text-align: left;">Boundary Match</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Numba <code>@njit</code> (<code>eo=2</code>)</strong></td>
+<td style="text-align: left;"><strong>0.46 µs</strong></td>
+<td style="text-align: left;"><strong><span class="math inline">\(10.3\times\)</span></strong></td>
+<td style="text-align: left;"><strong>0.176 ms</strong></td>
+<td style="text-align: left;"><strong><span class="math inline">\(4.0\times\)</span></strong></td>
+<td style="text-align: left;">✅ 2nd-order</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Numba <code>@njit</code> (<code>eo=1</code>)</strong></td>
+<td style="text-align: left;"><strong>0.47 µs</strong></td>
+<td style="text-align: left;"><strong><span class="math inline">\(10.1\times\)</span></strong></td>
+<td style="text-align: left;"><strong>0.174 ms</strong></td>
+<td style="text-align: left;"><strong><span class="math inline">\(4.1\times\)</span></strong></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Numba <code>prange</code> (6 threads)</strong></td>
+<td style="text-align: left;">3.61 µs</td>
+<td style="text-align: left;"><span class="math inline">\(1.3\times\)</span></td>
+<td style="text-align: left;">0.368 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.9\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>JAX <code>@jit</code> (<code>float64</code>)</strong></td>
+<td style="text-align: left;">5.00 µs</td>
+<td style="text-align: left;"><span class="math inline">\(0.95\times\)</span></td>
+<td style="text-align: left;">0.379 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.9\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>NumPy <code>ufunc</code> (<code>out=</code>)</strong></td>
+<td style="text-align: left;">1.81 µs</td>
+<td style="text-align: left;"><span class="math inline">\(2.6\times\)</span></td>
+<td style="text-align: left;">0.391 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.8\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Numba <code>@guvectorize</code></strong></td>
+<td style="text-align: left;">2.80 µs</td>
+<td style="text-align: left;"><span class="math inline">\(1.7\times\)</span></td>
+<td style="text-align: left;">0.441 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.6\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>np.convolve</code></strong></td>
+<td style="text-align: left;">1.73 µs</td>
+<td style="text-align: left;"><span class="math inline">\(2.7\times\)</span></td>
+<td style="text-align: left;">0.588 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.2\times\)</span></td>
+<td style="text-align: left;">❌ Zero-padded</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>NumPy slicing</strong></td>
+<td style="text-align: left;">1.84 µs</td>
+<td style="text-align: left;"><span class="math inline">\(2.6\times\)</span></td>
+<td style="text-align: left;">0.662 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.1\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>np.gradient</code> (baseline)</strong></td>
+<td style="text-align: left;">4.73 µs</td>
+<td style="text-align: left;"><span class="math inline">\(1.0\times\)</span></td>
+<td style="text-align: left;">0.706 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.0\times\)</span></td>
+<td style="text-align: left;">Baseline</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Numba <code>@stencil</code></strong></td>
+<td style="text-align: left;">0.61 µs</td>
+<td style="text-align: left;"><span class="math inline">\(7.7\times\)</span></td>
+<td style="text-align: left;">0.910 ms</td>
+<td style="text-align: left;"><span class="math inline">\(0.8\times\)</span></td>
+<td style="text-align: left;">✅ Exact</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>SciPy <code>convolve1d</code></strong></td>
+<td style="text-align: left;">3.90 µs</td>
+<td style="text-align: left;"><span class="math inline">\(1.2\times\)</span></td>
+<td style="text-align: left;">2.434 ms</td>
+<td style="text-align: left;"><span class="math inline">\(0.3\times\)</span></td>
+<td style="text-align: left;">❌ Zero-padded</td>
+</tr>
+</tbody>
+</table>
+<p>At <span class="math inline">\(N = 1,000,000\)</span>, the input <code>y</code> (8 MB) and output <code>out</code> (8 MB) total <strong>16 MB</strong>, fitting comfortably inside the M2 Pro’s <strong>24 MB System Level Cache (SLC)</strong>. A single Avalanche P-core running <code>deriv_numba</code> finishes in <strong>0.174 ms</strong>—an effective logical throughput of <strong>92.1 GB/s</strong>. Every multi-threaded option (<code>prange</code>, JAX) loses here because thread synchronization overhead exceeds 174 µs of SLC-resident compute.</p>
+</section>
+<section id="dram-bound-regime-100-million-points" class="level3">
+<h3 class="anchored" data-anchor-id="dram-bound-regime-100-million-points">DRAM-Bound Regime (100 Million Points)</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 26%">
+<col style="width: 19%">
+<col style="width: 21%">
+<col style="width: 32%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Implementation</th>
+<th style="text-align: left;"><span class="math inline">\(N = 100\text{M}\)</span> Time</th>
+<th style="text-align: left;">Speedup vs <code>np.gradient</code></th>
+<th style="text-align: left;">Logical Bandwidth (<span class="math inline">\(16\text{ B/el}\)</span>)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Numba <code>prange</code> (6 threads)</strong></td>
+<td style="text-align: left;"><strong>53.4 ms</strong></td>
+<td style="text-align: left;"><strong><span class="math inline">\(5.1\times\)</span></strong></td>
+<td style="text-align: left;"><strong>30.0 GB/s</strong> (~45 GB/s physical)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>JAX <code>@jit</code> (<code>float64</code>)</strong></td>
+<td style="text-align: left;">63.1 ms</td>
+<td style="text-align: left;"><span class="math inline">\(4.3\times\)</span></td>
+<td style="text-align: left;">25.4 GB/s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Numba <code>@njit</code> (1 thread)</strong></td>
+<td style="text-align: left;">110.8 ms</td>
+<td style="text-align: left;"><span class="math inline">\(2.4\times\)</span></td>
+<td style="text-align: left;">14.4 GB/s</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Numba <code>@guvectorize</code></strong></td>
+<td style="text-align: left;">116.6 ms</td>
+<td style="text-align: left;"><span class="math inline">\(2.3\times\)</span></td>
+<td style="text-align: left;">13.7 GB/s (ran on 1 thread!)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>np.convolve</code></strong></td>
+<td style="text-align: left;">128.5 ms</td>
+<td style="text-align: left;"><span class="math inline">\(2.1\times\)</span></td>
+<td style="text-align: left;">12.5 GB/s (broken edges)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Numba <code>@stencil</code></strong></td>
+<td style="text-align: left;">154.6 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.7\times\)</span></td>
+<td style="text-align: left;">10.4 GB/s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>NumPy <code>ufunc</code> (<code>out=</code>)</strong></td>
+<td style="text-align: left;">163.5 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.7\times\)</span></td>
+<td style="text-align: left;">9.8 GB/s</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>NumPy slicing</strong></td>
+<td style="text-align: left;">267.4 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.0\times\)</span></td>
+<td style="text-align: left;">6.0 GB/s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong><code>np.gradient</code> (baseline)</strong></td>
+<td style="text-align: left;">270.3 ms</td>
+<td style="text-align: left;"><span class="math inline">\(1.0\times\)</span></td>
+<td style="text-align: left;">5.9 GB/s</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>SciPy <code>convolve1d</code></strong></td>
+<td style="text-align: left;">376.6 ms</td>
+<td style="text-align: left;"><span class="math inline">\(0.7\times\)</span></td>
+<td style="text-align: left;">4.2 GB/s</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="why-the-speedup-hits-a-wall" class="level2">
+<h2 class="anchored" data-anchor-id="why-the-speedup-hits-a-wall">Why the Speedup Hits a Wall</h2>
+<p>Central difference has rock-bottom <strong>arithmetic intensity</strong>:</p>
+<p><span class="math display">\[\text{Arithmetic Intensity} = \frac{2 \text{ FLOPs}}{16 \text{ logical bytes}} = 0.125 \text{ FLOPs/byte}\]</span></p>
+<p>For each <code>float64</code> element, the CPU performs one subtraction and one multiplication (2 FLOPs) for every 8 bytes read from <code>y</code> and 8 bytes written to <code>out</code>. On standard write-allocate CPU caches without non-temporal streaming stores, writing a fresh cache line in <code>out</code> also triggers a <strong>Read-For-Ownership (RFO)</strong> fetch from DRAM first, bumping actual physical bus traffic to <strong>24 bytes per element</strong> (2.4 GB for 100M points).</p>
+<p>Once <span class="math inline">\(N = 100,000,000\)</span> spills out of the 24 MB SLC into main DRAM, two things happen at once:</p>
+<ol type="1">
+<li><strong>Unfused NumPy falls off a cliff</strong>: Inside SLC (<span class="math inline">\(N = 1\text{M}\)</span>), <code>np.gradient</code> sustained 22.7 GB/s of logical throughput because its two 8 MB temporary buffers stayed warm in cache. At <span class="math inline">\(N = 100\text{M}\)</span>, each 800 MB temporary buffer blows past SLC and spills all the way out to main RAM, forcing three full DRAM round-trips and dragging effective throughput down to <strong>5.9 GB/s</strong>.</li>
+<li><strong>Fused kernels hit the memory bus ceiling</strong>: A single P-core running <code>@njit</code> spends most of its cycles waiting on outstanding cache-line fills (~14.4 GB/s logical). Spreading the loop across 6 P-cores with <code>numba.prange</code> queues enough concurrent memory requests to push <strong>30.0 GB/s logical (~45 GB/s physical)</strong> in <strong>53.4 ms</strong>. Past that point, no instruction-level trick in Python, C++, or assembly will move the needle further without changing how the surrounding pipeline lays out memory—better yet, fusing the derivative directly into whatever PDE step or curve consumer reads it next so the array never materializes in DRAM at all.</li>
+</ol>
+</section>
+<section id="which-one-should-you-ship" class="level2">
+<h2 class="anchored" data-anchor-id="which-one-should-you-ship">Which One Should You Ship?</h2>
+<ul>
+<li><strong>Zero new dependencies</strong>: Replace <code>(y[2:] - y[:-2]) * inv_2dx</code> with <code>np.subtract(..., out=out[1:-1])</code> and in-place <code>*=</code>. Two lines of pure NumPy cut heap churn and give you a <strong><span class="math inline">\(1.7\times\text{–}2.6\times\)</span> speedup</strong> across every array size.</li>
+<li><strong>Repeated calls on curves and grids up to ~1M points</strong>: Use single-threaded <code>deriv_numba_eo2</code> (<code>@njit(fastmath=True, cache=True)</code> with three-point second-order boundaries). You get <strong><span class="math inline">\(4\times\text{–}10\times\)</span> lower latency</strong> and exact quadratic boundary behavior without waking a thread pool.</li>
+<li><strong>Arrays past 10M points</strong>: Use <code>numba.prange</code> (not <code>@guvectorize("(n),()-&gt;(n)")</code>, which stays single-threaded on 1D inputs!) or <code>@jax.jit</code> with <code>jax_enable_x64=True</code>.</li>
+<li><strong>Skip <code>convolve</code> and <code>convolve1d</code> for differentiation</strong>: Neither padding mode produces valid derivatives at the endpoints, and neither beats a five-line compiled loop.</li>
+</ul>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const meta = document.querySelector("#title-block-header .quarto-title-meta");
+  const categories = document.querySelector("#title-block-header .quarto-categories");
+  if (meta && categories) {
+    meta.appendChild(categories);
+  }
+});
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/bwrob\.dev\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<input type="hidden" id="giscus-base-theme" value="dark">
+<input type="hidden" id="giscus-alt-theme" value="light">
+<script>
+  function loadGiscus() {
+    // Function to get the theme based on body class
+    const getTheme = () => {
+      let baseTheme = document.getElementById('giscus-base-theme').value;
+      let altTheme = document.getElementById('giscus-alt-theme').value;
+      if (authorPrefersDark) {
+          [baseTheme, altTheme] = [altTheme, baseTheme];
+      }
+      return document.body.classList.contains('quarto-dark') ? altTheme : baseTheme;
+    };
+    const script = document.createElement("script");
+    script.src = "https://giscus.app/client.js";
+    script.async = true;
+    script.dataset.repo = "bwrob/bwrob.github.io";
+    script.dataset.repoId = "R_kgDOLzf1hw";
+    script.dataset.category = "General";
+    script.dataset.categoryId = "";
+    script.dataset.mapping = "pathname";
+    script.dataset.reactionsEnabled = "0";
+    script.dataset.emitMetadata = "0";
+    script.dataset.inputPosition = "top";
+    script.dataset.theme = getTheme();
+    script.dataset.lang = "en";
+    script.crossOrigin = "anonymous";
+    // Append the script to the desired div instead of at the end of the body
+    document.getElementById("quarto-content").appendChild(script);
+  }
+  loadGiscus();
+</script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+      &nbsp;
+    </div>   
+    <div class="nav-footer-center">
+<p>bwrob.dev · Terminal Theme · 2026. Built with Quarto.</p>
+</div>
+    <div class="nav-footer-right">
+      &nbsp;
+    </div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>
