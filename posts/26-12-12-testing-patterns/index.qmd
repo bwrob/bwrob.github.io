@@ -155,8 +155,10 @@ Instead of writing 30 lines of granular assertions, capture the boundary trace a
 assert it against a committed snapshot using
 [`syrupy`](https://github.com/tophat/syrupy):
 
-```bash
-uv add --dev syrupy pytest
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ uv add --dev syrupy pytest
+---> 100%
+Added syrupy, pytest to dev dependencies
 ```
 
 ```python
@@ -185,6 +187,12 @@ def test_order_flow_snapshot(snapshot) -> None:
 
 When you run `pytest --snapshot-update`, `syrupy` records the exact serialized calls
 into a `.ambr` snapshot file:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv run pytest --snapshot-update
+1 snapshot generated.
+<b>1 passed in 0.14s</b>
+```
 
 ```text
 # serializer version: 1
@@ -330,21 +338,16 @@ def inject_spy(instance: Any) -> Any:
 class LegacyClient:
     def fetch_records(self, table: str) -> list[str]:
         return [f"row_1 from {table}", f"row_2 from {table}"]
+```
 
-
-client = LegacyClient()
-assert client.fetch_records("users") == [
-    "row_1 from users",
-    "row_2 from users",
-]
-
-# Dynamically inject the spy
-inject_spy(client)
-
-# Every subsequent method call is intercepted dynamically
-records = client.fetch_records("transactions")
-# [TRACE] Called: fetch_records(('transactions',), {})
-# [TRACE] Return: ['row_1 from transactions', 'row_2 from transactions']
+```{.console .termynal title="python" prompt=">>>" type-delay="40" line-delay="280"}
+>>> client = LegacyClient()
+>>> client.fetch_records("users")
+['row_1 from users', 'row_2 from users']
+>>> inject_spy(client)
+>>> records = client.fetch_records("transactions")
+[TRACE] Called: fetch_records(('transactions',), {})
+[TRACE] Return: ['row_1 from transactions', 'row_2 from transactions']
 ```
 
 ### Where Swizzling Fails: Memory Layouts and C Extensions

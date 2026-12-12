@@ -73,9 +73,14 @@ build Arch and be legally allowed to say `BTW, I use Arch (on Windows)`. For thi
 we'll take a more conventional approach and opt for the long-term support (LTS) version
 of Ubuntu. Now, open the Powershell with administrative privileges and run:
 
-```powershell
-wsl --update
-wsl --version
+```{.console .termynal title="PowerShell" buttons="windows" prompt="PS>"}
+PS> wsl --update
+Checking for updates.
+---> 100%
+The most recent version of Windows Subsystem for Linux is installed.
+PS> wsl --version
+WSL version: 2.2.4.0
+Kernel version: 5.15.153.1-2
 ```
 
 These commands ensure that WSL is up to date and display the installed WSL version.
@@ -85,8 +90,13 @@ fig-align="center"}
 
 Our next command will be:
 
-```powershell
-wsl -l -o
+```{.console .termynal title="PowerShell" buttons="windows" prompt="PS>"}
+PS> wsl -l -o
+The following is a list of valid distributions that can be installed.
+NAME                            FRIENDLY NAME
+Ubuntu                          Ubuntu
+Ubuntu-24.04                    Ubuntu 24.04 LTS
+Debian                          Debian GNU/Linux
 ```
 
 This lists the pre-packaged Linux distributions available directly from Microsoft.
@@ -96,8 +106,11 @@ fig-align="center"}
 
 For the installation itself:
 
-```powershell
-wsl --install -d 'Ubuntu-24.04'
+```{.console .termynal title="PowerShell" buttons="windows" prompt="PS>"}
+PS> wsl --install -d 'Ubuntu-24.04'
+Installing: Ubuntu 24.04 LTS
+---> 100%
+<b>Ubuntu-24.04 has been installed.</b>
 ```
 
 ![Installing Ubuntu 24.04 via WSL](../../assets/images/posts/24-08-11-linux-in-windows/3.webp){width="90%"
@@ -132,16 +145,24 @@ used for managing code projects.
 
 Let's install these prerequisites using the following command:
 
-```bash
-sudo apt-get upgrade -y
-sudo apt-get install build-essential git -y
+```{.console .termynal title="ubuntu" type-delay="40" line-delay="300"}
+$ sudo apt-get upgrade -y
+Reading package lists... Done
+---> 100%
+$ sudo apt-get install build-essential git -y
+Setting up build-essential (12.10ubuntu1) ...
+Setting up git (1:2.43.0-1ubuntu7) ...
 ```
 
 Execute the installation script for Homebrew:
 
-```bash
-INSTALL_PATH="https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
-/bin/bash -c "$(curl -fsSL $INSTALL_PATH)"
+```{.console .termynal title="ubuntu" type-delay="35" line-delay="300"}
+$ INSTALL_PATH=\
+  "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
+$ /bin/bash -c "$(curl -fsSL $INSTALL_PATH)"
+==> Checking for `sudo` access (which may request your password)...
+---> 100%
+<b>==> Installation successful!</b>
 ```
 
 ![Homebrew installation output in Ubuntu](../../assets/images/posts/24-08-11-linux-in-windows/6.webp){width="90%"
@@ -150,9 +171,10 @@ fig-align="center"}
 To make Homebrew accessible from your shell, you need to load its environment variables.
 The following command achieves this and subsequently runs a diagnostic check:
 
-```bash
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-brew doctor
+```{.console .termynal title="ubuntu" type-delay="40" line-delay="300"}
+$ eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+$ brew doctor
+<b>Your system is ready to brew.</b>
 ```
 
 ![Running brew doctor in WSL](../../assets/images/posts/24-08-11-linux-in-windows/7.webp){width="90%"
@@ -169,10 +191,12 @@ echo "$dir_export" >> ~/.profile
 
 With Homebrew in place, install `zsh` itself:
 
-```bash
-brew install zsh
-zsh --version
-zsh
+```{.console .termynal title="ubuntu" type-delay="40" line-delay="300"}
+$ brew install zsh
+---> 100%
+$ zsh --version
+zsh 5.9 (x86_64-pc-linux-gnu)
+$ zsh
 ```
 
 This will take you to interactive `.zshrc` file setup. The file contains commands that
@@ -191,10 +215,12 @@ your side!
 
 Check the default shell and set it to `zsh`:
 
-```bash
-echo $SHELL
-sudo chsh -s $(which zsh)
-echo $SHELL
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ echo $SHELL
+/bin/bash
+$ sudo chsh -s $(which zsh)
+$ echo $SHELL
+/home/linuxbrew/.linuxbrew/bin/zsh
 ```
 
 ## GitHub Command Line Tool
@@ -202,9 +228,13 @@ echo $SHELL
 Remember `git != GitHub`, we need a way to authenticate and use GitHub from CLI. There's
 a tool for that!
 
-```bash
-brew install gh
-gh auth login
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ brew install gh
+---> 100%
+$ gh auth login
+? What account do you want to log into? GitHub.com
+? How would you like to authenticate GitHub CLI? Login with a web browser
+<b>✓ Logged in as bwrob</b>
 ```
 
 ![GitHub CLI auth login in terminal](../../assets/images/posts/24-08-11-linux-in-windows/9.webp){width="90%"
@@ -212,9 +242,11 @@ fig-align="center"}
 
 Now create a convenient directory and copy your favourite `GitHub` repo:
 
-```bash
-mkdir repos && cd repos
-gh repo clone python_playground
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ mkdir repos && cd repos
+$ gh repo clone python_playground
+Cloning into 'python_playground'...
+---> 100%
 ```
 
 ## Connect to Visual Studio Code
@@ -233,8 +265,10 @@ Here's how:
 - **Launching VSC from WSL**: Within your WSL terminal, you can directly invoke VSC as
   if it were running natively on Windows. Use the following command:
 
-```bash
-code ~/repos/python_playground
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ code ~/repos/python_playground
+Updating VS Code Server to version 1.92.0...
+---> 100%
 ```
 
 ![VS Code opened from WSL terminal](../../assets/images/posts/24-08-11-linux-in-windows/10.webp){width="90%"

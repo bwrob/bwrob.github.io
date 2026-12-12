@@ -25,7 +25,8 @@ Two equivalent authoring styles are supported:
 ### Option A: Quarto Code-Block Class (Recommended)
 
 Add the `.termynal` class to a fenced code block (plays nicely with `rumdl`
-MD031 blank-line rules):
+MD031 blank-line rules and is automatically skipped by `.vale.ini`
+`BlockIgnores`):
 
 ````markdown
 ```{.console .termynal title="bash"}
@@ -90,12 +91,41 @@ $ python
 | `line-delay`     | —                      | `500`     | Delay (ms) between output lines.                 |
 | `cursor`         | —                      | `"▋"`     | Blinking cursor glyph during typing.             |
 
-## 4. Guidelines
+## 4. Prompt Recipes
 
-1. **Keep lines concise (under 65–75 columns)** so terminals do not require
-   horizontal scrolling on narrow viewports.
-2. **Use static code blocks** (`console`, `bash`), never executable `{python}`
-   chunks.
-3. **Use `#` for comments**, not `//`.
-4. **Interactive controls**: Readers can click **`fast →`** to skip to the end
+| Use Case                  | Fence Header                                                                              |
+| :------------------------ | :---------------------------------------------------------------------------------------- |
+| Windows PowerShell        | ```` ```{.console .termynal title="PowerShell" buttons="windows" prompt="PS>"} ````       |
+| Python REPL + `...` block | ```` ```{.console .termynal title="python" prompt=">>>,..."} ````                         |
+| Unix venv activation      | ```` ```{.console .termynal title="bash" prompt="$,(.venv) $"} ````                       |
+| Windows venv activation   | ```` ```{.console .termynal title="pwsh" buttons="windows" prompt="PS>,(.venv) PS>"} ```` |
+
+## 5. Guidelines & Lint Pitfalls
+
+1. **Keep fence headers and lines `<= 79` columns (`rumdl` `MD013`)**: Both
+   the opening `{.console .termynal ...}` line and inner lines are checked by
+   `rumdl`. Target `<= 75` columns for terminal content (wrap long commands with
+   trailing `\`), and drop optional timing attributes or shorten `title` (e.g.,
+   `pwsh`) when combining `buttons="windows"` and multi-prompt attributes.
+2. **Spaces only, no hard tabs (`rumdl` `MD010`)**: Never put literal tabs
+   inside `.termynal` blocks, even when mimicking `\t`-indented CLI output.
+3. **Never pre-escape HTML entities**: `termynal.lua` escapes `<`, `>`, and
+   `&` automatically in output lines while preserving safe inline tags (`<b>`,
+   `<code>`, etc.). Writing `&lt;ROOT&gt;` or `-&gt;` causes double-escaping
+   (`&amp;lt;ROOT&amp;gt;`). Write raw `<ROOT>`, `<class 'dict'>`, `->`, and
+   `>>>`.
+4. **No Quarto `# <1>` code annotations**: `termynal.lua` replaces the Pandoc
+   `CodeBlock` with raw HTML `<div>`, so Quarto code annotations will not
+   attach.
+5. **Keep terminal text `typos`-clean**: `typos` spell-checks code blocks, so
+   avoid misspelled mock commands or package names that trigger false
+   positives.
+6. **Use Termynal selectively**: Use it for interactive CLI workflows, REPL
+   sessions, command-plus-output demos, and check/test runs. Keep plain code
+   blocks for executable `{python}` chunks, static config/source files
+   (`~/.tmux.conf`, YAML, `AGENTS.md`), and dense copy-paste catalogs (use one
+   hero Termynal showcase instead of many stacked boxes). Never use executable
+   `{bash}` for static shell setup commands.
+7. **Use `#` for comments**, not `//`.
+8. **Interactive controls**: Readers can click **`fast →`** to skip to the end
    or **`restart ↻`** to replay the animation.

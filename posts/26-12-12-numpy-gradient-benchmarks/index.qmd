@@ -380,6 +380,15 @@ an Apple M2 Pro running Linux `aarch64` (Python 3.13.18, NumPy 2.5.5, Numba 0.68
 6 threads, JAX 0.12.1 with `x64` enabled, SciPy 1.18.1). I warmed up every JIT kernel
 ahead of timing, and numbers report the minimum across repeated runs.
 
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ taskset -c 4-9 uv run python bench_gradient.py
+N=200  | np.gradient:  4.73 us | numba 1T:   0.47 us (<b>10.1x</b>)
+N=1M   | np.gradient:  0.71 ms | numba 1T:  0.174 ms (<b>4.1x</b>)
+N=1M   | np.gradient:  0.71 ms | out=ufunc: 0.391 ms (1.8x)
+N=100M | np.gradient: 270.3 ms | numba 1T:  110.8 ms (2.4x)
+N=100M | np.gradient: 270.3 ms | prange 6T:  53.4 ms (<b>5.1x</b>)
+```
+
 ```{python}
 # | echo: false
 # | label: fig-gradient-speedup

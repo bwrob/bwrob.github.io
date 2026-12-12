@@ -178,6 +178,14 @@ On our 10-core test machine (Apple M2 Pro on Linux aarch64), this inspects `sysf
 cleanly maps cores `0-3` as E-cores (capacity 561) and cores `4-9` as P-cores (capacity
 1024).
 
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ head -n 1 /sys/devices/system/cpu/cpu{0,4}/cpu_capacity
+==> /sys/devices/system/cpu/cpu0/cpu_capacity <==
+561
+==> /sys/devices/system/cpu/cpu4/cpu_capacity <==
+<b>1024</b>
+```
+
 ## 3. The Performance Delta: Measuring P-Cores vs. E-Cores
 
 How much difference does core placement actually make?
@@ -466,6 +474,19 @@ def run_hybrid_pool(
         table.add_row(name, f"{dur:.2f}s", status)
 
     console.print(table)
+```
+
+```{.console .termynal title="bash" type-delay="40" line-delay="260"}
+$ uv run python hybrid_pool.py
+    Execution Summary: Dynamic Core Promotion
+┏━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Task Name    ┃ Wall Time ┃ Promoted to P-Core? ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ lookup_01    │     0.05s │ No (E-Core)         │
+│ lookup_02    │     0.05s │ No (E-Core)         │
+│ sim_heavy_01 │     2.31s │ <b>Yes (P-Core)</b>        │
+│ sim_heavy_02 │     2.28s │ <b>Yes (P-Core)</b>        │
+└──────────────┴───────────┴─────────────────────┘
 ```
 
 ## 6. Practical Trade-Offs and When to Use This

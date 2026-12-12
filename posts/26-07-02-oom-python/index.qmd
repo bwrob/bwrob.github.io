@@ -214,8 +214,10 @@ or logged into a remote server over SSH.
 
 On a local machine, start by generating an HTML flamegraph:
 
-```bash
-memray flamegraph memray-oom_simulator.py.12345.bin
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ memray flamegraph memray-oom_simulator.py.12345.bin
+---> 100%
+Wrote memray-flamegraph-oom_simulator.py.12345.html
 ```
 
 Because the request that triggers `MemoryError` gets rejected, it never allocates
@@ -243,8 +245,12 @@ If your `.bin` file is sitting on a remote server, you don't have to copy a big 
 report back to your laptop just to see the culprit. Run `stats` for a quick terminal
 readout:
 
-```bash
-memray stats memray-oom_simulator.py.12345.bin
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ memray stats memray-oom_simulator.py.12345.bin
+📏 Total allocations: 412
+📦 Total memory allocated: <b>20.64 GB</b>
+📊 Peak memory usage: <b>6.89 GB</b>
+🥇 Top allocator: leak_numpy (numpy._core.numeric:ones)
 ```
 
 One detail that trips people up at first: unlike the flamegraph (which shows a single
@@ -260,8 +266,12 @@ group="memray" description="Terminal statistics summary of memory usage."}
 When you want the flamegraph's full call stack without leaving your SSH session, use
 `tree`:
 
-```bash
-memray tree memray-oom_simulator.py.12345.bin
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ memray tree memray-oom_simulator.py.12345.bin
+├── <ROOT> (6.89 GB)
+│   └── leak_numpy (6.89 GB)
+│       └── ones in numpy._core.numeric (6.89 GB)
+│           └── <b>PyDataMem_UserNEW -> default_malloc</b>
 ```
 
 Unlike the bottom-up flamegraph screenshot above, `tree` reads top-down from `<ROOT>`,
@@ -276,8 +286,9 @@ group="memray" description="Call graph tree showing allocation hierarchy."}
 What if the job hasn't crashed yet and you want to watch its memory in real time, like
 `htop` for Python? Skip the `.bin` file and run Memray with `--live`:
 
-```bash
-memray run --native --live oom_simulator.py
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ memray run --native --live oom_simulator.py
+Memray LIVE — PID 12345 | Peak: <b>6.89 GB</b> | Current: 5.28 MB
 ```
 
 Keep in mind that `--live` only displays memory that is *currently in use* (and doesn't
@@ -295,8 +306,12 @@ Sometimes you're profiling a third-party CLI or a production service you don't w
 edit just to add `resource.setrlimit`. You can put the same virtual memory cap on
 the command from bash using `ulimit -v`:
 
-```bash
-(ulimit -v $((8 * 1024 * 1024)) && memray run --native your_app.py)
+```{.console .termynal title="bash" type-delay="35" line-delay="300"}
+$ (ulimit -v $((8 * 1024 * 1024)) && \
+  memray run --native your_app.py)
+Writing profile results into memray-your_app.py.12891.bin
+---> 100%
+[memray] Successfully generated profile results.
 ```
 
 `ulimit -v` measures memory in kilobytes, so `$((8 * 1024 * 1024))` works out to

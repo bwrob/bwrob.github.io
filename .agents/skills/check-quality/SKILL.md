@@ -158,6 +158,9 @@ words: `uv` became `Uv`, `M&A` became `M&a`, and a `python_*.py` file name becam
 
 ## Known Lint Traps & Best Practices
 
+- **Termynal Blocks (`MD013`, `MD010`, `typos`)**: Opening `{.console .termynal ...}`
+  fence headers count toward the 79-char `MD013` limit, literal tabs inside blocks fail
+  `MD010`, and `typos` spell-checks terminal output text.
 - **Bash Annotation Backslashes**: In shell code blocks, never place Quarto callout
   annotations (`# <1>`) on lines ending with a continuation backslash (`\`). It breaks
   bash command execution. Place annotations on the terminal line or after closing

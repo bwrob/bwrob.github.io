@@ -180,7 +180,9 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    chunks, `_freeze/` rules, 79-col code fences, Plotly/Mermaid dark-mode compatibility,
    `assets/python/` companion scripts, bilingual posts, and Typst PDF exports.
 3. **Animated Terminal Demos**: `tool-termynal` (backed by `_extensions/termynal/`)
-   embeds animated CLI/REPL recordings in `.qmd` posts and teaching pages.
+   embeds animated CLI/REPL recordings in `.qmd` posts and teaching pages. Keep
+   `.termynal` opening fence lines `<= 79` chars, omit `# <1>` annotations, and use
+   static `.console .termynal` (never executable `{python}` or `{bash}`).
 4. **Interactive Browser Notebooks**: `marimo-wasm-dashboard` exports and verifies
    Pyodide/WebAssembly Marimo dashboards under `assets/`.
 5. **Quality & Formatting**: `check-quality` runs `poe fix`, `poe code-quality`, and

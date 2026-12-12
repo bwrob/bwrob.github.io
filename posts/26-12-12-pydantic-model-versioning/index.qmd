@@ -106,10 +106,11 @@ schema_version
 Even if `extra="ignore"` permits the field, `model.model_dump()` completely omits
 `ClassVar` attributes from the output dictionary:
 
-```python
-u = UserV1.model_validate({"id": "usr_1"})
-print(u.model_dump())
-# Output: {'id': 'usr_1'} -> schema_version vanished!
+```{.console .termynal title="python" prompt=">>>" type-delay="40" line-delay="300"}
+>>> u = UserV1.model_validate({"id": "usr_1"})
+>>> u.model_dump()
+<b>{'id': 'usr_1'}</b>
+# schema_version vanished!
 ```
 
 When this record is saved to a database or emitted to Kafka, the schema version is lost.
@@ -371,11 +372,11 @@ assert reloaded == user
 What if a payload arrives with no version field at all? The implementation defaults to
 `version=1`, ensuring backwards compatibility with legacy unversioned data stores:
 
-```python
-unversioned_payload = {"id": "usr_102", "name": "Ada Lovelace"}
-user_ada = UserV3.migrate_and_validate(unversioned_payload)
-print(user_ada.first_name, user_ada.last_name)
-# Ada Lovelace
+```{.console .termynal title="python" prompt=">>>" type-delay="40" line-delay="300"}
+>>> raw = {"id": "usr_102", "name": "Ada Lovelace"}
+>>> user_ada = UserV3.migrate_and_validate(raw)
+>>> user_ada.first_name, user_ada.last_name
+<b>('Ada', 'Lovelace')</b>
 ```
 
 ## 6. Honest Alternatives: When Is This Overkill?

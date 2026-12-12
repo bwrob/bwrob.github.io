@@ -102,7 +102,10 @@ Always include descriptive alt text on the cover image embed right below frontma
   numbered list (`1. Explanation`) immediately below the code fence. Never place `# <1>`
   after a trailing line-continuation backslash (`\`) in `bash` blocks.
 - **Animated Terminals**: Use `{.console .termynal title="bash"}` per the
-  `tool-termynal` skill for CLI/REPL walkthroughs.
+  `tool-termynal` skill for CLI/REPL walkthroughs. Keep opening fence lines
+  `<= 79` chars, never attach `# <1>` annotations to `.termynal` blocks, and
+  never use executable `{bash}` for static shell setup commands (use `.termynal`
+  or plain `bash`).
 
 ## 5. Companion Scripts, Bilingual Posts & PDF Exports
 

@@ -39,17 +39,17 @@ Let's begin with the simplest possible probe.
 Intuition suggests an integer like `1` is just a basic runtime value. If passed into
 an inspection function, it should have a refcount of 1 or 2.
 
-```pycon
+```{.console .termynal title="python 3.13" prompt=">>>" type-delay="45" line-delay="300"}
 >>> import sys
 >>> sys.getrefcount(1)
-4294967295
+<b>4294967295</b>
 ```
 
 If you run the same line on Python 3.14, you get a different number:
 
-```pycon
+```{.console .termynal title="python 3.14" prompt=">>>" type-delay="45" line-delay="300"}
 >>> sys.getrefcount(1)
-3221225472
+<b>3221225472</b>
 ```
 
 Neither number represents actual references. In Python 3.12 and 3.13, `4294967295` is
@@ -94,10 +94,10 @@ Let's test an integer outside the small-integer immortal cache.
 
 Pick `1111` and bind it to a variable `v`. In an interactive REPL, inspect it:
 
-```pycon
+```{.console .termynal title="python" prompt=">>>" type-delay="45" line-delay="300"}
 >>> v = 1111
 >>> sys.getrefcount(v)
-2
+<b>2</b>
 ```
 
 This matches expectations:
@@ -114,9 +114,9 @@ v = 1111
 print(sys.getrefcount(v))
 ```
 
-```text
+```{.console .termynal title="bash" type-delay="45" line-delay="300"}
 $ python test.py
-4
+<b>4</b>
 ```
 
 Running the same code in a script produces a refcount of 4 instead of 2.
@@ -146,7 +146,8 @@ for r in referrers:
 1. Inspects the enclosing code object's constant tuple.
 2. Lists container objects tracked by the cyclic GC pointing directly to `v`.
 
-```text
+```{.console .termynal title="bash" type-delay="45" line-delay="280"}
+$ python inspect_refs.py
 co_consts contains v? True
 Referrer type: <class 'dict'>
 Referrer type: <class 'tuple'>
@@ -186,9 +187,9 @@ v = int("1111")
 print(sys.getrefcount(v))
 ```
 
-```text
+```{.console .termynal title="bash" type-delay="45" line-delay="300"}
 $ python test.py
-2
+<b>2</b>
 ```
 
 Even inside a script, the refcount drops immediately from 4 to 2.
@@ -210,7 +211,7 @@ What happens when an object crosses a function boundary?
 If an object has no variable name (`object()`), passing it into a function should
 only create temporary references inside that function scope:
 
-```pycon
+```{.console .termynal title="python" prompt=">>>,..." type-delay="40" line-delay="300"}
 >>> def inspect(x):
 ...     return sys.getrefcount(x)
 ...
@@ -219,9 +220,9 @@ only create temporary references inside that function scope:
 
 On Python 3.12 and 3.13, this returns **2**:
 
-```pycon
+```{.console .termynal title="python 3.13" prompt=">>>" type-delay="45" line-delay="300"}
 >>> inspect(object())
-2
+<b>2</b>
 ```
 
 Where do those 2 references come from?
@@ -235,22 +236,22 @@ Where do those 2 references come from?
 
 On Python 3.14, however, running the same snippet returns **1**:
 
-```pycon
+```{.console .termynal title="python 3.14" prompt=">>>" type-delay="45" line-delay="300"}
 >>> inspect(object())
-1
+<b>1</b>
 ```
 
 Why did Python 3.14 drop the count from 2 to 1? Disassembling the bytecode reveals
 the change:
 
-```pycon
+```{.console .termynal title="python 3.14" prompt=">>>" type-delay="40" line-delay="260"}
 >>> import dis
 >>> dis.dis(inspect)
   1           RESUME                   0
 
   2           LOAD_GLOBAL              1 (sys + NULL)
               LOAD_ATTR                3 (getrefcount + NULL|self)
-              LOAD_FAST_BORROW         0 (x)
+              <b>LOAD_FAST_BORROW         0 (x)</b>
               CALL                     1
               RETURN_VALUE
 ```
@@ -268,9 +269,9 @@ object ever be observed alive with a reference count of 1?
 
 > **Question**: *Can a live object ever report `sys.getrefcount() == 1`?*
 
-```pycon
+```{.console .termynal title="python" prompt=">>>" type-delay="45" line-delay="300"}
 >>> sys.getrefcount(object())
-1
+<b>1</b>
 ```
 
 Across Python 3.12, 3.13, and 3.14, this consistently returns 1.

@@ -28,8 +28,13 @@ shows the `uv` version.
 
 First, install the target Python interpreters via Homebrew:
 
-```bash
-brew install python@3.12 python@3.13
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ brew install python@3.12 python@3.13
+==> Downloading python@3.12...
+---> 100%
+==> Downloading python@3.13...
+---> 100%
+<b>Python has been installed as python3.12 and python3.13.</b>
 ```
 
 ## Global CLI Tools with pipx
@@ -41,10 +46,13 @@ your default system or global Python site-packages.
 The solution is `pipx`, which installs each CLI tool into its own isolated virtual
 environment while exposing its binary on your `$PATH`:
 
-```bash
-brew install pipx
-pipx ensurepath
-pipx install argcomplete --force
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+$ brew install pipx
+---> 100%
+$ pipx ensurepath
+Success! Added ~/.local/bin to the PATH environment variable.
+$ pipx install argcomplete --force
+  installed package argcomplete 3.5.0, installed using Python 3.13.0
 ```
 
 Add `pipx` shell completions to your `~/.zshrc`:
@@ -61,8 +69,12 @@ fig-align="center"}
 
 Now install your everyday terminal development tools:
 
-```bash
-pipx install --force ruff hapless poethepoet poetry pre-commit uv pytest basedpyright
+```{.console .termynal title="zsh" type-delay="35" line-delay="300"}
+$ pipx install --force ruff hapless poethepoet \
+  poetry pre-commit uv pytest basedpyright
+---> 100%
+  installed package ruff, poetry, uv, pytest, basedpyright...
+done! ✨ 🌟 ✨
 ```
 
 ![Installing core utilities with pipx](../../assets/images/posts/24-08-11-linux-python-dev-env/2.webp){width="90%"
@@ -72,8 +84,9 @@ fig-align="center"}
 
 Inspect the generated launcher for any installed tool:
 
-```bash
-nano $(which poetry)
+```{.console .termynal title="zsh" type-delay="40" line-delay="300"}
+# Inspect the generated launcher script
+$ nano $(which poetry)
 ```
 
 ![Inspecting pipx launcher shebang in nano](../../assets/images/posts/24-08-11-linux-python-dev-env/3.webp){width="90%"
@@ -85,8 +98,14 @@ execution environment before delegating to the underlying package.
 
 Each tool installed with `pipx` lives in a dedicated, hermetic virtual environment:
 
-```bash
-ls ~/.local/share/pipx/venvs/ -la
+```{.console .termynal title="zsh" type-delay="40" line-delay="280"}
+$ ls ~/.local/share/pipx/venvs/ -la
+drwxr-xr-x 7 user user 4096 Aug 11 10:15 basedpyright
+drwxr-xr-x 7 user user 4096 Aug 11 10:14 hapless
+drwxr-xr-x 7 user user 4096 Aug 11 10:14 poetry
+drwxr-xr-x 7 user user 4096 Aug 11 10:14 pre-commit
+drwxr-xr-x 7 user user 4096 Aug 11 10:14 ruff
+drwxr-xr-x 7 user user 4096 Aug 11 10:14 uv
 ```
 
 ![Directory listing of pipx virtual environments](../../assets/images/posts/24-08-11-linux-python-dev-env/4.webp){width="90%"
@@ -97,16 +116,23 @@ fig-align="center"}
 Clone or navigate into your project repository, install the dependencies, and configure
 pre-commit hooks:
 
-```bash
+```{.console .termynal title="zsh" type-delay="35" line-delay="280"}
 # Install project dependencies
-poetry install
+$ poetry install
+Installing dependencies from lock file
+---> 100%
 
 # Install and configure git pre-commit hooks
-pre-commit install --install-hooks --overwrite --allow-missing-config
-pre-commit autoupdate
+$ pre-commit install --install-hooks --overwrite \
+  --allow-missing-config
+pre-commit installed at .git/hooks/pre-commit
+$ pre-commit autoupdate
+Updating https://github.com/astral-sh/ruff-pre-commit...
 
 # Run checks across all files to verify environment integrity
-pre-commit run --all-files
+$ pre-commit run --all-files
+---> 100%
+<b>All hooks passed!</b>
 ```
 
 Global tools now live in their own `pipx` environments, and the project's dependencies

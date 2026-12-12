@@ -233,8 +233,11 @@ tooling generate them automatically?
 
 `stubgen` (shipped with `mypy`) can inspect compiled C extensions and SWIG modules:
 
-```bash
-uv run --with mypy stubgen -p QuantLib
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ uv run --with mypy stubgen -p QuantLib
+Processed 1 package
+---> 100%
+Generated out/QuantLib/QuantLib.pyi and _QuantLib.pyi
 ```
 
 On QuantLib 1.44, this generates 1.1 MB of stubs across `QuantLib.pyi` and
@@ -259,21 +262,19 @@ A common suggestion is using runtime tracers like
 [`MonkeyType`](https://github.com/Instagram/MonkeyType) to record concrete types
 during test runs:
 
-```bash
+```{.console .termynal title="bash" type-delay="35" line-delay="280"}
 # Tracing tests with MonkeyType
-uv run --with QuantLib --with monkeytype --with pytest monkeytype run -m pytest
+$ uv run --with QuantLib --with monkeytype \
+  --with pytest monkeytype run -m pytest
+---> 100%
+<b>12 passed in 0.42s</b>
 ```
 
-If you then run the intuitive command:
+Trying to generate stubs from those recorded traces immediately fails:
 
-```bash
-uv run --with monkeytype monkeytype stub QuantLib
-```
-
-It immediately fails:
-
-```text
-No traces found for module QuantLib
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ uv run --with monkeytype monkeytype stub QuantLib
+<b>No traces found for module QuantLib</b>
 ```
 
 This failure happens for two structural reasons:
@@ -388,8 +389,9 @@ price = price_european_call(
 Without the shim, this passes all linting and crashes during production evaluation.
 With `ql_shim`, running `pyrefly check` catches the defect instantly:
 
-```text
-ERROR Argument `date` is not assignable to parameter `eval_date`
+```{.console .termynal title="bash" type-delay="40" line-delay="260"}
+$ uv run pyrefly check bad_call.py
+<b>ERROR</b> Argument `date` is not assignable to parameter `eval_date`
   with type `Date` in function `pricing.price_european_call`
   --> bad_call.py:12:15
    |

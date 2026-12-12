@@ -45,8 +45,10 @@ The standard way to make a sandbox is with `venv`.
 
 To create one named `.venv` (the industry standard name):
 
-```bash
-python -m venv .venv
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ python -m venv .venv
+$ ls -a
+.venv/
 ```
 
 You'll see a new `.venv` folder pop up. But it's just sitting there until you
@@ -54,14 +56,18 @@ You'll see a new `.venv` folder pop up. But it's just sitting there until you
 
 **On macOS/Linux:**
 
-```bash
-source .venv/bin/activate
+```{.console .termynal title="bash" prompt="$,(.venv) $" type-delay="40" line-delay="300"}
+$ source .venv/bin/activate
+(.venv) $ which python
+/home/user/project/.venv/bin/python
 ```
 
 **On Windows:**
 
-```powershell
-.venv\Scripts\Activate.ps1
+```{.console .termynal title="pwsh" buttons="windows" prompt="PS>,(.venv) PS>"}
+PS> .venv\Scripts\Activate.ps1
+(.venv) PS> (Get-Command python).Source
+C:\Users\user\project\.venv\Scripts\python.exe
 ```
 
 Once you see `(.venv)` in your prompt, you're in the sandbox. Anything you install here
@@ -73,14 +79,23 @@ stays here.
 
 To install something:
 
-```bash
-pip install requests
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
+(.venv) $ pip install requests
+Collecting requests
+---> 100%
+<b>Successfully installed requests-2.32.3</b>
 ```
 
 To see what you've got:
 
-```bash
-pip list
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="260"}
+(.venv) $ pip list
+Package            Version
+------------------ --------
+charset-normalizer 3.4.2
+idna               3.10
+requests           2.32.3
+urllib3            2.4.0
 ```
 
 ### The Requirements File
@@ -90,16 +105,22 @@ need to run it? You hand them a `requirements.txt`.
 
 You can generate this list from your current environment automatically:
 
-```bash
-pip freeze > requirements.txt
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
+(.venv) $ pip freeze > requirements.txt
+(.venv) $ head -n 3 requirements.txt
+charset-normalizer==3.4.2
+idna==3.10
+requests==2.32.3
 ```
 
 This dumps every installed package and its exact version into a text file.
 
 When your friend grabs your code, they just run:
 
-```bash
-pip install -r requirements.txt
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
+(.venv) $ pip install -r requirements.txt
+---> 100%
+<b>Successfully installed charset-normalizer-3.4.2 requests-2.32.3 ...</b>
 ```
 
 Now their environment matches your exact pinned package state.
@@ -119,9 +140,12 @@ faster.
 Instead of manually creating folders, virtual environments, and requirement files, `uv`
 initializes standard project layouts in one step:
 
-```bash
-uv init my-project
-cd my-project
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv init my-project
+Initialized project `my-project`
+$ cd my-project
+$ ls
+README.md  main.py  pyproject.toml
 ```
 
 This generates a `pyproject.toml`, the standard file for project metadata (PEP 621).
@@ -132,8 +156,13 @@ It takes over the job of the legacy `setup.py` and loose `requirements.txt` file
 With `uv`, you no longer manually run `pip install` and remember to update requirements
 files:
 
-```bash
-uv add requests
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv add requests
+Using CPython 3.13.18
+Creating virtual environment at: .venv
+---> 100%
+<b>Resolved 5 packages in 42ms</b>
+ + requests==2.32.3
 ```
 
 In a single operation, `uv`:
@@ -149,8 +178,12 @@ In a single operation, `uv`:
 When you need tools purely for testing or formatting that should not ship with your
 runtime:
 
-```bash
-uv add --dev pytest ruff
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv add --dev pytest ruff
+---> 100%
+<b>Resolved 11 packages in 38ms</b>
+ + pytest==8.3.5
+ + ruff==0.11.8
 ```
 
 `uv` records these under `[dependency-groups]` in `pyproject.toml`, keeping production
@@ -161,15 +194,20 @@ deployment images lean.
 Beyond library packages, `uv` also handles interpreter installation directly without
 requiring system-level package managers or `pyenv`:
 
-```bash
-uv python install 3.11
-uv venv --python 3.11
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv python install 3.11
+---> 100%
+Installed Python 3.11.12 in 1.12s
+$ uv venv --python 3.11
+Using CPython 3.11.12
+Creating virtual environment at: .venv
 ```
 
 Or you can just pin your project to a specific version, and `uv` will respect that:
 
-```bash
-uv python pin 3.12
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ uv python pin 3.12
+Pinned `.python-version` to `3.12`
 ```
 
 ### Packaging: Sharing Your Code
@@ -238,8 +276,12 @@ setup(  # <2>
 And to build your package (both source and wheel distributions) using this file, you'd
 run:
 
-```bash
-python setup.py sdist bdist_wheel
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ python setup.py sdist bdist_wheel
+running sdist
+running bdist_wheel
+---> 100%
+creating 'dist/my_package-0.1.0-py3-none-any.whl'
 ```
 
 #### The New Way: uv Build
@@ -249,8 +291,12 @@ package is laughably simple. You don't need a `setup.py` anymore.
 
 Just run:
 
-```bash
-uv build
+```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+$ uv build
+Building source distribution...
+Building wheel from source distribution...
+---> 100%
+Successfully built <b>dist/my_package-0.1.0-py3-none-any.whl</b>
 ```
 
 That's it. `uv` will look at your `pyproject.toml`, gather your code, and spit out a
