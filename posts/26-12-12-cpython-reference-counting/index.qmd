@@ -1,19 +1,23 @@
 ---
-categories: [Performance, Python Recipes]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Performance]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "A 5-act Socratic investigation into CPython reference counting, PEP 683 immortal objects, code constants, and evaluation stack mechanics."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Probing CPython Reference Counting and Immortal Objects: A 5-Act Runtime Investigation"
 toc-depth: 2
 ---
 
+![Immortal singleton core surrounded by CPython heap object pointers and stack frames](cover.webp){width="98%"
+fig-align="center" .nolightbox}
+
 Most Python developers know that CPython relies on reference counting backed by a
 cycle-detecting garbage collector. The mental model is simple: every time a name
 references an object, the refcount increments by one; when a name falls out of scope
-or gets deleted, the refcount drops by one. When it hits zero, the memory is freed
-on the spot.
+or gets deleted, the refcount drops by one. When it hits zero, CPython frees the
+memory immediately.
 
 Except when you open a terminal and actually start probing `sys.getrefcount()`,
 almost every intuitive expectation breaks.
@@ -41,7 +45,7 @@ an inspection function, it should have a refcount of 1 or 2.
 4294967295
 ```
 
-If you run the exact same line on Python 3.14, you get a different number:
+If you run the same line on Python 3.14, you get a different number:
 
 ```pycon
 >>> sys.getrefcount(1)
@@ -101,7 +105,7 @@ This matches expectations:
 1. One reference from `globals()['v']` (the module dictionary).
 2. One temporary reference from the argument passed into `sys.getrefcount(v)`.
 
-Now put those exact same statements into a script file (`test.py`) and run it:
+Now put those same statements into a script file (`test.py`) and run it:
 
 ```python
 import sys
@@ -115,7 +119,7 @@ $ python test.py
 4
 ```
 
-Running the exact same code in a script produces a refcount of 4 instead of 2.
+Running the same code in a script produces a refcount of 4 instead of 2.
 Where did the two extra references come from?
 
 In the interactive REPL, each input line is compiled and executed as an independent,
@@ -229,7 +233,7 @@ Where do those 2 references come from?
    (`fastlocals[0] = x`), creating an owned reference that persists for the
    activation record.
 
-On Python 3.14, however, running the exact same snippet returns **1**:
+On Python 3.14, however, running the same snippet returns **1**:
 
 ```pycon
 >>> inspect(object())
@@ -284,7 +288,8 @@ protocol** (PEP 590). Unlike a Python function:
 
 The lifecycle of `object()` here lasts microseconds:
 
-```mermaid
+```{mermaid}
+%%| fig-width: 6.5
 flowchart LR
     A["1. CALL object()<br/>Allocated on eval stack<br/>(refcount = 1)"]
     --> B["2. Vectorcall<br/>C reads obj->ob_refcnt<br/>(borrowed = 1)"]

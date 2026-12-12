@@ -1,13 +1,17 @@
 ---
-categories: [Dev Env, Python Recipes]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Dev Env]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "How CPython bootstraps during startup, the mechanics of site.py, usercustomize, and .pth files, and how to safely inject developer tooling across environments."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Under the Hood of Python Startup: site.py, usercustomize, and .pth Execution Hooks"
 toc-depth: 2
 ---
+
+![Interpreter bootstrap pipeline with a modular startup hook clicking into the sequence](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Every time you type `python` in your terminal or launch a script, CPython executes
 several hundred lines of standard library setup code before your first line of code
@@ -23,7 +27,7 @@ ergonomics—such as pretty tracebacks or profiling listeners—across your work
 without touching a single repository file. It also helps you debug baffling startup
 glitches when an environment behaves unexpectedly.
 
-## 1. The Startup Sequence: from Binary to `__main__`
+## 1. The Startup Sequence: from Binary to Entrypoint
 
 When you invoke the CPython binary, initialization proceeds through distinct phases
 before reaching your code:
@@ -45,7 +49,7 @@ before reaching your code:
 7. **User Code Execution**: Control passes to your entrypoint: executing the script,
    running `-m module`, or presenting the interactive REPL prompt.
 
-## 2. Executable `.pth` Files: the `import` Loophole
+## 2. Executable Path Configuration Files: the Import Loophole
 
 A `.pth` (path configuration) file is normally a plain text file containing additional
 directory paths to append to `sys.path`:
@@ -95,7 +99,7 @@ Python 3.13 did, however, introduce two important changes to `.pth` processing:
 2. **Hidden File Skipping**: Files with hidden filesystem attributes (`stat.UF_HIDDEN`
    or `FILE_ATTRIBUTE_HIDDEN`) are skipped during scanning.
 
-### Error Handling in `.pth` Files: the Silent Myth
+### Error Handling in Path Hooks: the Silent Myth
 
 A common misconception is that CPython silently suppresses all errors that occur inside
 `.pth` files. In reality, `site.addpackage()` catches `Exception` and writes an explicit
@@ -115,7 +119,7 @@ Remainder of file ignored
 The interpreter does not crash (exit code remains 0), but the failure is reported to
 `sys.stderr` and the remainder of that `.pth` file is skipped.
 
-## 3. Per-User Hooks with `usercustomize.py`
+## 3. Per-User Startup Hooks
 
 While `.pth` files are convenient for single-line hacks, the cleanest mechanism for
 workstation-level developer hooks is **`usercustomize.py`**.
@@ -124,7 +128,7 @@ Located in your user-specific site-packages directory (which you can query via
 `python -m site --user-site`), CPython automatically attempts to import this module
 during startup.
 
-### How `execusercustomize()` Handles Exceptions
+### How User Customization Handles Exceptions
 
 The implementation in `site.py` is straightforward:
 
@@ -168,7 +172,7 @@ except ImportError:
     pass  # Safely ignore when rich is not installed in the active environment
 ```
 
-### Testing in a Throwaway Sandbox (`PYTHONUSERBASE`)
+### Testing in a Throwaway User-Site Sandbox
 
 You should never test startup hooks directly in your real user directory. You can
 redirect user-site packages to a temporary folder using the `PYTHONUSERBASE` environment
@@ -207,7 +211,7 @@ Hello from main program!
 
 Startup hooks are powerful, but misusing them creates subtle, hard-to-diagnose bugs.
 
-### Virtual Environments and `ENABLE_USER_SITE`
+### Virtual Environments and User-Site Isolation
 
 A frequent source of confusion is whether `usercustomize.py` runs inside virtual
 environments (`venv` or `uv`).
@@ -227,7 +231,7 @@ This isolation is intentional: virtual environments exist to provide reproducibl
 isolated dependencies. Allowing user-level packages to leak in by default would defeat
 reproducibility.
 
-### Real-World Use Case: Subprocess Tracking in `coverage.py`
+### Real-World Use Case: Subprocess Coverage Tracking
 
 One of the most practical production uses of `.pth` execution hooks is in
 **`coverage.py`** for measuring code coverage across spawned subprocesses.
@@ -236,10 +240,11 @@ When a test suite uses `multiprocessing` or `subprocess.Popen`, child Python
 interpreters start fresh. They do not inherit the parent process's memory space or
 active tracing profilers.
 
-To capture coverage in child processes, `coverage.py` leverages a `.pth` file:
+To capture coverage in child processes, `coverage.py` uses a `.pth` file:
 
 1. When `COVERAGE_PROCESS_START` is set in the environment, child processes need to
    call `coverage.process_startup()`.
+
 2. A `.pth` file (such as `coverage.process_startup.pth`) placed in `site-packages`
    contains:
 
@@ -251,7 +256,7 @@ To capture coverage in child processes, `coverage.py` leverages a `.pth` file:
    import. `coverage.process_startup()` inspects the environment variable and begins
    recording trace events for that subprocess immediately.
 
-### Antipatterns: Why Mutating `builtins` Is a Trap
+### Antipatterns: Why Mutating Built-Ins Is a Trap
 
 It can be tempting to use `usercustomize.py` to inject debugging helpers into
 `builtins`:

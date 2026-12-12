@@ -1,0 +1,574 @@
+---
+categories: [Performance]
+date: "2026-12-12"
+date-modified: "2026-12-12"
+description: "Stripping Python overhead from np.gradient barely moves the needle on large arrays. Real speedups come from killing temporary buffers, fusing loops, and respecting the DRAM wall."
+format-links: [html]
+image: cover.webp
+title: "Why Is np.gradient So Slow?"
+toc-depth: 2
+---
+
+![Finite-difference tangent vectors over a discretized wave feeding SIMD memory lanes](cover.webp){width="98%"
+fig-align="center" .nolightbox}
+
+Profile a finite-difference PDE pricer or a scenario engine differentiating thousands of
+discount curves for instantaneous forward rates, and sooner or later `np.gradient` shows
+up near the top of the flame graph.
+
+That always feels offensive the first time you see it. A central finite difference on a
+uniform 1D grid is two array lookups, one subtraction, and one multiply per point:
+
+$$\frac{df}{dx} \approx \frac{f(x + \Delta x) - f(x - \Delta x)}{2 \Delta x}$$
+
+`np.gradient(y, dx)` is the standard scientific Python spelling because it handles
+arbitrary dimensions and uneven grid spacing cleanly. Yet on a 200-point curve it takes
+**4.7 µs** where a compiled loop takes **0.47 µs**—a **$10\times$ gap**. Scale up to a
+1,000,000-point grid and `np.gradient` takes **0.71 ms** against **0.17 ms**
+($4.1\times$). Push further to 100,000,000 points and the behavior flips again:
+single-threaded tricks hit a brick wall while multi-core kernels top out around
+$5\times$.
+
+Why does such a tiny stencil behave completely differently at 200 points, 1 million
+points, and 100 million points? Let's open up the internals, test every serious
+alternative across NumPy, Numba, JAX, and SciPy, and watch where each hypothesis breaks.
+
+## Suspect 1: Python Dispatch Overhead
+
+If you read `inspect.getsource(np.gradient)`, you can see how much administrative work
+happens before NumPy touches a single floating-point number:
+
+1. **Axis and shape normalization**: It parses `*varargs`, resolves negative axes, and
+   checks that every target axis has enough elements for the requested boundary order.
+2. **Coordinate spacing checks**: It inspects `dx` to decide whether you passed a scalar
+   step size or a coordinate array requiring non-uniform three-point weights.
+3. **Dynamic slice tuple construction**: To stay $N$-dimensional, it allocates four
+   mutable `[slice(None)] * N` lists and converts them to tuples (`tuple(slice1)`)
+   repeatedly for the interior and both edges.
+
+Notice two things people often get wrong about `np.gradient`: despite supporting
+second-order edges via `edge_order=2`, it defaults to **first-order** forward and
+backward differences (`edge_order=1`) at the boundaries, and for 1D inputs it returns
+the `ndarray` directly rather than a 1-tuple.
+
+If Python setup is the bottleneck, stripping `np.gradient` down to six lines of direct
+1D slicing should fix it:
+
+```python
+import numpy as np
+
+
+def deriv_slicing(y: np.ndarray, dx: float) -> np.ndarray:
+    out = np.empty_like(y)
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+
+    out[1:-1] = (y[2:] - y[:-2]) * inv_2dx  # <1>
+    out[0] = (y[1] - y[0]) * inv_dx
+    out[-1] = (y[-1] - y[-2]) * inv_dx
+    return out
+```
+
+1. `y[2:]` and `y[:-2]` are zero-copy strided views over `y`, matching `np.gradient`'s
+   default `edge_order=1` interior and boundary formulas bit-for-bit.
+
+Run `deriv_slicing` on a **200-point** curve and latency drops from **4.73 µs** to
+**1.84 µs**—a **$2.6\times$ speedup**. `np.gradient` pays roughly 3 µs of fixed Python
+housekeeping per call, which is over 60% of the runtime when the array fits in two L1
+cache lines.
+
+Now run the same function on **1,000,000 points**:
+
+- `np.gradient`: **0.706 ms**
+- `deriv_slicing`: **0.662 ms** ($1.07\times$)
+
+The speedup vanishes. Three microseconds of Python argument parsing is 0.4% of a 706 µs
+call. Something else is burning CPU cycles.
+
+## Suspect 2: Hidden Temporary Buffers in Pure NumPy
+
+Look again at the interior assignment in `deriv_slicing`:
+
+```python
+out[1:-1] = (y[2:] - y[:-2]) * inv_2dx
+```
+
+In Python, binary operators evaluate eagerly one step at a time. At $N = 1,000,000$
+`float64` elements (8 MB per array), here is what that single line actually asks C to
+do:
+
+1. `y[2:] - y[:-2]` allocates a brand-new **8 MB temporary array** (`tmp1`) on the heap,
+   reads `y` twice (shifted), and writes 8 MB into `tmp1`.
+2. `tmp1 * inv_2dx` allocates a **second 8 MB temporary array** (`tmp2`), reads `tmp1`,
+   and writes 8 MB into `tmp2`.
+3. `out[1:-1] = tmp2` reads `tmp2`, copies 8 MB into the pre-allocated `out` buffer,
+   and frees both temporaries.
+
+You pre-allocate `out` thinking you are being memory-conscious, and NumPy still
+allocates and throws away two extra 8 MB buffers behind your back—turning a **16 MB**
+job (read `y` once, write `out` once) into **56 MB** of memory traffic.
+
+Can you kill those temporaries without leaving pure NumPy or adding a single third-party
+dependency? Yes—by routing ufunc outputs directly into `out[1:-1]`:
+
+```python
+def deriv_inplace_ufunc(y: np.ndarray, dx: float) -> np.ndarray:
+    out = np.empty_like(y)
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+
+    np.subtract(y[2:], y[:-2], out=out[1:-1])  # <1>
+    np.multiply(out[1:-1], inv_2dx, out=out[1:-1])  # <2>
+    out[0] = (y[1] - y[0]) * inv_dx
+    out[-1] = (y[-1] - y[-2]) * inv_dx
+    return out
+```
+
+1. Writes `y[2:] - y[:-2]` straight into the destination slice with zero temporary heap
+   allocation.
+2. Scales `out[1:-1]` in place rather than allocating a second intermediate buffer.
+
+At 1,000,000 points, `deriv_inplace_ufunc` drops from **0.706 ms** down to
+**0.391 ms**—a **$1.8\times$ speedup in plain NumPy**.
+
+Still, `deriv_inplace_ufunc` touches `out[1:-1]` twice: one pass to subtract, a second
+pass to multiply. Fusing subtract-and-multiply into a single register pass takes a JIT
+compiler.
+
+## Fusing the Loop: Numba and JAX (Plus Three Traps)
+
+Four compiled approaches look promising on paper, and three of them hide sharp edges
+worth knowing before you ship them to production.
+
+### 1. Single-Threaded Numba Loop
+
+Handing a sequential C-style loop to Numba lets LLVM keep `y[i - 1]` and `y[i + 1]` in
+vector registers, multiply by `inv_2dx` before touching memory, and stream `out[i]` out
+in a single pass:
+
+```python
+from numba import njit
+
+
+@njit(fastmath=True, cache=True)  # <1>
+def deriv_numba(y: np.ndarray, dx: float) -> np.ndarray:
+    n = len(y)
+    out = np.empty(n, dtype=y.dtype)
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+
+    out[0] = (y[1] - y[0]) * inv_dx
+    out[n - 1] = (y[n - 1] - y[n - 2]) * inv_dx
+
+    for i in range(1, n - 1):
+        out[i] = (y[i + 1] - y[i - 1]) * inv_2dx
+    return out
+```
+
+1. `cache=True` persists the compiled machine code to `__pycache__`. Without it, the
+   first call in a fresh process pays **~250 ms** of LLVM compilation—equivalent to 350
+   calls to `np.gradient` at 1M points, or 50,000 calls at 200 points.
+
+Once warmed up, `deriv_numba` runs 1,000,000 points in **0.174 ms** ($4.1\times$ faster
+than `np.gradient`) and 200 points in **0.47 µs** ($10.1\times$ faster).
+
+### 2. Multi-Core Numba: Why Generalized Ufuncs Fail on 1D Arrays
+
+When arrays outgrow CPU cache, you want multiple cores pulling cache lines in parallel.
+A common reflex in Numba codebases is reaching for `@guvectorize` with
+`target="parallel"`:
+
+```python
+from numba import float64, guvectorize
+
+
+@guvectorize(
+    [(float64[:], float64, float64[:])],
+    "(n),()->(n)",
+    nopython=True,
+    fastmath=True,
+    target="parallel",  # <1>
+)
+def _guvec_trap(y: np.ndarray, dx: float, out: np.ndarray) -> None:
+    n = y.shape[0]
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+    if n > 1:
+        out[0] = (y[1] - y[0]) * inv_dx
+        out[n - 1] = (y[n - 1] - y[n - 2]) * inv_dx
+        for i in range(1, n - 1):
+            out[i] = (y[i + 1] - y[i - 1]) * inv_2dx
+```
+
+1. Trap: `target="parallel"` parallelizes across **outer broadcast dimensions** (for
+   example, an `(M, N)` batch of `M` curves), *not* inside the `(n)` core dimension!
+
+Run `_guvec_trap` on a single 100,000,000-point 1D array across 6 P-cores and it takes
+**116.6 ms**—slightly *slower* than single-threaded `deriv_numba` (**110.8 ms**).
+Because a 1D vector has an outer batch count of 1, Numba wakes up the thread pool and
+hands the entire `for` loop to a single worker thread.
+
+To shard a single 1D array across cores, use `@njit(parallel=True)` with `numba.prange`:
+
+```python
+import numba
+
+
+@njit(fastmath=True, parallel=True, cache=True)
+def deriv_numba_prange(y: np.ndarray, dx: float) -> np.ndarray:
+    n = len(y)
+    out = np.empty(n, dtype=y.dtype)
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+
+    out[0] = (y[1] - y[0]) * inv_dx
+    out[n - 1] = (y[n - 1] - y[n - 2]) * inv_dx
+
+    for i in numba.prange(1, n - 1):  # <1>
+        out[i] = (y[i + 1] - y[i - 1]) * inv_2dx
+    return out
+```
+
+1. `prange` partitions `[1, n - 1)` into contiguous chunks across Numba's worker
+   threads.
+
+On 100,000,000 points, `deriv_numba_prange` drops from **110.8 ms** to **53.4 ms**
+($5.1\times$ faster than `np.gradient`). On 1,000,000 points, however, `prange` is
+*slower* than sequential `@njit` (**0.37 ms** vs **0.17 ms**): waking and synchronizing
+six threads costs more than running a cache-resident loop on one core.
+
+### 3. Numba Stencils: Clean Syntax, Double Allocation Pass
+
+Numba also ships a `@stencil` decorator built specifically for relative neighborhood
+indexing:
+
+```python
+from numba import stencil
+
+
+@stencil
+def _central_kernel(y: np.ndarray, inv_2dx: float) -> float:
+    return (y[1] - y[-1]) * inv_2dx
+
+
+@njit(fastmath=True)
+def deriv_numba_stencil(y: np.ndarray, dx: float) -> np.ndarray:
+    inv_dx = 1.0 / dx
+    out = _central_kernel(y, 0.5 / dx)  # <1>
+    out[0] = (y[1] - y[0]) * inv_dx
+    out[-1] = (y[-1] - y[-2]) * inv_dx
+    return out
+```
+
+1. `@stencil` allocates `out`, zero-fills it (`np.zeros`) to guard out-of-bounds halo
+   elements, and only then runs the interior stencil.
+
+That zero-initialization forces an extra memory-write pass over the entire buffer. At
+1,000,000 points, `deriv_numba_stencil` takes **0.91 ms**—five times slower than the
+explicit `@njit` loop and even slower than `np.gradient`.
+
+### 4. JAX XLA Compilation and the Silent Float32 Cheat
+
+JAX traces array slicing and compiles the whole expression—including
+`jnp.concatenate`—into a single fused XLA kernel:
+
+```python
+import jax
+import jax.numpy as jnp
+
+jax.config.update("jax_enable_x64", True)  # <1>
+
+
+@jax.jit
+def _deriv_jax_kernel(y: jax.Array, dx: float) -> jax.Array:
+    inv_dx = 1.0 / dx
+    inv_2dx = 0.5 / dx
+    left = jnp.array([(y[1] - y[0]) * inv_dx])
+    middle = (y[2:] - y[:-2]) * inv_2dx
+    right = jnp.array([(y[-1] - y[-2]) * inv_dx])
+    return jnp.concatenate((left, middle, right))
+
+
+def deriv_jax(y_jax: jax.Array, dx: float) -> jax.Array:
+    return _deriv_jax_kernel(y_jax, dx).block_until_ready()  # <2>
+```
+
+1. Mandatory for honest benchmarks. By default, `jnp.asarray(y_float64)` **silently
+   downcasts 64-bit inputs to `float32`**, cutting memory traffic in half while throwing
+   away 29 bits of mantissa. On 100M points, default `float32` JAX reports a flattering
+   **33.0 ms** instead of the true 64-bit **63.1 ms**.
+2. JAX dispatches kernels asynchronously; omitting `.block_until_ready()` only times how
+   fast Python enqueues a C++ pointer.
+
+Watch out for the small-array regime too: at $N = 200$, XLA dispatch plus
+`block_until_ready()` takes **5.00 µs**, making JAX slightly slower than plain
+`np.gradient` (**4.73 µs**) and $10\times$ slower than `@njit`.
+
+## What About Convolution? (And a Free Upgrade at the Boundaries)
+
+Sooner or later in code review, someone points out that a central finite difference is
+just discrete 1D convolution against the 3-tap filter `[0.5, 0.0, -0.5] / dx`:
+
+```python
+import scipy.ndimage
+
+
+def deriv_convolve(y: np.ndarray, dx: float) -> np.ndarray:
+    # Discrete convolution flips the kernel: (y * k)[i] = sum_m y[i - m] k[m]
+    kernel = np.array([1.0, 0.0, -1.0]) * (0.5 / dx)
+    return np.convolve(y, kernel, mode="same")
+
+
+def deriv_scipy(y: np.ndarray, dx: float) -> np.ndarray:
+    weights = np.array([1.0, 0.0, -1.0]) * (0.5 / dx)
+    return scipy.ndimage.convolve1d(y, weights, mode="constant", cval=0.0)
+```
+
+Before timing anything, test every implementation on a 6-point parabola where you can
+check the exact calculus in your head: $y = x^2$ on
+$x = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]$ ($\Delta x = 0.5$), whose analytical derivative is
+$y'(x) = 2x = [0, 1, 2, 3, 4, 5]$:
+
+| Method                             | Left ($x=0$) | Interior ($x=0.5 \dots 2.0$) | Right ($x=2.5$) | Edge Accuracy    |
+| :--------------------------------- | :----------- | :--------------------------- | :-------------- | :--------------- |
+| **Analytical $y'(x) = 2x$**        | `0.0`        | `[1.0, 2.0, 3.0, 4.0]`       | `5.0`           | Exact reference  |
+| **`np.gradient` (`edge_order=1`)** | `0.5`        | `[1.0, 2.0, 3.0, 4.0]`       | `4.5`           | $O(\Delta x)$    |
+| **Slicing / `out=` / Numba / JAX** | `0.5`        | `[1.0, 2.0, 3.0, 4.0]`       | `4.5`           | $O(\Delta x)$    |
+| **`np.gradient` (`edge_order=2`)** | **`0.0`**    | `[1.0, 2.0, 3.0, 4.0]`       | **`5.0`**       | $O(\Delta x^2)$  |
+| **`np.convolve` (`mode="same"`)**  | ❌ `0.25`    | `[1.0, 2.0, 3.0, 4.0]`       | ❌ **`-4.0`**   | Broken (0-pad)   |
+| **`convolve1d` (`cval=0.0`)**      | ❌ `0.25`    | `[1.0, 2.0, 3.0, 4.0]`       | ❌ **`-4.0`**   | Broken (0-pad)   |
+| **`convolve1d` (`mode="nearest"`)**| ❌ `0.25`    | `[1.0, 2.0, 3.0, 4.0]`       | ❌ `2.25`       | Broken ($\div 2$)|
+
+Two things jump right off that table:
+
+1. **Convolution cannot get the boundaries right under any padding mode**. With zero
+   padding, the right endpoint assumes the parabola fell off a cliff to `0.0` at
+   $x = 3.0$ and reports **`-4.0`** instead of `+5.0`. Switching `convolve1d` to
+   `mode="nearest"` repeats the edge value $y_{n-1}$, computing
+   $(y_{n-1} - y_{n-2}) / (2\Delta x) = 2.25$—half the slope, because the fixed kernel
+   still divides by $2\Delta x$.
+2. **Second-order boundaries are essentially free in Numba**. Default `edge_order=1`
+   uses a two-point secant at the ends (`0.5` and `4.5`), which introduces noticeable
+   $O(\Delta x)$ delta kinks near PDE barrier boundaries. Swapping the two boundary
+   lines in `deriv_numba` for the three-point `edge_order=2` stencil recovers exact
+   quadratic derivatives (`0.0` and `5.0`) across the entire grid:
+
+```python
+@njit(fastmath=True, cache=True)
+def deriv_numba_eo2(y: np.ndarray, dx: float) -> np.ndarray:
+    n = len(y)
+    out = np.empty(n, dtype=y.dtype)
+    inv_2dx = 0.5 / dx
+
+    out[0] = (-3.0 * y[0] + 4.0 * y[1] - y[2]) * inv_2dx  # <1>
+    out[n - 1] = (3.0 * y[n - 1] - 4.0 * y[n - 2] + y[n - 3]) * inv_2dx
+
+    for i in range(1, n - 1):
+        out[i] = (y[i + 1] - y[i - 1]) * inv_2dx
+    return out
+```
+
+1. Three-point one-sided finite difference ($O(\Delta x^2)$ truncation error; requires
+   `n >= 3`). At 1M points it runs in **0.176 ms** vs **0.174 ms**—indistinguishable
+   from first-order edges.
+
+## Benchmarks Across Five Orders of Magnitude
+
+To avoid mixing fast and slow silicon on a hybrid processor, I pinned all benchmarks
+exclusively to the **6 homogeneous Avalanche P-cores** (`taskset -c 4-9`, 3.50 GHz) on
+an Apple M2 Pro running Linux `aarch64` (Python 3.13.18, NumPy 2.5.5, Numba 0.68.1 with
+6 threads, JAX 0.12.1 with `x64` enabled, SciPy 1.18.1). I warmed up every JIT kernel
+ahead of timing, and numbers report the minimum across repeated runs.
+
+```{python}
+# | echo: false
+# | label: fig-gradient-speedup
+# | fig-cap: "Speedup vs np.gradient across five scales on 6 M2 Pro P-cores."
+
+import plotly.graph_objects as go
+
+sizes_labels = [
+    "200<br>(1.6 KB)",
+    "10k<br>(80 KB)",
+    "1M<br>(8 MB)",
+    "10M<br>(80 MB)",
+    "100M<br>(800 MB)",
+]
+
+series = [
+    (
+        "Numba @njit (1T)",
+        [10.05, 5.95, 4.06, 2.52, 2.44],
+        ["0.47 µs", "1.74 µs", "0.174 ms", "10.8 ms", "110.8 ms"],
+        "#38bdf8",
+        "solid",
+    ),
+    (
+        "Numba prange (6T)",
+        [1.31, 1.68, 1.92, 4.12, 5.06],
+        ["3.61 µs", "6.15 µs", "0.368 ms", "6.63 ms", "53.4 ms"],
+        "#10b981",
+        "solid",
+    ),
+    (
+        "JAX @jit (x64)",
+        [0.95, 1.03, 1.86, 3.90, 4.28],
+        ["5.00 µs", "10.0 µs", "0.379 ms", "7.00 ms", "63.1 ms"],
+        "#a78bfa",
+        "solid",
+    ),
+    (
+        "NumPy ufunc (out=)",
+        [2.61, 1.55, 1.81, 1.69, 1.65],
+        ["1.81 µs", "6.68 µs", "0.391 ms", "16.2 ms", "163.5 ms"],
+        "#f59e0b",
+        "dash",
+    ),
+    (
+        "NumPy slicing",
+        [2.57, 1.44, 1.07, 0.99, 1.01],
+        ["1.84 µs", "7.21 µs", "0.662 ms", "27.5 ms", "267.4 ms"],
+        "#94a3b8",
+        "dot",
+    ),
+]
+
+fig = go.Figure()
+for name, speedups, latencies, color, dash in series:
+    fig.add_trace(
+        go.Scatter(
+            x=sizes_labels,
+            y=speedups,
+            customdata=latencies,
+            mode="lines+markers",
+            name=name,
+            line={"color": color, "width": 2.6, "dash": dash},
+            marker={"size": 8, "color": color},
+            hovertemplate=(
+                f"<b>{name}</b><br>"
+                "Speedup: %{y:.2f}× vs np.gradient<br>"
+                "Latency: %{customdata}<extra></extra>"
+            ),
+        )
+    )
+
+fig.add_hline(
+    y=1.0,
+    line_dash="dot",
+    line_color="rgba(148, 163, 184, 0.55)",
+    annotation_text="np.gradient baseline (1.0×)",
+    annotation_position="bottom right",
+    annotation_font_color="#94a3b8",
+)
+
+fig.update_layout(
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    font={"color": "#94a3b8", "size": 12},
+    margin={"l": 48, "r": 24, "t": 28, "b": 48},
+    height=400,
+    legend={
+        "orientation": "h",
+        "yanchor": "bottom",
+        "y": 1.03,
+        "xanchor": "left",
+        "x": 0.0,
+    },
+    xaxis={
+        "title": "Array Length N (Single-Array Footprint)",
+        "gridcolor": "rgba(148, 163, 184, 0.16)",
+        "zeroline": False,
+    },
+    yaxis={
+        "title": "Speedup vs np.gradient (×)",
+        "gridcolor": "rgba(148, 163, 184, 0.16)",
+        "rangemode": "tozero",
+    },
+)
+
+fig.show()
+```
+
+Look at how the curves cross as the working set moves down the memory hierarchy:
+
+### Cache-Resident Regimes (200 Points and 1 Million Points)
+
+| Implementation                 | $N = 200$ (L1) | Speedup          | $N = 1\text{M}$ (SLC) | Speedup         | Boundary Match |
+| :----------------------------- | :------------- | :--------------- | :-------------------- | :-------------- | :------------- |
+| **Numba `@njit` (`eo=2`)**     | **0.46 µs**    | **$10.3\times$** | **0.176 ms**          | **$4.0\times$** | ✅ 2nd-order   |
+| **Numba `@njit` (`eo=1`)**     | **0.47 µs**    | **$10.1\times$** | **0.174 ms**          | **$4.1\times$** | ✅ Exact       |
+| **Numba `prange` (6 threads)** | 3.61 µs        | $1.3\times$      | 0.368 ms              | $1.9\times$     | ✅ Exact       |
+| **JAX `@jit` (`float64`)**     | 5.00 µs        | $0.95\times$     | 0.379 ms              | $1.9\times$     | ✅ Exact       |
+| **NumPy `ufunc` (`out=`)**     | 1.81 µs        | $2.6\times$      | 0.391 ms              | $1.8\times$     | ✅ Exact       |
+| **Numba `@guvectorize`**       | 2.80 µs        | $1.7\times$      | 0.441 ms              | $1.6\times$     | ✅ Exact       |
+| **`np.convolve`**              | 1.73 µs        | $2.7\times$      | 0.588 ms              | $1.2\times$     | ❌ Zero-padded |
+| **NumPy slicing**              | 1.84 µs        | $2.6\times$      | 0.662 ms              | $1.1\times$     | ✅ Exact       |
+| **`np.gradient` (baseline)**   | 4.73 µs        | $1.0\times$      | 0.706 ms              | $1.0\times$     | Baseline       |
+| **Numba `@stencil`**           | 0.61 µs        | $7.7\times$      | 0.910 ms              | $0.8\times$     | ✅ Exact       |
+| **SciPy `convolve1d`**         | 3.90 µs        | $1.2\times$      | 2.434 ms              | $0.3\times$     | ❌ Zero-padded |
+
+At $N = 1,000,000$, the input `y` (8 MB) and output `out` (8 MB) total **16 MB**,
+fitting comfortably inside the M2 Pro's **24 MB System Level Cache (SLC)**. A single
+Avalanche P-core running `deriv_numba` finishes in **0.174 ms**—an effective logical
+throughput of **92.1 GB/s**. Every multi-threaded option (`prange`, JAX) loses here
+because thread synchronization overhead exceeds 174 µs of SLC-resident compute.
+
+### DRAM-Bound Regime (100 Million Points)
+
+| Implementation                 | $N = 100\text{M}$ Time | Speedup vs `np.gradient` | Logical Bandwidth ($16\text{ B/el}$) |
+| :----------------------------- | :--------------------- | :----------------------- | :----------------------------------- |
+| **Numba `prange` (6 threads)** | **53.4 ms**            | **$5.1\times$**          | **30.0 GB/s** (~45 GB/s physical)    |
+| **JAX `@jit` (`float64`)**     | 63.1 ms                | $4.3\times$              | 25.4 GB/s                            |
+| **Numba `@njit` (1 thread)**   | 110.8 ms               | $2.4\times$              | 14.4 GB/s                            |
+| **Numba `@guvectorize`**       | 116.6 ms               | $2.3\times$              | 13.7 GB/s (ran on 1 thread!)         |
+| **`np.convolve`**              | 128.5 ms               | $2.1\times$              | 12.5 GB/s (broken edges)             |
+| **Numba `@stencil`**           | 154.6 ms               | $1.7\times$              | 10.4 GB/s                            |
+| **NumPy `ufunc` (`out=`)**     | 163.5 ms               | $1.7\times$              | 9.8 GB/s                             |
+| **NumPy slicing**              | 267.4 ms               | $1.0\times$              | 6.0 GB/s                             |
+| **`np.gradient` (baseline)**   | 270.3 ms               | $1.0\times$              | 5.9 GB/s                             |
+| **SciPy `convolve1d`**         | 376.6 ms               | $0.7\times$              | 4.2 GB/s                             |
+
+## Why the Speedup Hits a Wall
+
+Central difference has rock-bottom **arithmetic intensity**:
+
+$$\text{Arithmetic Intensity} = \frac{2 \text{ FLOPs}}{16 \text{ logical bytes}} = 0.125 \text{ FLOPs/byte}$$
+
+For each `float64` element, the CPU performs one subtraction and one multiplication (2
+FLOPs) for every 8 bytes read from `y` and 8 bytes written to `out`. On standard
+write-allocate CPU caches without non-temporal streaming stores, writing a fresh cache
+line in `out` also triggers a **Read-For-Ownership (RFO)** fetch from DRAM first,
+bumping actual physical bus traffic to **24 bytes per element** (2.4 GB for 100M
+points).
+
+Once $N = 100,000,000$ spills out of the 24 MB SLC into main DRAM, two things happen at
+once:
+
+1. **Unfused NumPy falls off a cliff**: Inside SLC ($N = 1\text{M}$), `np.gradient`
+   sustained 22.7 GB/s of logical throughput because its two 8 MB temporary buffers
+   stayed warm in cache. At $N = 100\text{M}$, each 800 MB temporary buffer blows past
+   SLC and spills all the way out to main RAM, forcing three full DRAM round-trips and
+   dragging effective throughput down to **5.9 GB/s**.
+2. **Fused kernels hit the memory bus ceiling**: A single P-core running `@njit` spends
+   most of its cycles waiting on outstanding cache-line fills (~14.4 GB/s logical).
+   Spreading the loop across 6 P-cores with `numba.prange` queues enough concurrent
+   memory requests to push **30.0 GB/s logical (~45 GB/s physical)** in **53.4 ms**.
+   Past that point, no instruction-level trick in Python, C++, or assembly will move the
+   needle further without changing how the surrounding pipeline lays out memory—better
+   yet, fusing the derivative directly into whatever PDE step or curve consumer reads it
+   next so the array never materializes in DRAM at all.
+
+## Which One Should You Ship?
+
+- **Zero new dependencies**: Replace `(y[2:] - y[:-2]) * inv_2dx` with `np.subtract(...,
+  out=out[1:-1])` and in-place `*=`. Two lines of pure NumPy cut heap churn and give you
+  a **$1.7\times\text{–}2.6\times$ speedup** across every array size.
+- **Repeated calls on curves and grids up to ~1M points**: Use single-threaded
+  `deriv_numba_eo2` (`@njit(fastmath=True, cache=True)` with three-point second-order
+  boundaries). You get **$4\times\text{–}10\times$ lower latency** and exact quadratic
+  boundary behavior without waking a thread pool.
+- **Arrays past 10M points**: Use `numba.prange` (not `@guvectorize("(n),()->(n)")`,
+  which stays single-threaded on 1D inputs!) or `@jax.jit` with `jax_enable_x64=True`.
+- **Skip `convolve` and `convolve1d` for differentiation**: Neither padding mode
+  produces valid derivatives at the endpoints, and neither beats a five-line compiled
+  loop.

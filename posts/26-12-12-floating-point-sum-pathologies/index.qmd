@@ -1,13 +1,17 @@
 ---
-categories: [Performance, Python Recipes]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Performance]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "Why np.sum() and built-in sum() drop precision on real-world numerical sequences, 5 verified floating-point pathologies, and how to build an exact compensated bucket accumulator in Numba."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Catastrophic Cancellation: 5 Ways to Break Floating-Point Summation in Python"
 toc-depth: 2
 ---
+
+![IEEE-754 exponent buckets arranged in a logarithmic staircase for compensated summation](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Summing ten million floating-point numbers in Python can silently return `0.0`
 when the mathematically exact total is `10,000,000.0`:
@@ -130,7 +134,7 @@ payload.
 What happens when two large numbers cancel down to their Unit in the Last Place?
 
 At $10^{16}$, the ULP is $2.0$. Construct a sequence where $10^{16} + 2.0$,
-$-10^{16}$, and $-2.0$ cancel out, alongside a tiny payload of $10^{-5}$:
+$-10^{16}$, and $-2.0$ cancel, alongside a tiny payload of $10^{-5}$:
 
 ```python
 def generate_precision_annihilator(n: int = 2_500_000) -> np.ndarray:
@@ -197,7 +201,7 @@ negative, alongside a payload of $1000\pi \approx 3141.592653589793$.
 
 When shuffled, intermediate additions between $10^{70}$ and $10^{99}$ incur roundoff
 errors that dwarf the smaller terms. When the negative counterparts arrive, the
-accumulated roundoff does not cancel out.
+accumulated roundoff does not cancel.
 
 The results are striking:
 

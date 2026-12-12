@@ -1,13 +1,17 @@
 ---
-categories: [Financial Markets, Python Recipes]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Python Recipes]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "Why SWIG-generated C++ bindings lack static typing, how to build a PEP 561 typed shim around QuantLib, and the reality of stubgen and MonkeyType for C extensions."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Type-Safe QuantLib: Adding PEP 561 Stub Shims to SWIG C++ Extensions"
 toc-depth: 2
 ---
+
+![Translucent type-checking adapter shim bridging a C++ pricing engine and Python modules](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Quantitative finance relies heavily on high-performance C++ pricing libraries—most
 notably [QuantLib](https://www.quantlib.org/) and Acadia's Open Source Risk Engine
@@ -55,7 +59,7 @@ ql_shim/
 The empty `py.typed` file tells PEP 561-compliant type checkers that this package
 provides inline type information.
 
-### The Runtime Layer (`__init__.py`)
+### The Runtime Re-Export Layer
 
 Python executes `__init__.py` at runtime. It imports the compiled objects from
 the untyped third-party library and exposes them through `__all__`:
@@ -101,7 +105,7 @@ __all__ = [
 ]
 ```
 
-### The Static Type Layer (`__init__.pyi`)
+### The Static Type Stub Layer
 
 Type checkers look for `__init__.pyi`. When present, they read the stub file and
 completely ignore `__init__.py`.
@@ -225,7 +229,7 @@ Two architectural details in this stub require attention:
 Writing stubs by hand for thousands of QuantLib classes is tedious. Can existing
 tooling generate them automatically?
 
-### Static Scraping with `stubgen`
+### Static Scraping with Mypy Stubgen
 
 `stubgen` (shipped with `mypy`) can inspect compiled C extensions and SWIG modules:
 
@@ -249,7 +253,7 @@ class Date:
 `Incomplete`. It provides a useful catalog of class and method names, but it does
 not provide parameter type safety.
 
-### Why `MonkeyType` Cannot Trace C Extensions
+### Why Runtime Call Tracers Cannot Inspect C Extensions
 
 A common suggestion is using runtime tracers like
 [`MonkeyType`](https://github.com/Instagram/MonkeyType) to record concrete types
@@ -363,11 +367,11 @@ Now consider what happens when a developer mistakenly passes a standard Python
 
 ```python
 # bad_call.py
-import datetime
+import datetime as dt
 import ql_shim as ql
 from pricing import price_european_call
 
-today = datetime.date(2015, 5, 8)
+today = dt.date(2015, 5, 8)
 maturity = ql.Date(15, 1, 2016)
 
 price = price_european_call(

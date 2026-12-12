@@ -1,13 +1,17 @@
 ---
 categories: [Python Recipes]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "Why brittle mock assertions ruin test suites, how boundary spies and Syrupy stabilize snapshot tests, and the mechanics and limits of runtime class swizzling."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Pragmatic Test Doubles: Boundary Spies, Syrupy Snapshots, and Runtime Class Swizzling"
 toc-depth: 2
 ---
+
+![Service module emitting traces through boundary spy lenses into snapshots](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 Most unit test suites that rely heavily on `unittest.mock` end up failing for the wrong
 reasons. You refactor an internal helper function, rename a private variable, or change
@@ -62,7 +66,7 @@ argument structure:
 from unittest.mock import MagicMock
 
 mock_db = MagicMock()
-mock_db.savve({"bad": "data"})  # Typo in method name succeeds silently!
+mock_db.save_record({"bad": "data"})  # Wrong method name succeeds silently!
 ```
 
 Even worse, writing hand-rolled assertions like:
@@ -75,7 +79,7 @@ assert mock_mailer.send.call_args[0][1] == "Order Confirmed"
 
 creates tedious, brittle boilerplate that discourages writing deep integration tests.
 
-## 2. Spying on the Boundary with `wraps=`
+## 2. Spying on the Boundary by Wrapping Real Instances
 
 Instead of substituting external dependencies with hollow mock objects, use **Spies**. A
 spy wraps a real instance: it executes the real code, but records calls and arguments as
@@ -110,7 +114,7 @@ def test_order_side_effects() -> None:
     assert spy_mailer.send.called
 ```
 
-### Signature Validation Mechanics: How `wraps=` Behaves
+### Signature Validation Mechanics on Wrapped Spies
 
 It is important to understand how `MagicMock(wraps=...)` enforces signatures:
 
@@ -271,7 +275,7 @@ generates a clean, deterministic Amber snapshot:
 # ---
 ```
 
-## 4. The Last Resort: Runtime Class Swizzling (`__class__` Mutation)
+## 4. The Last Resort: Runtime Class Swizzling
 
 What happens when you cannot inject a spy through the constructor?
 

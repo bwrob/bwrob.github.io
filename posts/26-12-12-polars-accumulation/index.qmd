@@ -1,13 +1,17 @@
 ---
-categories: [Data Science, Performance]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Data Science]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "Why list-of-dicts and Pydantic in loops destroy pipeline throughput, how columnar accumulation eliminates transposition overhead, and why Polars beats Pandas on memory."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Fast Data Accumulation in Python: Why Intermediate Structures Dictate DataFrame Performance"
 toc-depth: 2
 ---
+
+![Row records funneling into columnar buffers beside a geometric polar bear](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 When building DataFrames dynamically from event streams, API responses, or iterative
 simulations, the intermediate data structure you choose during accumulation dictates
@@ -164,7 +168,7 @@ both Polars and Pandas.
 Breaking down the profiling data reveals why several common Python optimization
 intuitions fail in practice.
 
-### Does `slots=True` on the Accumulator Actually Matter?
+### Do Dataclass Slots on the Accumulator Actually Matter?
 
 A common claim in Python performance guides is that decorating your accumulator with
 `@dataclass(slots=True, frozen=True)` yields massive memory savings by suppressing the
@@ -211,7 +215,7 @@ models in an inner data processing loop is an expensive misuse:
 immediately extract the validated fields as primitive scalars, and append them into a
 columnar accumulator.
 
-### The `TypedDict` Memory Trap
+### The Typed Dictionary Memory Trap
 
 A `TypedDict` is purely type-checker annotations over a standard CPython dictionary.
 At runtime:

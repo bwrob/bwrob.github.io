@@ -1,13 +1,17 @@
 ---
-categories: [Python Recipes, Data Science]
-date: "2026-11-10"
-date-modified: "2026-11-10"
+categories: [Python Recipes]
+date: "2026-12-12"
+date-modified: "2026-12-12"
 description: "How to handle schema evolution in distributed systems by building an automated, stepwise migration pipeline in Pydantic V2 using __init_subclass__."
 draft: true
 format-links: [html]
+image: cover.webp
 title: "Schema Evolution in Pydantic V2: Zero-Metaclass Model Migrations"
 toc-depth: 2
 ---
+
+![Three sequential schema blueprint cards evolving nested fields through a validation pipeline](cover.webp){width="98%"
+fig-align="center" .nolightbox}
 
 In distributed architectures, microservices, and event-driven systems, data schemas
 are never static. You might start with `UserV1` containing `{"id": 1, "name": "Alice"}`.
@@ -27,7 +31,7 @@ Pydantic models.
 
 ## 1. The Metaclass Trap and PEP 487
 
-The natural instinct for Python developers designing a model registry is to reach for a
+The first instinct for Python developers designing a model registry is to reach for a
 custom metaclass:
 
 ```python
@@ -67,7 +71,7 @@ string `""`. For `IPv4AddressV1`, it returns `"IP"`.
 Relying on class name string manipulation is dangerous. Instead, require an explicit
 `family` keyword argument (like `family="user"`) directly in the class definition.
 
-## 2. The `ClassVar` Trap: Why Round-Trips Break
+## 2. The Class Variable Trap: Why Round-Trips Break
 
 When designing a versioned base model, where should `schema_version` live? A common
 initial thought is to declare it as a `ClassVar`:
@@ -85,7 +89,7 @@ class UserV1(BaseModel):
 
 This creates two serious bugs:
 
-### Bug A: Validation Explodes Under `extra="forbid"`
+### Bug A: Validation Explodes When Extra Inputs Are Forbidden
 
 Because `ClassVar` tells Pydantic that `schema_version` is purely a class attribute and
 not a model field, incoming payloads containing `{"schema_version": 1, ...}` are treated
@@ -141,7 +145,7 @@ Now, incoming unversioned payloads receive the default version, payloads carryin
 correct version pass validation, mismatched versions fail fast, and `model_dump()`
 preserves `schema_version` in exports.
 
-## 3. Implementing `VersionedBaseModel`
+## 3. Implementing the Versioned Base Model
 
 Here is the complete base class using `__init_subclass__` and an explicit model
 registry:
