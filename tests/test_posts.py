@@ -374,3 +374,37 @@ def test_bilingual_editions_share_structure(polish_path: Path) -> None:
         f"{rel}: structure drifted from index.qmd.\n  EN: {english}\n  PL: {polish}\n"
         "Mirror the structural change in both editions."
     )
+
+
+EXEC_PYTHON_CHUNK_RE = re.compile(
+    r"^\s*```\{python\}.*?^\s*```\s*$",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+@pytest.mark.parametrize(
+    "qmd_path",
+    _all_site_qmd_paths(),
+    ids=lambda p: str(p.relative_to(REPO_ROOT)),
+)
+def test_plotly_chunks_disable_bundled_mathjax(qmd_path: Path) -> None:
+    """Executed Plotly chunks must pass include_mathjax=False to avoid MathJax clash.
+
+    Plotly's NotebookRenderer (invoked by ``fig.show()`` and ``display(fig)``)
+    hardcodes ``include_mathjax="cdn"``, injecting a synchronous MathJax 3.2.2
+    ``tex-svg.min.js`` script that collides with Quarto's MathJax 4 ``tex-chtml.js``
+    and breaks every LaTeX formula on the page.
+    """
+    _, body = _split_document(qmd_path)
+    rel = qmd_path.relative_to(REPO_ROOT)
+    for chunk in EXEC_PYTHON_CHUNK_RE.findall(body):
+        if re.search(r"#\s*\|\s*eval:\s*false", chunk):
+            continue
+        if "plotly" not in chunk:
+            continue
+        assert "include_mathjax=False" in chunk, (
+            f"{rel}: executed Plotly chunk must render via "
+            "HTML(fig.to_html(full_html=False, include_plotlyjs='cdn', "
+            "include_mathjax=False)) so Plotly does not inject MathJax 3.2.2 over "
+            "Quarto's MathJax 4"
+        )

@@ -86,9 +86,12 @@ Always include descriptive alt text on the cover image embed right below frontma
 ## 4. Visuals, Interactive Charts & Components
 
 - **Dynamic Tabsets & Plotly**: Use `# | echo: false` and `# | output: asis` with
-  `IPython.display.Markdown` to emit `:::{.panel-tabset}` tabs dynamically. Avoid
-  hardcoding white plot backgrounds so charts remain legible in both Tokyo Night dark
-  mode and Deep Tech light mode.
+  `IPython.display.Markdown` to emit `:::{.panel-tabset}` tabs dynamically. Always
+  render Plotly figures with
+  `IPython.display.HTML(fig.to_html(full_html=False, include_plotlyjs="cdn", include_mathjax=False))`
+  (never `fig.show()` or `display(fig)`, which inject MathJax 3.2.2 and break Quarto's
+  MathJax 4 LaTeX typesetting). Avoid hardcoding white plot backgrounds so charts remain
+  legible in both Tokyo Night dark mode and Deep Tech light mode.
 - **Mermaid Diagrams**:
   - In `.qmd` pages, use executable ```` ```{mermaid} ```` cells (supports
     `%%| fig-width: 6.5`). `css/styles.css` themes nodes, clusters, and edge labels for

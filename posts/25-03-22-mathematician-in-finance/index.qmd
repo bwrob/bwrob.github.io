@@ -93,7 +93,7 @@ Curve is.
 import json
 from pathlib import Path
 
-from IPython.display import Markdown, display
+from IPython.display import HTML, Markdown, display
 import plotly.graph_objects as go
 from pydantic import BaseModel
 
@@ -124,7 +124,7 @@ all_skills = tuple(sorted(all_skills, reverse=True))
 tabs = all_skills
 display(Markdown(":::{.panel-tabset}"))
 
-for job_title, data in job_skills.items():
+for idx, (job_title, data) in enumerate(job_skills.items()):
     display(Markdown("\n"))
     display(Markdown(f"### {job_title}"))
     display(Markdown("\n"))
@@ -148,7 +148,15 @@ for job_title, data in job_skills.items():
         width=600,
     )
 
-    display(fig)
+    display(
+        HTML(
+            fig.to_html(
+                full_html=False,
+                include_plotlyjs="cdn" if idx == 0 else False,
+                include_mathjax=False,
+            )
+        )
+    )
 
 display(Markdown(":::"))
 ```
