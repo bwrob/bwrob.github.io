@@ -44,7 +44,19 @@
         taplo = { git = "https://github.com/tamasfe/taplo.git", tag = "release-taplo-cli-0.10.0", marker = "sys_platform == 'linux' and (platform_machine == 'aarch64' or platform_machine == 'arm64')" }
 
 [tool.poe]
-    include = "poe_tasks.toml"
+    executor = { type = "uv" }
+    include = [
+        "poe_tasks.toml",
+        "dashboards/jobs_panel/poe_tasks.toml",
+        "scripts/poe_tasks.toml",
+        ".agents/poe_tasks.toml",
+        "tests/poe_tasks.toml",
+    ]
+
+    [tool.poe.env]
+        PYTHONUTF8                = "1"
+        PYTHONWARNDEFAULTENCODING = "1"
+        QUARTO_PYTHON             = ".venv/bin/python"
 
 [tool.pytest.ini_options]
     addopts              = "-q -ra --durations=3 --import-mode=importlib --strict-config --strict-markers"

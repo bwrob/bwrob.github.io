@@ -97,8 +97,25 @@ def _resolve_unchecked(
     return kept
 
 
+def _merge_same_day(jobs: list[Job], previous: Source | None, today: str) -> list[Job]:
+    """Combine listings discovered across runs on the same UTC day."""
+    if previous is None or previous["checked"][:10] != today:
+        return jobs
+    by_key: dict[str, Job] = {_job_key(job): job for job in jobs}
+    for old in previous["jobs"]:
+        key = _job_key(old)
+        if key not in by_key:
+            by_key[key] = {**old}
+    return list(by_key.values())
+
+
 def _refresh(
-    name: str, adapter: Callable[[], list[Job]], previous: Source | None, now: str
+    name: str,
+    adapter: Callable[[], list[Job]],
+    previous: Source | None,
+    now: str,
+    *,
+    merge_same_day: bool = True,
 ) -> tuple[Source, bool]:
     """Fetch one board, stamped with the run's single UTC timestamp.
 
@@ -107,11 +124,7 @@ def _refresh(
     try:
         with board_budget(BOARD_BUDGET_SECONDS):
             fetched = adapter()
-        jobs = sorted(
-            _resolve_unchecked(name, fetched, previous),
-            key=lambda job: (job["updated"], job["title"]),
-            reverse=True,
-        )
+        resolved = _resolve_unchecked(name, fetched, previous)
     except SOURCE_ERRORS as error:
         LOGGER.warning("%s refresh failed: %s", name, error)
         stale: Source = (
@@ -120,7 +133,14 @@ def _refresh(
             else Source(jobs=[], checked="", stale=True)
         )
         return stale, is_transient(error)
-    _carry_first_seen(jobs, previous, now[:10])
+    today = now[:10]
+    merged = _merge_same_day(resolved, previous, today) if merge_same_day else resolved
+    jobs = sorted(
+        merged,
+        key=lambda job: (job["updated"], job["title"]),
+        reverse=True,
+    )
+    _carry_first_seen(jobs, previous, today)
     # First-seen dates are only meaningful from the first run that recorded them.
     tracked_since = (previous or {}).get("tracked_since") or now
     fresh = Source(jobs=jobs, checked=now, stale=False, tracked_since=tracked_since)
@@ -128,11 +148,23 @@ def _refresh(
 
 
 def _refresh_all(
-    names: list[str], last: dict[str, Source], now: str, *, workers: int
+    names: list[str],
+    last: dict[str, Source],
+    now: str,
+    *,
+    workers: int,
+    merge_same_day: bool = True,
 ) -> dict[str, tuple[Source, bool]]:
     with ThreadPoolExecutor(max_workers=workers) as pool:
         pending = {
-            name: pool.submit(_refresh, name, ADAPTERS[name], last.get(name), now)
+            name: pool.submit(
+                _refresh,
+                name,
+                ADAPTERS[name],
+                last.get(name),
+                now,
+                merge_same_day=merge_same_day,
+            )
             for name in names
         }
         return {name: future.result() for name, future in pending.items()}
@@ -247,11 +279,15 @@ def main(
     last: dict[str, Source] = {}
     if previous is not None and previous.is_file() and previous.stat().st_size:
         last = json.loads(previous.read_text(encoding="utf-8"))
-    results = _refresh_all(list(ADAPTERS), last, now, workers=4)
+    results = _refresh_all(
+        list(ADAPTERS), last, now, workers=4, merge_same_day=not unfiltered
+    )
     if retry := [name for name, (_, transient) in results.items() if transient]:
         typer.echo(f"Trying again in {RETRY_PASS_DELAY_SECONDS} s: {', '.join(retry)}")
         time.sleep(RETRY_PASS_DELAY_SECONDS)
-        results |= _refresh_all(retry, last, now, workers=2)
+        results |= _refresh_all(
+            retry, last, now, workers=2, merge_same_day=not unfiltered
+        )
     snapshot = {name: source for name, (source, _) in results.items()}
     if verdicts is not None and not unfiltered:
         save_verdicts(verdicts, known_verdicts, now)

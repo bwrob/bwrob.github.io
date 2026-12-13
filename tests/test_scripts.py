@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
+import tomllib
 from pathlib import Path
 
 from PIL import Image
+from poethepoet.config import PoeConfig
 from typer.testing import CliRunner
 
 from assets.logo import generate_logos
@@ -125,3 +128,34 @@ def test_select_renderable_maps_changes_to_published_pages(tmp_path: Path) -> No
         Path("posts/26-01-01-demo/index.qmd"),
         Path("teaching/course/lesson/index.qmd"),
     ]
+
+
+def test_poe_discovers_all_subfolder_task_files() -> None:
+    """Every poe_tasks.toml is included in pyproject.toml and loaded by Poe."""
+    ignored_roots = {".venv", ".venv-omarchy", "_site", "_freeze", ".temp"}
+    task_files = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in REPO_ROOT.rglob("poe_tasks.toml")
+        if path.relative_to(REPO_ROOT).parts[0] not in ignored_roots
+    }
+
+    pyproject = tomllib.loads(
+        (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    includes = pyproject["tool"]["poe"]["include"]
+    included_paths = {
+        entry["path"] if isinstance(entry, dict) else entry for entry in includes
+    }
+    assert task_files <= included_paths
+
+    config = PoeConfig()
+    asyncio.run(config.load(REPO_ROOT))
+    names = set(config.task_names)
+    assert {
+        "code-quality",
+        "build-jobs-panel",
+        "refresh-jobs",
+        "render-changed",
+        "check-skills",
+        "test",
+    } <= names

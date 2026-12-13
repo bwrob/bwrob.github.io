@@ -69,7 +69,8 @@ Always include descriptive alt text on the cover image embed right below frontma
   routine cleanup (`uv run poe clean` preserves it).
 
 - **Hermetic interpreter**: Always render via `uv run` with
-  `QUARTO_PYTHON=.venv/bin/python` (preconfigured in `poe_tasks.toml`) so Quarto uses
+  `QUARTO_PYTHON=.venv/bin/python` (preconfigured in `pyproject.toml` under
+  `[tool.poe.env]`) so Quarto uses
   the locked Python 3.13 environment rather than host Python.
 
 - **Data file paths in `{python}` cells**: Support both post-directory and repo-root

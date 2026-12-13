@@ -822,3 +822,129 @@ def test_render_produces_complete_html_and_valid_rss_feed(
     assert rss_root.tag == "rss"
     items = rss_root.findall("./channel/item")
     assert len(items) == 1
+
+
+def test_same_day_runs_merge_into_set_union() -> None:
+    """Two runs on the same UTC day accumulate all discovered positions."""
+    today = "2026-12-13"
+    job_a = _job("https://example.com/a", title="Quant A", category="Quant")
+    job_a["first_seen"] = "2026-12-10"
+    job_b_old = _job("https://example.com/b", title="Quant B", category="Quant")
+    job_b_old["first_seen"] = "2026-12-12"
+    job_b_old["updated"] = "2026-12-12"
+    previous = _source([job_a, job_b_old], checked=f"{today}T04:17:00+00:00")
+    snapshot_before = [dict(job) for job in previous["jobs"]]
+
+    job_b_new = _job(
+        "https://example.com/b", title="Quant B Updated", category="Risk modelling"
+    )
+    job_b_new["updated"] = today
+    job_c = _job("https://example.com/c", title="Quant C", category="Quant")
+
+    source, transient = refresh._refresh(
+        "Example", lambda: [job_b_new, job_c], previous, f"{today}T16:00:00+00:00"
+    )
+    assert transient is False
+    assert source["stale"] is False
+    by_url = {job["url"]: job for job in source["jobs"]}
+    assert set(by_url) == {
+        "https://example.com/a",
+        "https://example.com/b",
+        "https://example.com/c",
+    }
+    assert by_url["https://example.com/a"]["first_seen"] == "2026-12-10"
+    assert by_url["https://example.com/b"]["title"] == "Quant B Updated"
+    assert by_url["https://example.com/b"]["category"] == "Risk modelling"
+    assert by_url["https://example.com/b"]["first_seen"] == "2026-12-12"
+    assert by_url["https://example.com/c"]["first_seen"] == today
+    assert [dict(job) for job in previous["jobs"]] == snapshot_before
+
+
+def test_same_day_merge_deduplicates_pwc_requisitions() -> None:
+    """Same-day PwC postings sharing a requisition ID do not duplicate."""
+    today = "2026-12-13"
+    workday_job = _job(
+        "https://pwc.wd3.myworkdayjobs.com/Global_Experienced_Careers/job/"
+        "Warszawa/Risk-Consultant_660073WD-1",
+        category="Risk modelling",
+    )
+    workday_job["employer"] = "PwC"
+    workday_job["first_seen"] = "2026-12-11"
+    previous = _source([workday_job], checked=f"{today}T04:17:00+00:00")
+
+    portal_job = _job(
+        "https://kariera.pwc.pl/pl/pl/job/660073WD",
+        category="Risk modelling",
+    )
+    portal_job["employer"] = "PwC"
+
+    source, _ = refresh._refresh(
+        "PwC", lambda: [portal_job], previous, f"{today}T12:00:00+00:00"
+    )
+    assert len(source["jobs"]) == 1
+    assert source["jobs"][0]["url"] == "https://kariera.pwc.pl/pl/pl/job/660073WD"
+    assert source["jobs"][0]["first_seen"] == "2026-12-11"
+
+
+def test_next_day_run_does_not_carry_closed_positions() -> None:
+    """Positions missing on a later UTC day are not carried over."""
+    job_a = _job("https://example.com/a", title="Quant A", category="Quant")
+    job_b = _job("https://example.com/b", title="Quant B", category="Quant")
+    previous = _source([job_a, job_b], checked="2026-12-12T04:17:00+00:00")
+
+    source, _ = refresh._refresh(
+        "Example", lambda: [job_b], previous, "2026-12-13T04:17:00+00:00"
+    )
+    assert [job["url"] for job in source["jobs"]] == ["https://example.com/b"]
+
+
+def test_same_day_stale_run_between_fresh_runs_preserves_union() -> None:
+    """A failed run between two same-day fresh runs preserves earlier positions."""
+    today = "2026-12-13"
+    job_a = _job("https://example.com/a", title="Quant A", category="Quant")
+    job_b = _job("https://example.com/b", title="Quant B", category="Quant")
+    job_c = _job("https://example.com/c", title="Quant C", category="Quant")
+
+    run1, _ = refresh._refresh(
+        "Example", lambda: [job_a, job_b], None, f"{today}T04:17:00+00:00"
+    )
+
+    def broken() -> list[Job]:
+        msg = "temporary failure"
+        raise TimeoutError(msg)
+
+    run2, transient = refresh._refresh(
+        "Example", broken, run1, f"{today}T10:00:00+00:00"
+    )
+    assert transient is True
+    assert run2["stale"] is True
+
+    run3, _ = refresh._refresh(
+        "Example", lambda: [job_b, job_c], run2, f"{today}T16:00:00+00:00"
+    )
+    assert run3["stale"] is False
+    assert {job["url"] for job in run3["jobs"]} == {
+        "https://example.com/a",
+        "https://example.com/b",
+        "https://example.com/c",
+    }
+
+
+def test_unfiltered_mode_disables_same_day_merge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Review mode (--unfiltered) reports only the current run's listings."""
+    today = refresh.datetime.now(refresh.UTC).date().isoformat()
+    job_a = _job("https://example.com/a", title="Quant A", category="Quant")
+    job_b = _job("https://example.com/b", title="Quant B", category="Quant")
+    previous_path = tmp_path / "previous.json"
+    previous_path.write_text(
+        json.dumps({"A": _source([job_a], checked=f"{today}T04:17:00+00:00")}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(refresh, "ADAPTERS", {"A": lambda: [job_b]})
+    output = tmp_path / "unfiltered.json"
+    refresh.main(output, previous=previous_path, unfiltered=True)
+    snapshot = json.loads(output.read_text(encoding="utf-8"))
+    assert [job["url"] for job in snapshot["A"]["jobs"]] == ["https://example.com/b"]

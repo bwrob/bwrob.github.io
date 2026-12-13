@@ -63,8 +63,9 @@ previous_archive=${JOBS_PANEL_SNAPSHOTS:-$output/public/snapshots}
 if [ -d "$previous_archive" ]; then
   cp -- "$previous_archive"/????-??-??.json "$archive/" 2>/dev/null || true
 fi
-# Name the file by the run's own UTC date (the newest fresh "checked" stamp),
-# so reruns on the same day overwrite it: the latest snapshot wins.
+# Name the file by the run's own UTC date (the newest fresh "checked" stamp).
+# Reruns on the same day update that day's snapshot with the union of
+# positions discovered on that day (merged by refresh.py).
 # A reuse run fetched nothing, so it leaves the archive as it is.
 if [ "$reuse" = 0 ]; then
 snapshot_day=$(uv run --locked python -c '

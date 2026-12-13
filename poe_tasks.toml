@@ -1,14 +1,5 @@
-[executor]
-    type = "uv"
-
-[env]
-    PYTHONUTF8                = "1"
-    PYTHONWARNDEFAULTENCODING = "1"
-    QUARTO_PYTHON             = ".venv/bin/python"
-
-    # --------------------------------------------------------------------------
-    # Quality: Formatting, Linting, Static Typing & Security
-    # --------------------------------------------------------------------------
+# Quality: Formatting, Linting, Static Typing & Security
+# --------------------------------------------------------------------------
 
 [tasks.lint]
     cmd  = "ruff check ."
@@ -91,14 +82,6 @@
     help     = "Show every Vale alert, including passive-voice suggestions, for editing"
     sequence = [ "_vale_ensure", "_vale_all" ]
 
-[tasks.check-skills]
-    cmd  = "python scripts/check_skills.py .agents/skills"
-    help = "Validate structural invariants and frontmatter of agent skills"
-
-[tasks.lint-ste]
-    cmd  = "python .agents/skills/asd-ste100/scripts/ste-lint.py .agents/skills"
-    help = "Lint agent skills against ASD-STE100 structural rules"
-
 [tasks._check_image_formats]
     cmd  = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'"
     help = "Verify all post and asset images are WebP format"
@@ -139,15 +122,7 @@
     ]
 
     # --------------------------------------------------------------------------
-    # Testing
-    # --------------------------------------------------------------------------
-
-[tasks.test]
-    cmd  = "pytest"
-    help = "Run the offline test suite"
-
-    # --------------------------------------------------------------------------
-    # Site, Media & Quant Jobs Watch
+    # Site Preview & Publishing
     # --------------------------------------------------------------------------
 
 [tasks._hap_preview]
@@ -161,26 +136,6 @@
 [tasks._report_host]
     cmd  = "echo 'http://localhost:3333/'"
     help = "Print the local preview URL"
-
-[tasks.optimize-image]
-    cmd  = "python scripts/optimize_image.py"
-    help = "Convert and compress images to WebP format"
-
-[tasks.render-changed]
-    cmd  = "python scripts/render_changed.py"
-    help = "Render every Quarto page changed vs origin/quarto-main (catches freeze re-execution failures before CI)"
-
-[tasks.render-pdf]
-    cmd  = "python scripts/render_post_pdf.py"
-    help = "Render a blog post or curriculum document to PDF in the assets directory"
-
-[tasks.build-jobs-panel]
-    cmd  = "bash dashboards/jobs_panel/build.sh"
-    help = "Build the static Quant Jobs Watch dashboard for GitHub Pages"
-
-[tasks.review-jobs]
-    cmd  = "python -m scripts.quant_jobs.refresh --unfiltered /tmp/jobs-unfiltered.json"
-    help = "Fetch every board without filtering, to review the quant heuristics"
 
 [tasks.preview]
     help     = "Preview quarto site locally and report local host URL"

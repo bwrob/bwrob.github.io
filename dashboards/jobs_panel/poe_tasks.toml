@@ -1,0 +1,21 @@
+[tasks.build-jobs-panel]
+    cmd  = "bash dashboards/jobs_panel/build.sh"
+    help = "Build the static Quant Jobs Watch dashboard for GitHub Pages"
+
+[tasks.refresh-jobs]
+    args = [
+        { name = "output", default = ".temp/jobs.json", positional = true, help = "Destination for the JSON snapshot" },
+        { name = "previous", options = [
+            "--previous",
+        ], default = ".temp/jobs.json", help = "Previously published snapshot" },
+        { name = "verdicts", options = [
+            "--verdicts",
+        ], default = ".temp/verdicts.json", help = "Cached description verdicts JSON" },
+    ]
+    cmd = "uv run --locked --with playwright==1.65.2 python -m scripts.quant_jobs.refresh ${output} --previous ${previous} --verdicts ${verdicts}"
+    executor = { type = "simple" }
+    help = "Run Quant Jobs Watch position discovery into .temp/jobs.json"
+
+[tasks.review-jobs]
+    cmd  = "python -m scripts.quant_jobs.refresh --unfiltered /tmp/jobs-unfiltered.json"
+    help = "Fetch every board without filtering, to review the quant heuristics"

@@ -9,8 +9,12 @@ engineering, data systems, and quantitative computing blog built with Quarto.
 - **Runtime & Environment**: Python 3.13 managed via [`uv`](https://docs.astral.sh/uv/).
   Always run commands inside the hermetic environment with `uv run <command>` or
   `uv run poe <task>`. Store temporary or scratch files in `.temp/`.
-- **Task Runner**: [Poe the Poet](https://poethepoet.natn.io/) (`poe_tasks.toml`).
-  Always use `uv run poe <task>` (inspect available tasks with `uv run poe --help`):
+- **Task Runner**: [Poe the Poet](https://poethepoet.natn.io/), configured in
+  `pyproject.toml` (`[tool.poe].include`) to gather tasks from root `poe_tasks.toml`
+  and subsystem `poe_tasks.toml` files (`dashboards/jobs_panel/`, `scripts/`,
+  `.agents/`, `tests/`). Place new subsystem tasks in the relevant subfolder's
+  `poe_tasks.toml` and register it in `pyproject.toml` (see the `poe` skill). Always
+  use `uv run poe <task>` (inspect available tasks with `uv run poe --help`):
   - `poe fix`: Auto-fixes formatting and lint issues (`ruff`, `taplo`, `rumdl`,
     `prettier` via `prek`). Re-read files modified by `poe fix` or `prek` before
     making further edits.
@@ -195,69 +199,13 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    career boards, Workday/ATS helpers, pacing/budget propagation, and heuristic tuning.
 9. **Controlled Technical English**: `asd-ste100` eliminates ambiguity in prompt
    instructions, tool descriptions, or procedural docs using ASD-STE100 rules.
+10. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
+    modular `poe_tasks.toml` files from relevant subfolders.
 
 ## 5. Quant Jobs Watch
 
-A daily tracker of Polish quant, risk, and actuarial job listings, published at
-`/quant-jobs-watch/`. It is not a Quarto page: `poe build-jobs-panel` builds it. Load
-the **`quant-jobs-adapter`** skill before editing `scripts/quant_jobs/` or
-`dashboards/jobs_panel/`.
-
-### Layout & Non-Obvious Couplings
-
-- `dashboards/jobs_panel/`: the page (`index.html` template, `panel.css`,
-  `panel.js`) and `build.sh`.
-  - **SCSS Palette Coupling**: `build.sh` extracts `palette.css` from
-    `css/theme-light.scss` and `css/theme-dark.scss` using
-    `sed -n '/^:root {$/,/^}$/p'`, and `index.html` shares Quarto's
-    `localStorage["quarto-color-scheme"]`. Preserve top-level `:root { ... }` block
-    markers and shared `--color-*` custom properties in both SCSS files.
-- `scripts/quant_jobs/adapters.py`: one adapter per board, plus the `ADAPTERS`
-  registry. Every key in `ADAPTERS` **must** also exist in `BOARDS` in `render.py` (add
-  recruitment/consulting firms to `INTERMEDIARIES` in `render.py` as well). Use
-  `ContextPool` (never raw `ThreadPoolExecutor`) so `board_budget` deadlines reach
-  worker threads, and use `_workday_request` (`curl` + `_workday_pace`) for Workday
-  clusters.
-- `scripts/quant_jobs/refresh.py`: the run loop. It fetches every board, keeps the
-  last good data when one fails, retries transient rate limits in a second pass, and
-  raises alerts for sources that look broken (`CI_BLOCKED` suppresses staleness alerts
-  for boards that block GitHub Actions runner IPs).
-- `scripts/quant_jobs/render.py` and `trends.py`: the page, the RSS feed, and the
-  Stats charts. Run them with `python -m scripts.quant_jobs.<module>`.
-
-### Reviewing the Heuristics
-
-`poe review-jobs` fetches every board without the quant filter and writes
-`/tmp/jobs-unfiltered.json`. Rejected listings get the category `Unmatched`, or
-`Excluded` when the not-quant title rule caught them. It never writes the published
-snapshot, so never deploy its output.
-
-### Data and History
-
-- Snapshots live only on `gh-pages`, under `quant-jobs-watch/public/`:
-  `jobs.json` is the latest, and `snapshots/YYYY-MM-DD.json` is one file per UTC day.
-  The deploy restores them before each build. Never rebuild without them.
-- A second run on the same UTC day overwrites that day's file: the latest wins.
-- `verdicts.json` sits next to `jobs.json`. It records what each listing's
-  description said, so each description is read once and not every day. A
-  verdict expires after 30 days. Any change to `adapters.py` clears the file.
-- `first_seen` is the date a listing first appeared. `tracked_since` is when a
-  source's history began. Listings already there on that day are baseline and never
-  count as New. Later listings count as New for a week from the date seen.
-- Trends are computed from the snapshots when the page is rendered.
-
-### Schedule
-
-GitHub runs schedules from the default branch, which is `quarto-main`. The
-workflow `.github/workflows/jobs-panel-refresh.yml` runs at 04:17 UTC and calls
-`deploy.yml`. A push to `quarto-main` rebuilds the page from the last
-`jobs.json` on `gh-pages` (`JOBS_PANEL_REUSE=1`): it fetches no board and writes no
-snapshot. Only the daily run fetches. A daily run goes red after publishing when a
-source looks broken.
-
-### Access Policy
-
-Read public career pages only. Respect `robots.txt`, send the QuantJobsWatch user
-agent, and never log in or get past bot protection. A site that blocks plain
-requests stays unfetched and shows as Unavailable. Use a browser only for sites
-that serve their listings to normal visitors.
+Quant Jobs Watch (`/quant-jobs-watch/`) is a standalone static tracker built by
+`poe build-jobs-panel`, not a Quarto page. Before editing `dashboards/jobs_panel/` or
+`scripts/quant_jobs/`, read
+[dashboards/jobs_panel/AGENTS.md](dashboards/jobs_panel/AGENTS.md) and load the
+**`quant-jobs-adapter`** skill.
