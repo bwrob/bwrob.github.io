@@ -26,6 +26,12 @@
       title="New quant jobs in Poland"
       href="./feed.xml"
     />
+    <link
+      rel="alternate"
+      type="application/json"
+      title="Quant Jobs in Poland (JSON)"
+      href="./api/jobs.json"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="bwrob.dev" />
     <meta property="og:title" content="Quant Jobs in Poland" />
@@ -43,8 +49,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="../css/styles.css" />
     <link rel="stylesheet" href="./palette.css" />
-    <link rel="stylesheet" href="./panel.css?v=ca4aa376fba5" />
-    <script type="module" src="./panel.js?v=ca4aa376fba5"></script>
+    <link rel="stylesheet" href="./panel.css?v=47343cfb403c" />
+    <script type="module" src="./panel.js?v=47343cfb403c"></script>
   </head>
   <body>
     <main class="quant-panel">
@@ -109,6 +115,16 @@
             tabindex="-1"
           >
             Fetch status
+          </button>
+          <button
+            id="api-tab"
+            type="button"
+            role="tab"
+            aria-controls="api"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            API
           </button>
         </div>
         <button id="copy-link" type="button">Copy filter link</button>
@@ -506,6 +522,79 @@
           </table>
         </div>
       </section>
+      <section
+        id="api"
+        role="tabpanel"
+        aria-labelledby="api-tab"
+        tabindex="0"
+      >
+        <div class="quant-api">
+          <h2>JSON API &amp; schema</h2>
+          <p>
+            Static, read-only JSON and RSS endpoints built alongside this page
+            for scripts and AI agents. No authentication is required, CORS is
+            enabled, and snapshots refresh daily around 04:17 UTC.
+          </p>
+          <div class="quant-fetch">
+            <table class="quant-api-table">
+              <thead>
+                <tr>
+                  <th scope="col">Endpoint</th>
+                  <th scope="col">Format</th>
+                  <th scope="col">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <a href="./api/jobs.json"><code>./api/jobs.json</code></a>
+                  </th>
+                  <td>JSON</td>
+                  <td>
+                    Full snapshot: summary counts, normalized open roles, and
+                    board fetch statuses.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="./api/jobs.schema.json"
+                      ><code>./api/jobs.schema.json</code></a
+                    >
+                  </th>
+                  <td>JSON Schema</td>
+                  <td>
+                    Draft 2020-12 schema describing every field and enum in
+                    <code>jobs.json</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="./api/index.json"><code>./api/index.json</code></a>
+                  </th>
+                  <td>JSON</td>
+                  <td>
+                    Machine-readable discovery manifest listing endpoints,
+                    content types, and refresh metadata.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="./feed.xml"><code>./feed.xml</code></a>
+                  </th>
+                  <td>RSS 2.0</td>
+                  <td>Up to 50 newest roles posted in the last 7 days.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Quick examples</h3>
+          <pre><code>curl -s https://bwrob.dev/quant-jobs-watch/api/jobs.json | jq '.summary'</code></pre>
+          <pre><code>import json, urllib.request
+
+data = json.load(urllib.request.urlopen("https://bwrob.dev/quant-jobs-watch/api/jobs.json"))
+print(data["summary"]["total_jobs"], len(data["jobs"]))</code></pre>
+        </div>
+      </section>
       <footer class="quant-footer">
         <h2>Sources &amp; data</h2>
         <p>
@@ -516,7 +605,8 @@
           JustJoin.it is an aggregator, so its offers appear only for employers
           without a board of their own. "Unavailable" means a source is listed
           but not fetched automatically. New listings are also available as an
-          <a href="./feed.xml">RSS feed</a>. Questions or removal requests:
+          <a href="./feed.xml">RSS feed</a>, and the full dataset is published as
+          <a href="./api/jobs.json">JSON</a>. Questions or removal requests:
           <a
             href="https://github.com/bwrob/bwrob.github.io/issues"
             target="_blank"

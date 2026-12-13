@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bwrob.dev/quant-jobs-watch/api/jobs.schema.json",
+  "title": "Quant Jobs in Poland API",
+  "description": "Schema for the daily static JSON snapshot at https://bwrob.dev/quant-jobs-watch/api/jobs.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema_version",
+    "title",
+    "description",
+    "url",
+    "json_url",
+    "feed_url",
+    "generated_at",
+    "updated_at",
+    "summary",
+    "jobs",
+    "sources"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URL of this JSON Schema document."
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Payload schema version."
+    },
+    "title": {
+      "type": "string",
+      "description": "Dataset title."
+    },
+    "description": {
+      "type": "string",
+      "description": "Dataset description."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "HTML dashboard URL."
+    },
+    "json_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URL of api/jobs.json."
+    },
+    "feed_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URL of the RSS 2.0 feed."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp when this file was rendered."
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Newest board check UTC timestamp, or null."
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "jobs": {
+      "type": "array",
+      "description": "Open listings sorted by title, employer, location.",
+      "items": {
+        "$ref": "#/$defs/Job"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "description": "Tracked employer and aggregator board statuses.",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    }
+  },
+  "$defs": {
+    "Summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_jobs",
+        "new_this_week",
+        "employers_with_jobs",
+        "sources_total",
+        "sources_current",
+        "sources_stale",
+        "sources_unavailable",
+        "by_category",
+        "by_source_type",
+        "by_career_stage",
+        "by_location",
+        "last_7_days"
+      ],
+      "properties": {
+        "total_jobs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total open listings in this snapshot."
+        },
+        "new_this_week": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Listings flagged as new within 7 days."
+        },
+        "employers_with_jobs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Distinct employers with at least one open role."
+        },
+        "sources_total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total configured boards."
+        },
+        "sources_current": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Boards with Current status."
+        },
+        "sources_stale": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Boards with Stale status."
+        },
+        "sources_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Boards with Unavailable status."
+        },
+        "by_category": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Listing counts keyed by role family."
+        },
+        "by_source_type": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "employers",
+            "agencies"
+          ],
+          "properties": {
+            "employers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "agencies": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "Counts split by direct employers vs agencies."
+        },
+        "by_career_stage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "early",
+            "regular",
+            "senior"
+          ],
+          "properties": {
+            "early": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "regular": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "senior": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "Counts split by inferred career stage."
+        },
+        "by_location": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Listing counts keyed by normalized city/country."
+        },
+        "last_7_days": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "added",
+            "closed"
+          ],
+          "properties": {
+            "added": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "closed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "7-day added/closed totals, or null without history."
+        }
+      }
+    },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "employer",
+        "source_board",
+        "source_type",
+        "category",
+        "career_stage",
+        "location",
+        "locations",
+        "posted_date",
+        "first_seen",
+        "date",
+        "is_new",
+        "url"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Job title."
+        },
+        "employer": {
+          "type": "string",
+          "description": "Employer name."
+        },
+        "source_board": {
+          "type": "string",
+          "description": "Tracked source board key."
+        },
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "employers",
+            "agencies"
+          ],
+          "description": "Direct employer or recruitment/consulting intermediary."
+        },
+        "category": {
+          "type": "string",
+          "description": "Classified quant/risk/markets role family."
+        },
+        "career_stage": {
+          "type": "string",
+          "enum": [
+            "early",
+            "regular",
+            "senior"
+          ],
+          "description": "Inferred seniority bucket."
+        },
+        "location": {
+          "type": "string",
+          "description": "Comma-separated normalized locations."
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of normalized locations."
+        },
+        "posted_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Board-published posting date (YYYY-MM-DD), or null."
+        },
+        "first_seen": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "UTC date first observed by the tracker, or null."
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "posted_date when available, otherwise first_seen."
+        },
+        "is_new": {
+          "type": "boolean",
+          "description": "True if listed within the last 7 days after tracking began."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Direct link to the job posting."
+        }
+      }
+    },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "board_url",
+        "status",
+        "job_count",
+        "checked_at",
+        "tracked_since"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Tracked source name."
+        },
+        "board_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Public careers page URL."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Current",
+            "Stale",
+            "Unavailable"
+          ],
+          "description": "Latest fetch status."
+        },
+        "job_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Matched open roles on the board, or null if unavailable."
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "UTC timestamp of last check, or null."
+        },
+        "tracked_since": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "UTC timestamp when tracking began, or null."
+        }
+      }
+    }
+  }
+}
