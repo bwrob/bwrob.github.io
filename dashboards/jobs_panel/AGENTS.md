@@ -14,11 +14,11 @@ and the **`poe`** skill (modular `poe_tasks.toml` conventions).
 Poe tasks for this subsystem live in `dashboards/jobs_panel/poe_tasks.toml` and are
 gathered by `pyproject.toml` (`[tool.poe].include`):
 
-| Command                       | Purpose                                                 |
-| :---------------------------- | :------------------------------------------------------ |
-| `uv run poe build-jobs-panel` | Run `build.sh`: fetch, snapshot, render HTML + RSS feed |
-| `uv run poe refresh-jobs`     | Run position discovery into `.temp/jobs.json` (no HTML) |
-| `uv run poe review-jobs`      | Run unfiltered fetch into `/tmp/jobs-unfiltered.json`   |
+| Command                       | Purpose                                                                                                                                     |
+| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| `uv run poe build-jobs-panel` | Run `build.sh`: fetch, snapshot, render HTML + RSS feed                                                                                     |
+| `uv run poe refresh-jobs`     | Discover jobs against `gh-pages`, update today's snapshot (set union), and push `quant-jobs-watch/` to `gh-pages` (`--no-push` for dry run) |
+| `uv run poe review-jobs`      | Run unfiltered fetch into `/tmp/jobs-unfiltered.json`                                                                                       |
 
 Useful direct and offline commands:
 
@@ -71,6 +71,7 @@ adapters.py (ADAPTERS)
 | `scripts/quant_jobs/models.py`         | `Job` and `Source` `TypedDict` schemas                          |
 | `scripts/quant_jobs/adapters.py`       | Per-board fetchers, ATS helpers, pacing, regexes, `ADAPTERS`    |
 | `scripts/quant_jobs/refresh.py`        | Concurrent run loop, retry pass, same-day union, `alerts()`     |
+| `scripts/quant_jobs/sync.py`           | `poe refresh-jobs` wrapper: `gh-pages` worktree refresh & push  |
 | `scripts/quant_jobs/render.py`         | `BOARDS`, `INTERMEDIARIES`, HTML/table/bar rendering, RSS feed  |
 | `scripts/quant_jobs/trends.py`         | 90-day SVG trend plots, small multiples, median board lifetimes |
 

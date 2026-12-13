@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import threading
 import time
 from collections import Counter
@@ -14,7 +15,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from scripts.quant_jobs import adapters, refresh, render
+from scripts.quant_jobs import adapters, refresh, render, sync
 from scripts.quant_jobs.models import Job, Source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -948,3 +949,165 @@ def test_unfiltered_mode_disables_same_day_merge(
     refresh.main(output, previous=previous_path, unfiltered=True)
     snapshot = json.loads(output.read_text(encoding="utf-8"))
     assert [job["url"] for job in snapshot["A"]["jobs"]] == ["https://example.com/b"]
+
+
+def test_sync_summarize_diff_tracks_new_recovered_and_stale() -> None:
+    """summarize_diff counts totals, PwC-deduped new roles, recovered, and stale."""
+    pwc_old = _job(
+        "https://pwc.wd3.myworkdayjobs.com/x/job/Warszawa/Role_111WD-1",
+        category="Risk modelling",
+    )
+    pwc_old["employer"] = "PwC"
+    pwc_new = _job("https://kariera.pwc.pl/pl/pl/job/111WD", category="Risk modelling")
+    pwc_new["employer"] = "PwC"
+    new_role = _job("https://example.com/new", title="Quant Dev", category="Quant")
+    stale_role = _job(
+        "https://example.com/stale", title="Actuary", category="Actuarial"
+    )
+
+    before = {
+        "PwC": _source([pwc_old], checked="2026-12-13T04:17:00+00:00", stale=False),
+        "Recovered": _source([], checked="2026-12-12T04:17:00+00:00", stale=True),
+        "Broken": _source(
+            [stale_role], checked="2026-12-12T04:17:00+00:00", stale=False
+        ),
+    }
+    after = {
+        "PwC": _source([pwc_new], checked="2026-12-13T16:59:00+00:00", stale=False),
+        "Recovered": _source(
+            [new_role], checked="2026-12-13T16:59:00+00:00", stale=False
+        ),
+        "Broken": _source(
+            [stale_role], checked="2026-12-12T04:17:00+00:00", stale=True
+        ),
+    }
+
+    before_total, after_total, newly_discovered, recovered, stale = sync.summarize_diff(
+        before, after
+    )
+    assert before_total == 2
+    assert after_total == 3
+    assert newly_discovered == [("Recovered", new_role)]
+    assert recovered == ["Recovered"]
+    assert stale == ["Broken"]
+
+
+@pytest.mark.parametrize("push", [True, False])
+def test_sync_main_runs_build_and_pushes_when_enabled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, push: bool
+) -> None:
+    """sync.main runs build.sh in a gh-pages worktree and pushes only when enabled."""
+    wt = tmp_path / "wt"
+    calls: list[tuple[list[str], dict[str, str] | None]] = []
+
+    def fake_tool(name: str) -> str:
+        return f"/usr/bin/{name}"
+
+    def fake_mkdtemp(*, prefix: str = "") -> str:
+        del prefix
+        return str(wt)
+
+    monkeypatch.setattr(sync, "_tool", fake_tool)
+    monkeypatch.setattr(sync.tempfile, "mkdtemp", fake_mkdtemp)
+
+    def fake_run(
+        cmd: list[str],
+        *,
+        cwd: Path = sync.REPO_ROOT,
+        env: dict[str, str] | None = None,
+        capture: bool = False,
+        check: bool = True,
+    ) -> subprocess.CompletedProcess[str]:
+        del cwd, capture, check
+        calls.append((cmd, env))
+        if cmd[1:3] == ["worktree", "add"]:
+            jobs_file = wt / "quant-jobs-watch" / "public" / "jobs.json"
+            jobs_file.parent.mkdir(parents=True, exist_ok=True)
+            jobs_file.write_text(
+                json.dumps(
+                    {
+                        "Example": _source(
+                            [_job("https://example.com/1")],
+                            checked="2026-12-13T04:17:00+00:00",
+                        )
+                    }
+                ),
+                encoding="utf-8",
+            )
+        elif cmd[0] == "/usr/bin/bash":
+            jobs_file = wt / "quant-jobs-watch" / "public" / "jobs.json"
+            jobs_file.write_text(
+                json.dumps(
+                    {
+                        "Example": _source(
+                            [
+                                _job("https://example.com/1"),
+                                _job("https://example.com/2"),
+                            ],
+                            checked="2026-12-13T17:10:00+00:00",
+                        )
+                    }
+                ),
+                encoding="utf-8",
+            )
+        elif cmd[3:5] == ["status", "--porcelain"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=" M quant-jobs-watch/public/jobs.json\n", stderr=""
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(sync, "_run", fake_run)
+    sync.main(push=push)
+
+    cmds = [cmd for cmd, _ in calls]
+    assert any(cmd[0] == "/usr/bin/bash" for cmd in cmds)
+    assert cmds[-1][1:4] == ["worktree", "remove", "--force"]
+    pushed = [cmd for cmd, _ in calls if "push" in cmd]
+    committed = [cmd for cmd, _ in calls if "commit" in cmd]
+    if push:
+        assert len(committed) == 1
+        assert len(pushed) == 1
+        assert pushed[0][-2:] == ["origin", "HEAD:refs/heads/gh-pages"]
+    else:
+        assert committed == []
+        assert pushed == []
+
+
+def test_sync_main_cleans_worktree_on_build_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failing build still removes the temporary git worktree."""
+    wt = tmp_path / "wt"
+    removed: list[list[str]] = []
+
+    def fake_tool(name: str) -> str:
+        return f"/usr/bin/{name}"
+
+    def fake_mkdtemp(*, prefix: str = "") -> str:
+        del prefix
+        return str(wt)
+
+    monkeypatch.setattr(sync, "_tool", fake_tool)
+    monkeypatch.setattr(sync.tempfile, "mkdtemp", fake_mkdtemp)
+
+    def fake_run(
+        cmd: list[str],
+        *,
+        cwd: Path = sync.REPO_ROOT,
+        env: dict[str, str] | None = None,
+        capture: bool = False,
+        check: bool = True,
+    ) -> subprocess.CompletedProcess[str]:
+        del cwd, env, capture, check
+        if cmd[1:3] == ["worktree", "add"]:
+            wt.mkdir(parents=True, exist_ok=True)
+        elif cmd[0] == "/usr/bin/bash":
+            raise subprocess.CalledProcessError(1, cmd)
+        elif cmd[1:4] == ["worktree", "remove", "--force"]:
+            removed.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(sync, "_run", fake_run)
+    with pytest.raises(subprocess.CalledProcessError):
+        sync.main(push=True)
+    assert len(removed) == 1
