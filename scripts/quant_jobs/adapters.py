@@ -289,11 +289,12 @@ _CATEGORIES = {
         r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
         r"model\w*\s+(?:kredytow|scoringow)\w*|test\w*\s+warunków\s+skrajnych|"
         r"data scientist.*ryzyk\w*|market risk analyst|"
-        r"analiz\w* ryzyka (?:rynkowego|finansowego)",
+        r"analiz\w* ryzyka (?:rynkowego|finansowego)|\bmodel data analyst\b",
         re.IGNORECASE,
     ),
     "Quant research & analysis": re.compile(
-        r"\bquant\b|\bquantitative\b|systematic research|systematic strategist|"
+        r"\bquant\b|\bquant(?:it)?ative\b|"  # spellchecker:disable-line
+        r"systematic research|systematic strategist|"
         r"\balgorithmic trader\b|(?<!sales )\btrader\b|"
         r"algorithmic trading.*\b(?:analyst|researcher|trader)\b|"
         r"\b(?:analyst|researcher|trader)\b.*algorithmic trading|"
@@ -302,7 +303,8 @@ _CATEGORIES = {
     ),
     "Actuarial & insurance pricing": re.compile(
         r"\bactuar\w*|\baktuar\w*|\btaryfikacj\w*|reinsurance pricing|"
-        r"insurance pricing|head of pricing|wycen\w*\s+produkt\w*",
+        r"insurance pricing|head of pricing|wycen\w*\s+produkt\w*|"
+        r"wycen\w*\s+ryzyka\s+ubezpieczeniow\w*",
         re.IGNORECASE,
     ),
 }
@@ -314,7 +316,7 @@ _ENGINEERING_TITLE = re.compile(
     r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
     r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops|technology|"
-    r"machine learning)|\.net)"
+    r"machine learning|qa|techops)|\.net)"
     r"\s+engineer\b|\b(?:it analyst|engineer, (?:execution|trading)|"
     r"c\+\+(?:\s+\d+)? specialist)\b|"
     r"\binżynier\w*\s+oprogramowania\b",
@@ -327,7 +329,7 @@ _ENGINEERING_DOMAIN = (
     r"financial (?:risk|markets)|risk (?:developer|platform)|"
     r"counterparty (?:credit )?risk|"
     r"(?:algo(?:rithmic)?|systematic|quantitative|electronic|high[- ]frequency|live|"
-    r"active and ongoing) trading|"
+    r"active and ongoing|fixed[- ]income) trading|"
     r"trading (?:and compliance )?(?:systems?|platforms?|technology|"
     r"infrastructure|tools?|analytics)|"
     r"trade execution|execution technology|"
@@ -337,6 +339,7 @@ _ENGINEERING_DOMAIN = (
     r"otc (?:derivatives?|product)|"
     r"(?:pricing|valuation) (?:engines?|libraries)|"
     r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
+    r"model(?:ing|ling) platform|"
     r"dane rynkowe|danych rynkowych|wycen\w* instrument\w*|aplikacj\w* tradingow\w*|"
     r"model\w* ryzyka|analit\w* portfel\w*)\b"
 )
@@ -355,6 +358,7 @@ _QUANT_TITLE_DOMAIN = re.compile(
     r"portfolio (?:analytics|analysis|construction|optimi[sz]ation)|"
     r"derivatives? (?:pricing|analytics)|(?:pricing|valuation) (?:engines?|libraries)|"
     r"(?:risk|pricing|valuation) (?:models?|modelling|modeling)|"
+    r"model(?:ing|ling) platform|"
     r"wycen\w* instrument\w*|model\w* ryzyka|analit\w* portfel\w*)\b",
     re.IGNORECASE,
 )
@@ -400,10 +404,6 @@ _MARKETS_CONTEXT = re.compile(
 )
 _TRADING_PLATFORM = re.compile(
     r"\b(?:calypso|front arena|kondor|murex)\b", re.IGNORECASE
-)
-_TRADING_PLATFORM_DEVELOPER = re.compile(
-    r"\b(?:developer|programist\w*|software engineer|technical (?:lead|consultant))\b",
-    re.IGNORECASE,
 )
 _RESEARCH_TITLE = re.compile(
     r"\b(?:research (?:analyst|specialist)|(?:power|gas|energy) trader)\b",
@@ -575,7 +575,7 @@ def _heuristic_category(title: str, *, description: str = "") -> str:
     if engineering and _QUANT_TITLE_DOMAIN.search(title):
         return "Quant engineering"
     if (engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title)) or (
-        _TRADING_PLATFORM.search(title) and _TRADING_PLATFORM_DEVELOPER.search(title)
+        _TRADING_PLATFORM.search(title)
     ):
         return "Markets technology"
     details = _description_category(title, description, engineering=engineering)

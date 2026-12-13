@@ -1111,3 +1111,39 @@ def test_sync_main_cleans_worktree_on_build_failure(
     with pytest.raises(subprocess.CalledProcessError):
         sync.main(push=True)
     assert len(removed) == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        (
+            "Quantative Risk Analyst",  # spellchecker:disable-line
+            "Quant research & analysis",
+        ),
+        (
+            "Ekspert / Ekspertka ds. wyceny ryzyka ubezpieczeniowego",
+            "Actuarial & insurance pricing",
+        ),
+        ("Java Backend Developer \u2013 Modelling Platform", "Quant engineering"),
+        (
+            "Wholesale Banking Model Data Analyst (multiple seniority levels)",
+            "Risk modelling",
+        ),
+        ("Senior Murex Consultant", "Markets technology"),
+        ("Kondor+ / Fusion Risk Expert", "Markets technology"),
+        (
+            "Analityk(-czka) Biznesowy(-a) \u2013 Post Trade Markets ( Calypso )",
+            "Markets technology",
+        ),
+        ("QA Engineer (Fixed Income Trading)", "Markets technology"),
+        (
+            "Trading Application Support / TechOps Engineer (Fixed Income Trading)",
+            "Markets technology",
+        ),
+        ("Data Warehouse Modeller", ""),
+        ("Associate/Senior Associate | Real Estate Advisory", ""),
+    ],
+)
+def test_heuristic_category_catches_tuned_titles(title: str, expected: str) -> None:
+    """Tuned heuristics catch typo, Polish insurance, platform, and trading titles."""
+    assert adapters._heuristic_category(title) == expected
