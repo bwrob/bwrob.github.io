@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
@@ -1147,3 +1148,251 @@ def test_sync_main_cleans_worktree_on_build_failure(
 def test_heuristic_category_catches_tuned_titles(title: str, expected: str) -> None:
     """Tuned heuristics catch typo, Polish insurance, platform, and trading titles."""
     assert adapters._heuristic_category(title) == expected
+
+
+def test_render_emits_ai_friendly_json_endpoint_and_preserves_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """render.main writes api/jobs.json without clobbering the input snapshot."""
+    monkeypatch.chdir(tmp_path)
+    today = datetime.now(UTC).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    today_iso = today.isoformat()
+    now_iso = f"{today_iso}T04:17:00+00:00"
+    tracked_since = f"{(today - timedelta(days=30)).isoformat()}T04:17:00+00:00"
+
+    snapshot_path = tmp_path / "jobs.json"
+    output_html = tmp_path / "index.html"
+    snapshots_dir = tmp_path / "snapshots"
+    snapshots_dir.mkdir()
+
+    direct_job = Job(
+        title="Quantitative Researcher",
+        employer="Point72",
+        location="Warsaw, Kraków",
+        category="Quant research & analysis",
+        updated=today_iso,
+        url="https://careers.point72.com/jobs/1",
+        first_seen=today_iso,
+    )
+    agency_job = Job(
+        title="Senior Quant Developer",
+        employer="Capco",
+        location="Warsaw",
+        category="Quant engineering",
+        updated="",
+        url="https://job-boards.greenhouse.io/capco/jobs/2",
+        first_seen=today_iso,
+    )
+    closed_job = Job(
+        title="Model Risk Analyst",
+        employer="Point72",
+        location="Warsaw",
+        category="Model validation",
+        updated=yesterday,
+        url="https://careers.point72.com/jobs/old",
+        first_seen=yesterday,
+    )
+
+    prev_payload = {
+        "Point72": Source(
+            jobs=[closed_job],
+            checked=f"{yesterday}T04:17:00+00:00",
+            stale=False,
+            tracked_since=tracked_since,
+        )
+    }
+    payload = {
+        "Point72": Source(
+            jobs=[direct_job],
+            checked=now_iso,
+            stale=False,
+            tracked_since=tracked_since,
+        ),
+        "Capco": Source(
+            jobs=[agency_job],
+            checked=now_iso,
+            stale=False,
+            tracked_since=tracked_since,
+        ),
+    }
+    encoded = json.dumps(payload)
+    snapshot_path.write_text(encoded, encoding="utf-8")
+    (snapshots_dir / f"{yesterday}.json").write_text(
+        json.dumps(prev_payload), encoding="utf-8"
+    )
+    (snapshots_dir / f"{today_iso}.json").write_text(encoded, encoding="utf-8")
+
+    render.main(snapshot_path, output_html, snapshots=snapshots_dir)
+
+    assert json.loads(snapshot_path.read_text(encoding="utf-8")) == payload
+
+    html = output_html.read_text(encoding="utf-8")
+    assert 'rel="alternate"' in html
+    assert 'type="application/json"' in html
+    assert 'id="api-tab"' in html
+    assert 'id="api"' in html
+    for href in ("./api/jobs.json", "./api/jobs.schema.json", "./api/index.json"):
+        assert f'href="{href}"' in html
+
+    api_path = tmp_path / "api" / "jobs.json"
+    assert api_path.is_file()
+    assert (tmp_path / "api" / "jobs.schema.json").is_file()
+    assert (tmp_path / "api" / "index.json").is_file()
+    data = json.loads(api_path.read_text(encoding="utf-8"))
+    assert data["$schema"] == render.JOBS_SCHEMA_URL
+    assert data["schema_version"] == 1
+    assert data["url"] == render.PAGE_URL
+    assert data["json_url"] == render.JOBS_JSON_URL
+    assert data["feed_url"] == render.FEED_URL
+    assert data["updated_at"] == now_iso
+    assert data["generated_at"]
+
+    assert data["summary"] == {
+        "total_jobs": 2,
+        "new_this_week": 2,
+        "employers_with_jobs": 2,
+        "sources_total": len(render.BOARDS),
+        "sources_current": 2,
+        "sources_stale": 0,
+        "sources_unavailable": len(render.BOARDS) - 2,
+        "by_category": {
+            "Quant engineering": 1,
+            "Quant research & analysis": 1,
+        },
+        "by_source_type": {"employers": 1, "agencies": 1},
+        "by_career_stage": {"early": 0, "regular": 1, "senior": 1},
+        "by_location": {"Warsaw": 2, "Kraków": 1},
+        "last_7_days": {"added": 2, "closed": 1},
+    }
+
+
+def test_api_json_serializes_jobs_sources_and_omits_internal_fields() -> None:
+    """api_json includes derived metadata and omits internal fields."""
+    now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+    direct_job = Job(
+        title="Quantitative Researcher",
+        employer="Point72",
+        location="Warsaw, Kraków",
+        category="Quant research & analysis",
+        updated="2026-12-10",
+        url="https://careers.point72.com/jobs/1",
+        first_seen="2026-12-10",
+        weak=True,
+        unchecked=True,
+    )
+    agency_job = Job(
+        title="Senior Quant Developer",
+        employer="Capco",
+        location="Warsaw",
+        category="Quant engineering",
+        updated="",
+        url="https://job-boards.greenhouse.io/capco/jobs/2",
+        first_seen="2026-12-13",
+    )
+    sources = {
+        "Point72": Source(
+            jobs=[direct_job],
+            checked="2026-12-13T04:17:00+00:00",
+            stale=False,
+            tracked_since="2026-11-01T04:17:00+00:00",
+        ),
+        "Capco": Source(
+            jobs=[agency_job],
+            checked="2026-12-13T04:17:00+00:00",
+            stale=False,
+            tracked_since="2026-11-01T04:17:00+00:00",
+        ),
+    }
+    listed = [("Point72", direct_job, True), ("Capco", agency_job, True)]
+    data = json.loads(render.api_json(sources, listed, [], now))
+
+    by_url = {item["url"]: item for item in data["jobs"]}
+    p72 = by_url["https://careers.point72.com/jobs/1"]
+    assert p72["source_board"] == "Point72"
+    assert p72["source_type"] == "employers"
+    assert p72["career_stage"] == "regular"
+    assert p72["locations"] == ["Warsaw", "Kraków"]
+    assert p72["posted_date"] == "2026-12-10"
+    assert p72["first_seen"] == "2026-12-10"
+    assert p72["date"] == "2026-12-10"
+    assert p72["is_new"] is True
+    assert "weak" not in p72
+    assert "unchecked" not in p72
+
+    capco = by_url["https://job-boards.greenhouse.io/capco/jobs/2"]
+    assert capco["source_board"] == "Capco"
+    assert capco["source_type"] == "agencies"
+    assert capco["career_stage"] == "senior"
+    assert capco["posted_date"] is None
+    assert capco["date"] == "2026-12-13"
+
+    assert len(data["sources"]) == len(render.BOARDS)
+    sources_by_name = {item["name"]: item for item in data["sources"]}
+    assert sources_by_name["Point72"]["status"] == "Current"
+    assert sources_by_name["Point72"]["job_count"] == 1
+    assert sources_by_name["UBS"]["status"] == "Unavailable"
+    assert sources_by_name["UBS"]["job_count"] is None
+
+
+def test_api_json_without_history_reports_null_last_7_days() -> None:
+    """api_json sets last_7_days to None when multi-day history is absent."""
+    now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+    payload = render.api_json({}, [], [], now)
+    data = json.loads(payload)
+    assert data["updated_at"] is None
+    assert data["summary"]["total_jobs"] == 0
+    assert data["summary"]["last_7_days"] is None
+
+
+def test_api_schema_and_manifest_match_api_json() -> None:
+    """JSON Schema and API manifest stay in sync with api_json keys and URLs."""
+    now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+    job = Job(
+        title="Quant Researcher",
+        employer="Point72",
+        location="Warsaw",
+        category="Quant research & analysis",
+        updated="2026-12-10",
+        url="https://careers.point72.com/jobs/1",
+        first_seen="2026-12-10",
+    )
+    sources = {
+        "Point72": Source(
+            jobs=[job],
+            checked="2026-12-13T04:17:00+00:00",
+            stale=False,
+            tracked_since="2026-11-01T04:17:00+00:00",
+        )
+    }
+    data = json.loads(render.api_json(sources, [("Point72", job, True)], [], now))
+    schema = json.loads(render.api_schema_json())
+
+    assert schema["$id"] == render.JOBS_SCHEMA_URL
+    assert data["$schema"] == schema["$id"]
+    assert set(data) == set(schema["properties"]) == set(schema["required"])
+
+    defs = schema["$defs"]
+    assert (
+        set(data["summary"])
+        == set(defs["Summary"]["properties"])
+        == set(defs["Summary"]["required"])
+    )
+    assert (
+        set(data["jobs"][0])
+        == set(defs["Job"]["properties"])
+        == set(defs["Job"]["required"])
+    )
+    assert (
+        set(data["sources"][0])
+        == set(defs["Source"]["properties"])
+        == set(defs["Source"]["required"])
+    )
+
+    manifest = json.loads(render.api_index_json(sources, now))
+    assert manifest["updated_at"] == "2026-12-13T04:17:00+00:00"
+    assert set(manifest["endpoints"]) == {"jobs", "schema", "manifest", "feed"}
+    assert manifest["endpoints"]["jobs"]["url"] == render.JOBS_JSON_URL
+    assert manifest["endpoints"]["schema"]["url"] == render.JOBS_SCHEMA_URL
+    assert manifest["endpoints"]["manifest"]["url"] == render.API_INDEX_URL
+    assert manifest["endpoints"]["feed"]["url"] == render.FEED_URL

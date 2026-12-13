@@ -16,7 +16,7 @@ gathered by `pyproject.toml` (`[tool.poe].include`):
 
 | Command                       | Purpose                                                                                                                                     |
 | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `uv run poe build-jobs-panel` | Run `build.sh`: fetch, snapshot, render HTML + RSS feed                                                                                     |
+| `uv run poe build-jobs-panel` | Run `build.sh`: fetch, snapshot, render HTML + RSS + JSON                                                                                   |
 | `uv run poe refresh-jobs`     | Discover jobs against `gh-pages`, update today's snapshot (set union), and push `quant-jobs-watch/` to `gh-pages` (`--no-push` for dry run) |
 | `uv run poe review-jobs`      | Run unfiltered fetch into `/tmp/jobs-unfiltered.json`                                                                                       |
 
@@ -58,7 +58,8 @@ adapters.py (ADAPTERS)
   -> refresh.py (concurrent fetch + retry + same-day union merge)
   -> jobs.json + snapshots/YYYY-MM-DD.json + verdicts.json
   -> render.py + trends.py
-  -> index.html + feed.xml + palette.css + static assets
+  -> index.html + feed.xml + api/index.json + api/jobs.json + api/jobs.schema.json
+     + palette.css + static assets
 ```
 
 | File                                   | Responsibility                                                  |
@@ -129,7 +130,7 @@ adapters.py (ADAPTERS)
   Escape any literal `$` in `index.html` as `$$`. `$assets_version` is a 12-char
   SHA-256 prefix over `panel.js + panel.css` for cache busting.
 - **DOM and URL contract (`panel.js` <-> `render.py` / `trends.py`)**:
-  - Tabs (`jobs`, `stats`, `fetch-status`) and filters (`q`, `source`, `role`,
+  - Tabs (`jobs`, `stats`, `fetch-status`, `api`) and filters (`q`, `source`, `role`,
     `location`, `career`, `new`, `sort`, `graph-source`) sync with `URL.searchParams`.
     (`tab=graphs` is accepted as a legacy alias for `stats`).
   - Each `.quant-job` row carries `data-employer`, `data-group`, `data-category`,
@@ -145,8 +146,9 @@ adapters.py (ADAPTERS)
   dark). Preserve top-level `:root { ... }` markers and all tokens checked by
   `tests/test_quant_jobs.py::REQUIRED_PALETTE_TOKENS`.
 - **Published files**: `build.sh` copies only explicit assets (`palette.css`,
-  `panel.css`, `panel.js`, logos, `index.html`, `feed.xml`, and `public/`). Files such
-  as `AGENTS.md` and `poe_tasks.toml` are not copied to `_site/quant-jobs-watch/`.
+  `panel.css`, `panel.js`, logos, `index.html`, `feed.xml`, `api/index.json`,
+  `api/jobs.json`, `api/jobs.schema.json`, and `public/`). Files such as `AGENTS.md`
+  and `poe_tasks.toml` are not copied to `_site/quant-jobs-watch/`.
 
 ## Resilience, Alerts, and Trends
 

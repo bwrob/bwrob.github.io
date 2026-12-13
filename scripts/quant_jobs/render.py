@@ -220,6 +220,11 @@ def is_new(job: Job, source: Source, now: datetime) -> bool:
 
 
 PAGE_URL = "https://bwrob.dev/quant-jobs-watch/"
+API_URL = f"{PAGE_URL}api/"
+JOBS_JSON_URL = f"{API_URL}jobs.json"
+JOBS_SCHEMA_URL = f"{API_URL}jobs.schema.json"
+API_INDEX_URL = f"{API_URL}index.json"
+FEED_URL = f"{PAGE_URL}feed.xml"
 FEED_ITEMS = 50
 
 
@@ -250,7 +255,7 @@ def feed_xml(new_jobs: list[Job], now: datetime) -> str:
         f"<link>{PAGE_URL}</link>"
         "<description>Listings from the last week at tracked employers.</description>"
         f"<lastBuildDate>{format_datetime(now)}</lastBuildDate>"
-        f'<atom:link href="{PAGE_URL}feed.xml" rel="self" type="application/rss+xml"/>'
+        f'<atom:link href="{FEED_URL}" rel="self" type="application/rss+xml"/>'
         + "".join(items)
         + "</channel></rss>\n"
     )
@@ -432,18 +437,506 @@ def load_history(snapshots: Path | None) -> list[Day]:
     return days
 
 
-def week_summary(history: list[Day], now: datetime) -> str:
-    """Headline for the Stats tab: roles added and closed in the last 7 days."""
+def _week_totals(history: list[Day], now: datetime) -> tuple[int, int] | None:
+    """Return (added, closed) counts over the last 7 days, or None without history."""
     cutoff = (now - timedelta(days=7)).date().isoformat()
     recent = [day["groups"][""] for day in history[1:] if day["date"] > cutoff]
     if not recent:
+        return None
+    return (
+        sum(counts["added"] for counts in recent),
+        sum(counts["removed"] for counts in recent),
+    )
+
+
+def week_summary(history: list[Day], now: datetime) -> str:
+    """Headline for the Stats tab: roles added and closed in the last 7 days."""
+    totals = _week_totals(history, now)
+    if totals is None:
         return ""
-    added = sum(counts["added"] for counts in recent)
-    removed = sum(counts["removed"] for counts in recent)
+    added, removed = totals
     return (
         f'<p class="quant-headline"><strong>{added}</strong> added · '
         f"<strong>{removed}</strong> closed in the last 7 days</p>"
     )
+
+
+def _sorted_counts(counts: Counter[str]) -> dict[str, int]:
+    """Return counts ordered from largest to smallest, breaking ties by label."""
+    return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold())))
+
+
+def _updated_at(sources: dict[str, Source]) -> str | None:
+    """Return the newest board check timestamp in UTC, or None if never checked."""
+    checked_times = [
+        datetime.fromisoformat(source["checked"])
+        for source in sources.values()
+        if source["checked"]
+    ]
+    return (
+        max(checked_times).astimezone(UTC).isoformat(timespec="seconds")
+        if checked_times
+        else None
+    )
+
+
+def api_json(
+    sources: dict[str, Source],
+    listed: list[tuple[str, Job, bool]],
+    history: list[Day],
+    now: datetime,
+) -> str:
+    """Render the full snapshot, summary counts, and source status as JSON."""
+    updated_at = _updated_at(sources)
+
+    source_names = sorted(
+        BOARDS, key=lambda name: source_order(name, sources.get(name), now)
+    )
+    status_counts: Counter[str] = Counter()
+    source_records: list[dict[str, object]] = []
+    for name in source_names:
+        source = sources.get(name)
+        status = source_status(source, now)
+        status_counts[status] += 1
+        source_records.append(
+            {
+                "name": name,
+                "board_url": BOARDS[name],
+                "status": status,
+                "job_count": (
+                    len(source["jobs"]) if source and source["checked"] else None
+                ),
+                "checked_at": source["checked"] or None if source else None,
+                "tracked_since": (
+                    source.get("tracked_since") or None if source else None
+                ),
+            }
+        )
+
+    job_records: list[dict[str, object]] = [
+        {
+            "title": job["title"],
+            "employer": job["employer"],
+            "source_board": board_name,
+            "source_type": source_type(job),
+            "category": job["category"],
+            "career_stage": career_stage(job),
+            "location": job["location"],
+            "locations": list(
+                dict.fromkeys(city for city in job["location"].split(", ") if city)
+            ),
+            "posted_date": job["updated"] or None,
+            "first_seen": job.get("first_seen") or None,
+            "date": shown_date(job) or None,
+            "is_new": new,
+            "url": job["url"],
+        }
+        for board_name, job, new in listed
+    ]
+
+    source_type_counts = Counter(source_type(job) for _, job, _ in listed)
+    career_stage_counts = Counter(career_stage(job) for _, job, _ in listed)
+    week_totals = _week_totals(history, now)
+    summary = {
+        "total_jobs": len(listed),
+        "new_this_week": sum(1 for _, _, new in listed if new),
+        "employers_with_jobs": len({job["employer"] for _, job, _ in listed}),
+        "sources_total": len(BOARDS),
+        "sources_current": status_counts["Current"],
+        "sources_stale": status_counts["Stale"],
+        "sources_unavailable": status_counts["Unavailable"],
+        "by_category": _sorted_counts(Counter(job["category"] for _, job, _ in listed)),
+        "by_source_type": {
+            "employers": source_type_counts["employers"],
+            "agencies": source_type_counts["agencies"],
+        },
+        "by_career_stage": {
+            stage: career_stage_counts[stage] for stage in CAREER_STAGES
+        },
+        "by_location": _sorted_counts(
+            Counter(
+                city
+                for _, job, _ in listed
+                for city in set(job["location"].split(", "))
+                if city
+            )
+        ),
+        "last_7_days": (
+            {"added": week_totals[0], "closed": week_totals[1]}
+            if week_totals is not None
+            else None
+        ),
+    }
+
+    payload = {
+        "$schema": JOBS_SCHEMA_URL,
+        "schema_version": 1,
+        "title": "Quant Jobs in Poland",
+        "description": (
+            "Daily job listings for quantitative finance, risk modelling, "
+            "model validation, valuation, actuarial, and markets engineering "
+            "in Poland."
+        ),
+        "url": PAGE_URL,
+        "json_url": JOBS_JSON_URL,
+        "feed_url": FEED_URL,
+        "generated_at": now.astimezone(UTC).isoformat(timespec="seconds"),
+        "updated_at": updated_at,
+        "summary": summary,
+        "jobs": job_records,
+        "sources": source_records,
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def api_schema_json() -> str:
+    """Render the Draft 2020-12 JSON Schema describing api/jobs.json."""
+    non_neg_int = {"type": "integer", "minimum": 0}
+    count_map = {"type": "object", "additionalProperties": non_neg_int}
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": JOBS_SCHEMA_URL,
+        "title": "Quant Jobs in Poland API",
+        "description": (
+            f"Schema for the daily static JSON snapshot at {JOBS_JSON_URL}."
+        ),
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "$schema",
+            "schema_version",
+            "title",
+            "description",
+            "url",
+            "json_url",
+            "feed_url",
+            "generated_at",
+            "updated_at",
+            "summary",
+            "jobs",
+            "sources",
+        ],
+        "properties": {
+            "$schema": {
+                "type": "string",
+                "format": "uri",
+                "description": "Canonical URL of this JSON Schema document.",
+            },
+            "schema_version": {
+                "type": "integer",
+                "const": 1,
+                "description": "Payload schema version.",
+            },
+            "title": {"type": "string", "description": "Dataset title."},
+            "description": {
+                "type": "string",
+                "description": "Dataset description.",
+            },
+            "url": {
+                "type": "string",
+                "format": "uri",
+                "description": "HTML dashboard URL.",
+            },
+            "json_url": {
+                "type": "string",
+                "format": "uri",
+                "description": "Canonical URL of api/jobs.json.",
+            },
+            "feed_url": {
+                "type": "string",
+                "format": "uri",
+                "description": "Canonical URL of the RSS 2.0 feed.",
+            },
+            "generated_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "UTC timestamp when this file was rendered.",
+            },
+            "updated_at": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "Newest board check UTC timestamp, or null.",
+            },
+            "summary": {"$ref": "#/$defs/Summary"},
+            "jobs": {
+                "type": "array",
+                "description": "Open listings sorted by title, employer, location.",
+                "items": {"$ref": "#/$defs/Job"},
+            },
+            "sources": {
+                "type": "array",
+                "description": "Tracked employer and aggregator board statuses.",
+                "items": {"$ref": "#/$defs/Source"},
+            },
+        },
+        "$defs": {
+            "Summary": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "total_jobs",
+                    "new_this_week",
+                    "employers_with_jobs",
+                    "sources_total",
+                    "sources_current",
+                    "sources_stale",
+                    "sources_unavailable",
+                    "by_category",
+                    "by_source_type",
+                    "by_career_stage",
+                    "by_location",
+                    "last_7_days",
+                ],
+                "properties": {
+                    "total_jobs": {
+                        **non_neg_int,
+                        "description": "Total open listings in this snapshot.",
+                    },
+                    "new_this_week": {
+                        **non_neg_int,
+                        "description": "Listings flagged as new within 7 days.",
+                    },
+                    "employers_with_jobs": {
+                        **non_neg_int,
+                        "description": (
+                            "Distinct employers with at least one open role."
+                        ),
+                    },
+                    "sources_total": {
+                        **non_neg_int,
+                        "description": "Total configured boards.",
+                    },
+                    "sources_current": {
+                        **non_neg_int,
+                        "description": "Boards with Current status.",
+                    },
+                    "sources_stale": {
+                        **non_neg_int,
+                        "description": "Boards with Stale status.",
+                    },
+                    "sources_unavailable": {
+                        **non_neg_int,
+                        "description": "Boards with Unavailable status.",
+                    },
+                    "by_category": {
+                        **count_map,
+                        "description": "Listing counts keyed by role family.",
+                    },
+                    "by_source_type": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["employers", "agencies"],
+                        "properties": {
+                            "employers": non_neg_int,
+                            "agencies": non_neg_int,
+                        },
+                        "description": "Counts split by direct employers vs agencies.",
+                    },
+                    "by_career_stage": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": list(CAREER_STAGES),
+                        "properties": dict.fromkeys(CAREER_STAGES, non_neg_int),
+                        "description": "Counts split by inferred career stage.",
+                    },
+                    "by_location": {
+                        **count_map,
+                        "description": (
+                            "Listing counts keyed by normalized city/country."
+                        ),
+                    },
+                    "last_7_days": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["added", "closed"],
+                        "properties": {
+                            "added": non_neg_int,
+                            "closed": non_neg_int,
+                        },
+                        "description": (
+                            "7-day added/closed totals, or null without history."
+                        ),
+                    },
+                },
+            },
+            "Job": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "title",
+                    "employer",
+                    "source_board",
+                    "source_type",
+                    "category",
+                    "career_stage",
+                    "location",
+                    "locations",
+                    "posted_date",
+                    "first_seen",
+                    "date",
+                    "is_new",
+                    "url",
+                ],
+                "properties": {
+                    "title": {"type": "string", "description": "Job title."},
+                    "employer": {"type": "string", "description": "Employer name."},
+                    "source_board": {
+                        "type": "string",
+                        "description": "Tracked source board key.",
+                    },
+                    "source_type": {
+                        "type": "string",
+                        "enum": ["employers", "agencies"],
+                        "description": (
+                            "Direct employer or recruitment/consulting intermediary."
+                        ),
+                    },
+                    "category": {
+                        "type": "string",
+                        "description": "Classified quant/risk/markets role family.",
+                    },
+                    "career_stage": {
+                        "type": "string",
+                        "enum": list(CAREER_STAGES),
+                        "description": "Inferred seniority bucket.",
+                    },
+                    "location": {
+                        "type": "string",
+                        "description": "Comma-separated normalized locations.",
+                    },
+                    "locations": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List of normalized locations.",
+                    },
+                    "posted_date": {
+                        "type": ["string", "null"],
+                        "format": "date",
+                        "description": (
+                            "Board-published posting date (YYYY-MM-DD), or null."
+                        ),
+                    },
+                    "first_seen": {
+                        "type": ["string", "null"],
+                        "format": "date",
+                        "description": (
+                            "UTC date first observed by the tracker, or null."
+                        ),
+                    },
+                    "date": {
+                        "type": ["string", "null"],
+                        "format": "date",
+                        "description": (
+                            "posted_date when available, otherwise first_seen."
+                        ),
+                    },
+                    "is_new": {
+                        "type": "boolean",
+                        "description": (
+                            "True if listed within the last 7 days after tracking "
+                            "began."
+                        ),
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Direct link to the job posting.",
+                    },
+                },
+            },
+            "Source": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "name",
+                    "board_url",
+                    "status",
+                    "job_count",
+                    "checked_at",
+                    "tracked_since",
+                ],
+                "properties": {
+                    "name": {"type": "string", "description": "Tracked source name."},
+                    "board_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Public careers page URL.",
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": ["Current", "Stale", "Unavailable"],
+                        "description": "Latest fetch status.",
+                    },
+                    "job_count": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "description": (
+                            "Matched open roles on the board, or null if unavailable."
+                        ),
+                    },
+                    "checked_at": {
+                        "type": ["string", "null"],
+                        "format": "date-time",
+                        "description": "UTC timestamp of last check, or null.",
+                    },
+                    "tracked_since": {
+                        "type": ["string", "null"],
+                        "format": "date-time",
+                        "description": "UTC timestamp when tracking began, or null.",
+                    },
+                },
+            },
+        },
+    }
+    return json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+
+
+def api_index_json(sources: dict[str, Source], now: datetime) -> str:
+    """Render the API discovery manifest listing all machine-readable endpoints."""
+    payload = {
+        "schema_version": 1,
+        "title": "Quant Jobs in Poland API",
+        "description": (
+            "Static read-only JSON and RSS endpoints for quantitative finance, "
+            "risk modelling, model validation, valuation, actuarial, and "
+            "markets engineering roles in Poland."
+        ),
+        "url": PAGE_URL,
+        "generated_at": now.astimezone(UTC).isoformat(timespec="seconds"),
+        "updated_at": _updated_at(sources),
+        "refresh_schedule": "daily (~04:17 UTC)",
+        "auth": "none",
+        "cors": "*",
+        "endpoints": {
+            "jobs": {
+                "url": JOBS_JSON_URL,
+                "content_type": "application/json",
+                "schema": JOBS_SCHEMA_URL,
+                "description": (
+                    "Full snapshot with summary counts, normalized open roles, "
+                    "and board fetch statuses."
+                ),
+            },
+            "schema": {
+                "url": JOBS_SCHEMA_URL,
+                "content_type": "application/schema+json",
+                "description": "JSON Schema (Draft 2020-12) describing api/jobs.json.",
+            },
+            "manifest": {
+                "url": API_INDEX_URL,
+                "content_type": "application/json",
+                "description": "This API discovery manifest.",
+            },
+            "feed": {
+                "url": FEED_URL,
+                "content_type": "application/rss+xml",
+                "description": (
+                    "RSS 2.0 feed of up to 50 newest listings from the last 7 days."
+                ),
+            },
+        },
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
 
 def graph_panel(group: str, jobs: list[Job], history: list[Day]) -> str:
@@ -485,18 +978,18 @@ def main(
     history = load_history(snapshots)
     listed = sorted(
         (
-            (job, is_new(job, source, now))
-            for source in sources.values()
+            (board_name, job, is_new(job, source, now))
+            for board_name, source in sources.items()
             for job in source["jobs"]
         ),
         key=lambda item: (
-            item[0]["title"].casefold(),
-            item[0]["employer"].casefold(),
-            item[0]["location"].casefold(),
+            item[1]["title"].casefold(),
+            item[1]["employer"].casefold(),
+            item[1]["location"].casefold(),
         ),
     )
-    jobs = [job for job, _ in listed]
-    new_ready = any(new for _, new in listed)
+    jobs = [job for _, job, _ in listed]
+    new_ready = any(new for _, _, new in listed)
     checked_times = [
         datetime.fromisoformat(source["checked"])
         for source in sources.values()
@@ -541,7 +1034,7 @@ def main(
                 )
             }
         ),
-        jobs="".join(job_row(job, new=new) for job, new in listed),
+        jobs="".join(job_row(job, new=new) for _, job, new in listed),
         caption=caption,
         sources="".join(
             source_row(name, sources.get(name), now) for name in source_names
@@ -554,8 +1047,15 @@ def main(
         graphs="".join(graph_panel(group, jobs, history) for group in SOURCE_TYPES),
     )
     output.write_text(page, encoding="utf-8")
-    new_jobs = [job for job, new in listed if new]
+    new_jobs = [job for _, job, new in listed if new]
     (output.parent / "feed.xml").write_text(feed_xml(new_jobs, now), encoding="utf-8")
+    api_dir = output.parent / "api"
+    api_dir.mkdir(parents=True, exist_ok=True)
+    (api_dir / "jobs.json").write_text(
+        api_json(sources, listed, history, now), encoding="utf-8"
+    )
+    (api_dir / "jobs.schema.json").write_text(api_schema_json(), encoding="utf-8")
+    (api_dir / "index.json").write_text(api_index_json(sources, now), encoding="utf-8")
 
 
 if __name__ == "__main__":
