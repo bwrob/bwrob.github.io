@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2025-10-10">
-<meta name="description" content="Users type “USD”, “usd”, and “Usd”. A small StrEnum subclass accepts all three, keeps members lowercase, and fails at class creation if someone breaks the rule.">
+<meta name="description" content="Users type “USD” or “usd” and expect the same currency. A small StrEnum subclass accepts any casing, keeps members lowercase, and fails at class creation if someone breaks the rule.">
 
 <title>Case-Insensitive Enum – bwrob.dev</title>
 <style>
@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-9bebdaf7c7ee9e9cedeccd326cd9cd06.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-ade9da510f73e1c3e8775ee520ea7cb7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -380,7 +380,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">Case-Insensitive Enum</h1>
                   <div>
         <div class="description">
-          Users type “USD”, “usd”, and “Usd”. A small StrEnum subclass accepts all three, keeps members lowercase, and fails at class creation if someone breaks the rule.
+          Users type “USD” or “usd” and expect the same currency. A small StrEnum subclass accepts any casing, keeps members lowercase, and fails at class creation if someone breaks the rule.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -437,7 +437,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Enum members matched regardless of letter case</figcaption>
 </figure>
 </div>
-<p>Standard Python <code>StrEnum</code> lookups are strictly case-sensitive. Accepting user input or external API payloads often demands more forgiving string matching. By subclassing <code>StrEnum</code>, overriding <code>_missing_</code>, and validating members in <code>__init_subclass__</code>, we get lowercase canonical members and lookups that ignore case. The trade-off: <code>_missing_</code> only runs after the exact lookup fails, so mixed-case input pays for a linear scan over the members. For an enum of a few dozen currencies or asset classes, that’s noise.</p>
+<p>Standard Python <code>StrEnum</code> lookups are strictly case-sensitive. Accepting user input or external API payloads often demands more forgiving string matching. By subclassing <code>StrEnum</code>, overriding <code>_missing_</code>, and validating members in <code>__init_subclass__</code>, we get lowercase canonical members and lookups that ignore case. Because <code>_missing_</code> only runs after the exact lookup fails, mixed-case input pays for a linear scan over the members. For an enum of a few dozen currencies or asset classes, that’s noise.</p>
 <section id="implementation" class="level2">
 <h2 class="anchored" data-anchor-id="implementation">Implementation</h2>
 <div id="case-insensitive-enum-implementation" class="cell" data-execution_count="1">

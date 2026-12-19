@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-9bebdaf7c7ee9e9cedeccd326cd9cd06.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-ade9da510f73e1c3e8775ee520ea7cb7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -441,7 +441,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Pydantic model hierarchy drawn as a tree</figcaption>
 </figure>
 </div>
-<p>When designing large data pipelines or REST APIs, Pydantic schemas rarely stay flat. Models nest inside models, which nest inside generic containers like <code>list[...]</code> or <code>dict[str, ...]</code>, often unioned with optional branches like <code>list[InnerNode | AnotherInnerNode]</code>.</p>
+<p>When designing large data pipelines or REST APIs, Pydantic schemas rarely remain flat. Models nest inside models, which nest inside generic containers like <code>list[...]</code> or <code>dict[str, ...]</code>, often unioned with optional branches like <code>list[InnerNode | AnotherInnerNode]</code>.</p>
 <p>When you want to inspect or debug a complex model hierarchy, what do you usually do? You probably reach for <code>Model.model_fields</code>. But try printing that on a deeply nested schema, and you get a flat dictionary of <code>FieldInfo</code> objects with unreadable string representations. It tells you the immediate fields, but it won’t traverse into generic arguments to tell you what sub-models are waiting inside container types.</p>
 <p>How do we recursively unpack arbitrary type annotations at runtime and visualize the entire model schema as an intuitive tree?</p>
 <section id="the-challenge-unpacking-generic-types" class="level2">
@@ -452,7 +452,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>get_origin(type_)</code>: Returns the unsubscripted container type (e.g., <code>get_origin(list[int])</code> returns <code>list</code>).</li>
 <li><code>get_args(type_)</code>: Returns a tuple of generic type arguments (e.g., <code>get_args(list[int])</code> returns <code>(int,)</code>).</li>
 </ol>
-<p>By combining <code>get_args()</code> with recursion, we can extract every <code>BaseModel</code> subclass buried inside nested unions, lists, and dicts:</p>
+<p>By combining <code>get_args()</code> with recursion, we can extract every <code>BaseModel</code> subclass nested inside unions, lists, and dicts:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">def</span> extract_model_types(type_: <span class="bu">type</span>) <span class="op">-&gt;</span> Generator[<span class="bu">type</span>[Any]]:</span>
 <span id="cb1-2"><a href="#cb1-2" aria-label="2"></a>    <span class="co">"""Recursively extract model types from a composite type."""</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-label="3"></a>    <span class="cf">if</span> is_pydantic_model(type_):</span>
@@ -624,7 +624,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </pre>
 </div>
 </div>
-<p>When run in your terminal, <code>rich</code> renders the full model structure with color-coded nesting levels, making it immediately obvious how data flows through composite types.</p>
+<p>When run in your terminal, <code>rich</code> renders the full model structure with color-coded nesting levels. You can immediately see how data flows through composite types.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">

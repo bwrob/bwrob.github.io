@@ -103,8 +103,8 @@ div.csl-indent {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-9bebdaf7c7ee9e9cedeccd326cd9cd06.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-ade9da510f73e1c3e8775ee520ea7cb7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script src="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.js"></script>
 <link href="../../site_libs/quarto-contrib/termynal-1.0.0/termynal.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
@@ -478,7 +478,7 @@ div.csl-indent {
 </figure>
 </div>
 <p>Ask a fresh coding agent to add a swap pricer to a quant codebase. Thirty seconds later you get clean, plausible code. It stores notionals as <code>float</code> and uses Pandas where your repository uses Polars. It passes curves around as bare dictionaries instead of your <code>YieldCurve</code> type. None of it is wrong in the abstract. All of it is wrong for your system.</p>
-<p>The model is not the problem. The harness is. Every AI coding tool ships with one: Cursor, Claude Code, and Antigravity each supply a default system prompt and a standard tool set. Those defaults are generic. They contain no context about your architecture, business requirements, deprecated libraries, or the edge cases you spent weeks solving.</p>
+<p>The model is not the problem. The harness is. Every AI coding tool includes one: Cursor, Claude Code, and Antigravity each supply a default system prompt and a standard tool set. Those defaults are generic. They contain no context about your architecture, business requirements, deprecated libraries, or the edge cases you spent weeks solving.</p>
 <p>Operating with default settings costs real time and tokens. The model drifts, introduces subtle regressions, and burns context tokens on repetitive corrections. An agent is not just the model. It is the model plus its harness <span class="citation" data-cites="osmani2025 graziano2026 hashimoto2026">(<a href="#ref-osmani2025" role="doc-biblioref">Osmani 2025</a>; <a href="#ref-graziano2026" role="doc-biblioref">Graziano 2026</a>; <a href="#ref-hashimoto2026" role="doc-biblioref">Hashimoto 2026</a>)</span>. Build that missing harness directly into your repository, and an unpredictable model becomes a reliable engineering tool.</p>
 <section id="building-blocks" class="level2">
 <h2 class="anchored" data-anchor-id="building-blocks">Building Blocks</h2>
@@ -515,7 +515,7 @@ div.csl-indent {
 <section id="context" class="level3">
 <h3 class="anchored" data-anchor-id="context">Context</h3>
 <p>Context represents the general instructions, project goals, and business domain you provide to the model.</p>
-<p>Keep your context small. Context is your most expensive asset. Every token in your base prompt consumes working memory and incurs compounding cost on every single turn <span class="citation" data-cites="computerphile2024">(<a href="#ref-computerphile2024" role="doc-biblioref">Pound and Computerphile 2024</a>)</span>.</p>
+<p>Write short context files. Context is your most expensive asset. Every token in your base prompt consumes working memory and incurs compounding cost on every turn <span class="citation" data-cites="computerphile2024">(<a href="#ref-computerphile2024" role="doc-biblioref">Pound and Computerphile 2024</a>)</span>.</p>
 <p>Divide your context into two scopes:</p>
 <ol type="1">
 <li><strong>Global scope</strong>: Project purpose, core practices, and non-negotiable boundaries. This belongs in a root <a href="https://agents.md"><code>AGENTS.md</code></a> file <span class="citation" data-cites="agentsmd2025">(<a href="#ref-agentsmd2025" role="doc-biblioref">GitHub Next 2025</a>)</span>.</li>
@@ -545,19 +545,19 @@ div.csl-indent {
 <ul>
 <li><strong>Output formatting and token efficiency</strong>: Enforcing communication contracts and reducing output waste. Examples include <a href="https://github.com/JuliusBrussee/caveman"><code>caveman</code></a> to strip verbose boilerplate, <a href="https://www.asd-ste100.org/">ASD-STE100</a> to enforce unambiguous Simplified Technical English, and <a href="https://www.conventionalcommits.org/">Conventional Commits</a> to produce structured git histories.</li>
 <li><strong>Architectural discipline and methodology</strong>: Guiding how the model approaches problem-solving. <a href="https://github.com/DietrichGebert/ponytail"><code>ponytail</code></a> forces the model to verify standard library alternatives before adding dependencies. Other skills enforce test-driven development (TDD) via <a href="https://github.com/anthropics/skills">red-green-refactor cycles</a> or mandate spec-plan-execute reviews before touching code.</li>
-<li><strong>Risk assessment and pre-flight triage</strong>: Surfacing edge cases and architectural hazards before execution. Before migrations, I run Shreyas Doshi’s <a href="https://x.com/shreyas/status/1414441589417873409">pre-mortem rubric</a>. It sorts threats into tigers (real risks), paper tigers (false alarms), and elephants (unspoken blockers).</li>
+<li><strong>Risk assessment and pre-flight triage</strong>: Exposing edge cases and architectural hazards before execution. Before migrations, I run Shreyas Doshi’s <a href="https://x.com/shreyas/status/1414441589417873409">pre-mortem rubric</a>. It sorts threats into tigers (real risks), paper tigers (false alarms), and elephants (unmentioned blockers).</li>
 <li><strong>Performance profiling and debugging</strong>: Automating diagnostic routines for memory and CPU bottlenecks. A profiling skill can instruct the model to run <a href="https://bloomberg.github.io/memray/">Memray</a> for memory allocation tracking or execute <a href="https://github.com/benfred/py-spy">py-spy</a> to sample running processes.</li>
 <li><strong>Operational automation and release lifecycles</strong>: Wrapping domain-specific tools and distribution sequences into verifiable scripts. Examples include running <a href="https://alembic.sqlalchemy.org/">Alembic</a> schema migration checks, orchestrating <a href="https://twine.readthedocs.io/">Twine</a> package verification, or crawling site routes with <a href="https://github.com/stevenvachon/broken-link-checker">broken-link checkers</a>.</li>
 </ul>
 </section>
 <section id="model-context-protocol-mcp" class="level3">
 <h3 class="anchored" data-anchor-id="model-context-protocol-mcp">Model Context Protocol (MCP)</h3>
-<p>Where markdown skills define procedural workflows, the <strong>Model Context Protocol (MCP)</strong> standardizes live tool execution <span class="citation" data-cites="mcp2024">(<a href="#ref-mcp2024" role="doc-biblioref">Anthropic 2024</a>)</span>. MCP servers allow the harness to query external systems—such as schema inspectors, issue trackers, or documentation indices—on demand without bloating base context tokens.</p>
+<p>Where markdown skills define procedural workflows, the <strong>Model Context Protocol (MCP)</strong> standardizes live tool execution <span class="citation" data-cites="mcp2024">(<a href="#ref-mcp2024" role="doc-biblioref">Anthropic 2024</a>)</span>. MCP servers allow the harness to query external systems (schema inspectors, issue trackers, or documentation indices) on demand without bloating base context tokens.</p>
 <p>Pairing MCP with Retrieval-Augmented Generation (RAG) gives the agent targeted memory. Instead of dumping entire documentation archives or historical pull requests into your base prompt, an internal RAG pipeline indexes reference materials and returns only the relevant passages on query. MCP provides the standardized runtime bridge: the model invokes a retrieval tool, inspects the retrieved context, and continues execution without degrading prompt cache efficiency.</p>
 </section>
 <section id="deterministic-tooling" class="level3">
 <h3 class="anchored" data-anchor-id="deterministic-tooling">Deterministic Tooling</h3>
-<p>Many developers rely on long prompt instructions to enforce coding standards. That is a mistake. Probabilistic models drift. Deterministic tools evaluate explicit rules.</p>
+<p>Many developers rely on long prompt instructions to enforce coding standards, which fails because probabilistic models drift. Deterministic tools evaluate explicit rules.</p>
 <p>Know the modern tooling ecosystem for your stack, and use it aggressively. In Python, that means full type annotation coverage combined with a fast static type checker like <code>pyrefly</code>. Models struggle on real-world repository tasks without reproducible environments and tight feedback loops <span class="citation" data-cites="jimenez2024swebench">(<a href="#ref-jimenez2024swebench" role="doc-biblioref">Jimenez et al. 2024</a>)</span>.</p>
 <p>Consider this riddle: What does this code do?</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">def</span> prepare_objects(data, preparer):</span>
@@ -566,8 +566,8 @@ div.csl-indent {
 <span id="cb2-4"><a href="#cb2-4" aria-label="4"></a>        o <span class="op">=</span> preparer(d)</span>
 <span id="cb2-5"><a href="#cb2-5" aria-label="5"></a>        objects.append(o)</span>
 <span id="cb2-6"><a href="#cb2-6" aria-label="6"></a>    <span class="cf">return</span> objects</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>What shape is <code>data</code>? What input type does <code>preparer</code> accept? What does it return? Neither a human developer nor a type checker can answer without inspecting caller implementations.</p>
-<p>Now consider the typed equivalent. The function body is identical. Only the annotations changed:</p>
+<p>Neither a human developer nor a type checker can tell the shape of <code>data</code>, what <code>preparer</code> accepts, or what it returns without inspecting callers.</p>
+<p>Now consider the typed equivalent, where the function body is identical and only the annotations changed:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="im">import</span> datetime <span class="im">as</span> dt</span>
 <span id="annotated-cell-3-2"><a href="#annotated-cell-3-2" aria-label="2"></a><span class="im">from</span> collections.abc <span class="im">import</span> Callable</span>
 <span id="annotated-cell-3-3"><a href="#annotated-cell-3-3" aria-label="3"></a></span>
@@ -598,22 +598,22 @@ div.csl-indent {
 <span data-code-cell="annotated-cell-3" data-code-lines="10" data-code-annotation="3">The callable contract states exactly what goes in and what comes out.</span>
 </dd>
 </dl>
-<p>This version requires more effort to write. Yet it is much more readable. That clarity helps human engineers, and it cuts generation errors further. If generated code passes a single quote where the contract expects a list, or reads a missing attribute, <code>pyrefly</code> rejects it immediately.</p>
+<p>This version requires more effort to write. Yet it is much more readable. That clarity helps human engineers, and it cuts generation errors further. If generated code passes one quote where the contract expects a list, or reads a missing attribute, <code>pyrefly</code> rejects it immediately.</p>
 </section>
 </section>
 <section id="bootstrapping-the-harness" class="level2">
 <h2 class="anchored" data-anchor-id="bootstrapping-the-harness">Bootstrapping the Harness</h2>
 <p>Your mileage may vary, but this is the exact sequence I follow when setting up a project.</p>
 <p>The key technique is <strong>bootstrapping</strong>. Use the model itself to generate the initial harness configuration.</p>
-<p>Tooling comes first because every later step leans on it: <code>AGENTS.md</code> mandates the check command, and skills execute it. Once you set that foundation, the model helps expand the harness by scaffolding custom skills and writing bespoke verification scripts. Those new tools wire straight back into the primary check command, compounding the harness over time.</p>
+<p>Tooling comes first because every later step depends on it: <code>AGENTS.md</code> mandates the check command, and skills execute it. Once you set that foundation, the model helps expand the harness by scaffolding custom skills and writing bespoke verification scripts. Those new tools wire straight back into the primary check command, compounding the harness over time.</p>
 <section id="tooling-first" class="level3">
 <h3 class="anchored" data-anchor-id="tooling-first">1. Tooling First</h3>
-<p>Deterministic tooling is your most reliable investment and offers the highest ROI. Fiddling with system prompts without automated assertions is an exercise in futility <span class="citation" data-cites="husain2024">(<a href="#ref-husain2024" role="doc-biblioref">Husain 2024</a>)</span>. You need concrete gates that catch regressions instantly.</p>
+<p>Deterministic tooling is your most reliable investment and offers the highest ROI. Fiddling with system prompts without automated assertions is an exercise in futility <span class="citation" data-cites="husain2024">(<a href="#ref-husain2024" role="doc-biblioref">Husain 2024</a>)</span>. You need deterministic checks that fail on regressions instantly.</p>
 <p>Configuring linters, formatters, and type checkers by hand can take time. Do not do it manually. Use pre-made templates, or define desired standards and prompt the model to generate the configuration.</p>
-<p>Create a single script command (like <code>poe code-quality</code> or <code>make check</code>) that runs everything. Then wire it in three places:</p>
+<p>Create one script command (like <code>poe code-quality</code> or <code>make check</code>) that runs everything. Then wire it in three places:</p>
 <ul>
 <li><strong>The model’s own loop</strong>: The model runs the command after every change, reads the errors, and fixes them before it reports done. This is the cheapest feedback you will ever get. It costs seconds and no human attention.</li>
-<li><strong>Pre-commit hooks</strong>: Catch what slipped through before it lands in history.</li>
+<li><strong>Pre-commit hooks</strong>: Catch errors the model missed before they enter git history.</li>
 <li><strong>CI pipelines</strong>: The final gate that nobody can skip.</li>
 </ul>
 <div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
@@ -646,7 +646,7 @@ div.csl-indent {
 <span id="cb3-17"><a href="#cb3-17" aria-label="17"></a><span class="fu">## Do not touch</span></span>
 <span id="cb3-18"><a href="#cb3-18" aria-label="18"></a><span class="ss">- </span><span class="in">`vendor/`</span> (generated code)</span>
 <span id="cb3-19"><a href="#cb3-19" aria-label="19"></a><span class="ss">- </span><span class="in">`migrations/`</span> (hand-reviewed only)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Two elements matter most: your project goal, and the mandate that all code must pass the deterministic quality checks from step 1. Never cram twenty formatting rules into <code>AGENTS.md</code>. Let linters and type checkers enforce mechanical standards.</p>
+<p>Put your project goal and the deterministic check command from step 1 at the top. Never cram twenty formatting rules into <code>AGENTS.md</code>. Let linters and type checkers enforce mechanical standards.</p>
 </section>
 <section id="spec-driven-development" class="level3">
 <h3 class="anchored" data-anchor-id="spec-driven-development">3. Spec-Driven Development</h3>
@@ -661,13 +661,13 @@ div.csl-indent {
 </section>
 <section id="published-skills" class="level3">
 <h3 class="anchored" data-anchor-id="published-skills">4. Published Skills</h3>
-<p>The ecosystem now offers thousands of community skills, installable with a single <a href="https://skills.sh"><code>npx skills add</code></a> command.</p>
+<p>The ecosystem now offers thousands of community skills, installable with one <a href="https://skills.sh"><code>npx skills add</code></a> command.</p>
 <p>A new hype wave appears every week. Approach published skills with care:</p>
 <ul>
 <li><strong>Security risks</strong>: Community skills often contain executable scripts and shell commands. Connecting models to private files and active tools creates severe prompt-injection risks <span class="citation" data-cites="willison2024">(<a href="#ref-willison2024" role="doc-biblioref">Willison 2024</a>)</span>. Always audit the underlying code before running them.</li>
 <li><strong>Skill bloat</strong>: Overloading the environment with 100 skills degrades tool selection. Routing accuracy drops sharply as tool counts grow and descriptions overlap <span class="citation" data-cites="yan2023">(<a href="#ref-yan2023" role="doc-biblioref">Yan 2023</a>)</span>.</li>
 </ul>
-<p>Experiment, evaluate what works, and keep your skill inventory lean.</p>
+<p>Experiment, evaluate what works, and prune skills you do not use.</p>
 </section>
 <section id="custom-skills" class="level3">
 <h3 class="anchored" data-anchor-id="custom-skills">5. Custom Skills</h3>
@@ -690,15 +690,15 @@ div.csl-indent {
 </section>
 <section id="here-be-dragons" class="level2">
 <h2 class="anchored" data-anchor-id="here-be-dragons">Here Be Dragons</h2>
-<p>A healthy dose of realism is necessary when working with agentic systems:</p>
+<p>Agentic systems come with real downsides:</p>
 <ul>
 <li><strong>Developer skills decay</strong>: Outsourcing all debugging and implementation dulls technical intuition <span class="citation" data-cites="osmani2026decay">(<a href="#ref-osmani2026decay" role="doc-biblioref">Osmani 2026a</a>)</span>. You must understand generated code deeply enough to catch subtle algorithmic failures or silent memory leaks during review.</li>
 <li><strong>The “solved software” myth</strong>: Marketing claims that prompt engineering solves software production. The fantasy of a fully autonomous “dark factory” where code writes itself without human intervention remains an illusion <span class="citation" data-cites="osmani2026factories">(<a href="#ref-osmani2026factories" role="doc-biblioref">Osmani 2026b</a>)</span>. Real engineering remains hard.</li>
 <li><strong>Token costs are real</strong>: Multi-turn agent loops burn tokens fast. Every turn re-sends your base context (see <a href="#context">Context</a>), and automated loops that cycle through the same failing test multiply that cost. Most harnesses report per-session token usage. Look at it weekly, and trim whatever context the model never needed.</li>
 <li><strong>Review fatigue and rubber-stamping</strong>: Automated tools generate hundreds of plausible lines in seconds. The bottleneck shifts from writing code to auditing it. Large-scale code quality data reveals marked increases in code churn and duplicate logic when review fatigue sets in <span class="citation" data-cites="gitclear2024">(<a href="#ref-gitclear2024" role="doc-biblioref">GitClear 2024</a>)</span>. If tired engineers rubber-stamp massive diffs, subtle technical debt rapidly pollutes the repository.</li>
-<li><strong>The “set it and forget it” trap</strong>: A repository harness is not a static setup. As codebases evolve, libraries update, and model capabilities shift, your rules, skills, and deterministic gates require continuous maintenance.</li>
+<li><strong>Stale harnesses</strong>: A repository harness cannot remain static. As codebases evolve, libraries update, and model capabilities shift, your rules, skills, and deterministic gates require continuous maintenance.</li>
 </ul>
-<p>If you do one thing after reading this, make it the single check command from step 1. Wire it into the model’s loop today. Everything else in this post builds on it.</p>
+<p>If you do one thing after reading this, set up the check command from step 1. Wire it into the model’s loop today. Everything else in this post builds on it.</p>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>

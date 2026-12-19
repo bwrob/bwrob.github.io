@@ -84,8 +84,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-22ac5b95479a6078e9b2a57103ce738b.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../site_libs/bootstrap/bootstrap-2f7b593fdc920ca65ec7938d03a8a189.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-05ccedbf5bd66c9ae14261d7e473e29d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-9bebdaf7c7ee9e9cedeccd326cd9cd06.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-ade9da510f73e1c3e8775ee520ea7cb7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -455,7 +455,7 @@ window.Quarto = {
   <li><a href="#interpolation-a-fork-in-the-road" id="toc-interpolation-a-fork-in-the-road" class="nav-link" data-scroll-target="#interpolation-a-fork-in-the-road">Interpolation: a Fork in the Road</a></li>
   <li><a href="#the-payoff-polymorphism" id="toc-the-payoff-polymorphism" class="nav-link" data-scroll-target="#the-payoff-polymorphism">The Payoff: Polymorphism</a></li>
   <li><a href="#protocols-when-inheritance-feels-heavy" id="toc-protocols-when-inheritance-feels-heavy" class="nav-link" data-scroll-target="#protocols-when-inheritance-feels-heavy">Protocols: When Inheritance Feels Heavy</a></li>
-  <li><a href="#wrapping-up" id="toc-wrapping-up" class="nav-link" data-scroll-target="#wrapping-up">Wrapping Up</a></li>
+  <li><a href="#which-tool-when" id="toc-which-tool-when" class="nav-link" data-scroll-target="#which-tool-when">Which Tool When?</a></li>
   </ul>
 </nav>
     </div>
@@ -475,13 +475,13 @@ window.Quarto = {
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>We’ve already seen what goes into a single class, but in a real library, objects don’t exist in a vacuum. They need to talk to each other and share common ground. This is where things like <strong>Inheritance</strong> and <strong>Polymorphism</strong> come in.</p>
+<p>We’ve already seen what goes into one class, but in a real library, objects don’t exist in a vacuum. They need to talk to each other and share common ground. This is where things like <strong>Inheritance</strong> and <strong>Polymorphism</strong> come in.</p>
 <p>Think of it this way: a <strong>European Option</strong> <em>is a</em> <strong>Financial Instrument</strong>. A <strong>Nelson-Siegel Model</strong> <em>is a</em> <strong>Yield Curve</strong>. By setting up our code to reflect these relationships, we can write engines that handle any curve we throw at them without needing a massive “if-else” mess.</p>
 <p>Today, we’ll build a yield curve hierarchy to see how this works in practice.</p>
 </section>
 <section id="the-scenario-a-bond-pricer" class="level2">
 <h2 class="anchored" data-anchor-id="the-scenario-a-bond-pricer">The Scenario: a Bond Pricer</h2>
-<p>Picture this: you’re writing a function to price bonds. You know you need to discount cashflows, so you need a yield curve. But “Yield Curve” is just an abstract idea. In reality, you might be dealing with:</p>
+<p>Say you’re writing a function to price bonds. You know you need to discount cashflows, so you need a yield curve. But “Yield Curve” is just an abstract idea. In reality, you might be dealing with:</p>
 <ul>
 <li>A <strong>Flat Curve</strong> (constant interest rate).</li>
 <li>A <strong>Zero Curve</strong> (interpolated from market rates).</li>
@@ -491,9 +491,9 @@ window.Quarto = {
 </section>
 <section id="abstract-base-classes-abcs" class="level2">
 <h2 class="anchored" data-anchor-id="abstract-base-classes-abcs">Abstract Base Classes (ABCs)</h2>
-<p>To keep things sane, we need rules. We need a contract that says: “If you want to be a Yield Curve, you <em>must</em> provide a discount factor.”</p>
+<p>To enforce consistency, we need rules. We need a contract that says: “If you want to be a Yield Curve, you <em>must</em> provide a discount factor.”</p>
 <p>Python handles this with <strong>Abstract Base Classes (ABCs)</strong>.</p>
-<div id="4f8b1565" class="cell" data-execution_count="1">
+<div id="1fb8187c" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="im">from</span> abc <span class="im">import</span> ABC, abstractmethod</span>
@@ -527,7 +527,7 @@ window.Quarto = {
 <section id="concrete-implementations" class="level2">
 <h2 class="anchored" data-anchor-id="concrete-implementations">Concrete Implementations</h2>
 <p>With the ground rules established, let’s build something real. The simplest case is a <strong>Flat Forward Curve</strong>, where the rate is constant forever.</p>
-<div id="52740aea" class="cell" data-execution_count="2">
+<div id="0ca1caff" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">class</span> FlatForwardCurve(YieldCurve):</span>
@@ -542,9 +542,9 @@ window.Quarto = {
 <section id="multiple-inheritance-and-layering-behavior" class="level2">
 <h2 class="anchored" data-anchor-id="multiple-inheritance-and-layering-behavior">Multiple Inheritance and Layering Behavior</h2>
 <p>Before we get to complex curves, let’s talk about one of Python’s superpowers: <strong>Multiple Inheritance</strong>. In many languages, a class can only have one parent. In Python, it can have many.</p>
-<p>While this can get messy (the infamous “Diamond Problem”), it’s perfect for <strong>Mixins</strong>. A Mixin is a small class designed to “mix in” specific functionality to other classes.</p>
+<p>Multiple inheritance can get messy (the infamous “Diamond Problem”), yet it works well for <strong>Mixins</strong>. A Mixin is a small class designed to “mix in” specific functionality to other classes.</p>
 <p>Suppose we want to take our <code>FlatForwardCurve</code> (or <em>any</em> curve) and add a constant spread to it. Instead of rewriting the curve logic, we create a <code>SpreadMixin</code>.</p>
-<div id="35f5e1fb" class="cell" data-execution_count="3">
+<div id="92adeee8" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="kw">class</span> SpreadMixin:</span>
@@ -578,7 +578,7 @@ window.Quarto = {
 </div>
 </div>
 <p>When we define <code>class ShiftedFlatCurve(SpreadMixin, FlatForwardCurve)</code>, Python builds a <strong>Method Resolution Order (MRO)</strong> chain using C3 linearization. Because <code>SpreadMixin</code> is listed first, its <code>super().discount_factor</code> call hops over to <code>FlatForwardCurve</code>. If you reversed the order (<code>FlatForwardCurve, SpreadMixin</code>), Python would call <code>FlatForwardCurve</code> directly and completely bypass the spread adjustment!</p>
-<div id="652c8288" class="cell" data-execution_count="4">
+<div id="d015f77c" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a>shifted <span class="op">=</span> ShiftedFlatCurve(rate<span class="op">=</span><span class="fl">0.05</span>, spread<span class="op">=</span><span class="fl">0.02</span>)</span>
@@ -594,11 +594,11 @@ window.Quarto = {
 <section id="interpolation-a-fork-in-the-road" class="level2">
 <h2 class="anchored" data-anchor-id="interpolation-a-fork-in-the-road">Interpolation: a Fork in the Road</h2>
 <p>Now, let’s tackle curves built from market data. We have points (tenors and rates), but we need values <em>between</em> those points. We need interpolation.</p>
-<p>This presents a classic design choice. Do we bake the interpolation logic into the curve class, or do we keep it separate? Let’s look at both <strong>Composition</strong> and <strong>Inheritance</strong>.</p>
+<p>This presents a classic design choice: should the curve class embed the interpolation logic directly, or delegate it to a separate object? Below we compare <strong>Composition</strong> and <strong>Inheritance</strong>.</p>
 <section id="approach-a-composition-the-strategy-pattern" class="level3">
 <h3 class="anchored" data-anchor-id="approach-a-composition-the-strategy-pattern">Approach A: Composition (The Strategy Pattern)</h3>
 <p>Here, we treat interpolation as a tool the curve <em>uses</em>. We define an <code>Interpolator</code> protocol and pass a concrete implementation (like <code>LinearInterpolator</code>) to the curve.</p>
-<div id="770079ff" class="cell" data-execution_count="5">
+<div id="bed9e020" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> Protocol</span>
@@ -648,12 +648,12 @@ window.Quarto = {
 <span id="cb5-45"><a href="#cb5-45" aria-label="45"></a>        <span class="cf">return</span> math.exp(<span class="op">-</span>r <span class="op">*</span> t)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<p>This is flexible. Want to switch to Cubic Splines? Just pass a different interpolator. The curve class itself doesn’t need to change.</p>
+<p>This is flexible: to switch to Cubic Splines, pass a different interpolator and leave the curve class itself untouched.</p>
 </section>
 <section id="approach-b-inheritance-mixins" class="level3">
 <h3 class="anchored" data-anchor-id="approach-b-inheritance-mixins">Approach B: Inheritance (Mixins)</h3>
 <p>Alternatively, we can “mix in” the ability to interpolate, just like we mixed in the spread logic.</p>
-<div id="23460b00" class="cell" data-execution_count="6">
+<div id="2f5f8f08" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">class</span> LinearInterpolationMixin:</span>
@@ -695,7 +695,7 @@ window.Quarto = {
 <section id="the-payoff-polymorphism" class="level2">
 <h2 class="anchored" data-anchor-id="the-payoff-polymorphism">The Payoff: Polymorphism</h2>
 <p>Because we stuck to the <code>YieldCurve</code> contract, the pricing function doesn’t need to know about any of the complexity above.</p>
-<div id="b74dcbc1" class="cell" data-execution_count="7">
+<div id="22b81e56" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
@@ -717,7 +717,7 @@ window.Quarto = {
 </details>
 </div>
 <p>Let’s test it:</p>
-<div id="082dba84" class="cell" data-execution_count="8">
+<div id="33053913" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-label="1"></a><span class="co"># Define a bond: coupon of 5 at t=1, principal 105 at t=2</span></span>
@@ -742,13 +742,13 @@ Price (Composition): 97.90
 Price (Mixin): 97.90</code></pre>
 </div>
 </div>
-<p>We swapped the entire mathematical engine underneath the hood—from flat rates to interpolated curves using different design patterns—and the pricing logic didn’t flinch.</p>
+<p>We swapped the entire mathematical engine underneath the hood (from flat rates to interpolated curves using different design patterns), and the pricing logic didn’t flinch.</p>
 </section>
 <section id="protocols-when-inheritance-feels-heavy" class="level2">
 <h2 class="anchored" data-anchor-id="protocols-when-inheritance-feels-heavy">Protocols: When Inheritance Feels Heavy</h2>
-<p>Inheritance is a commitment. Sometimes you want to use a class from a third-party library that <em>looks</em> like a yield curve but doesn’t inherit from your specific <code>YieldCurve</code> ABC.</p>
+<p>Inheritance locks you into a class hierarchy, which gets in the way when a third-party class <em>looks</em> like a yield curve but doesn’t inherit from your specific <code>YieldCurve</code> ABC.</p>
 <p><strong>Protocols</strong> (structural subtyping) solve this. A Protocol defines a shape: “I don’t care who your parents are, as long as you have a <code>discount_factor</code> method.”</p>
-<div id="6fa627f8" class="cell" data-execution_count="9">
+<div id="5c36ab56" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> runtime_checkable</span>
@@ -786,16 +786,16 @@ Price: 95.24</code></pre>
 </div>
 <p>This lets you build loosely coupled systems that play nice with code you don’t own.</p>
 </section>
-<section id="wrapping-up" class="level2">
-<h2 class="anchored" data-anchor-id="wrapping-up">Wrapping Up</h2>
-<p>Which tool when? A rough guide from the curve hierarchy above:</p>
+<section id="which-tool-when" class="level2">
+<h2 class="anchored" data-anchor-id="which-tool-when">Which Tool When?</h2>
+<p>A rough guide from the curve hierarchy above:</p>
 <ul>
 <li><strong>ABCs</strong> formalize runtime and subclassing contracts.</li>
 <li><strong>Mixins</strong> compose reusable behavior cooperatively via MRO.</li>
 <li><strong>Polymorphism</strong> allows pricing engines to consume arbitrary yield curves without branching logic.</li>
 <li><strong>Protocols</strong> enforce structural subtyping (duck typing) checked statically by Mypy/Pyright.</li>
 </ul>
-<p>If you’re unsure, start with composition and a Protocol. They’re the easiest to change later. Reach for inheritance when subclasses genuinely share implementation, like <code>zero_rate</code> on every <code>YieldCurve</code>, not just an interface.</p>
+<p>If you’re unsure, start with composition and a Protocol. They’re the easiest to change later. Use inheritance when subclasses share implementation, like <code>zero_rate</code> on every <code>YieldCurve</code>, not just an interface.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
