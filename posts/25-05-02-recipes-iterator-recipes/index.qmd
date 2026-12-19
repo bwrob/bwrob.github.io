@@ -110,9 +110,8 @@ for bad in ([1, 2], []):
 
 ## Unzip
 
-If you've ever used Python's `zip` function, you know it's a lifesaver for pairing up
-data. But what about the other way around? If you have a list of pairs and you want two
-separate lists, `unzip` is the tool for the job.
+Python's `zip` pairs items up. When you need the reverse (turning a list of pairs into
+separate iterables), `unzip` does the job.
 
 ```{python}
 def unzip[T](iterable: Iterable[tuple[T, ...]]) -> tuple[Iterable[T], ...]:
@@ -146,8 +145,8 @@ print(f"unzip({zipped_data}): {[list(it) for it in unzipped_data]}")
 
 ## Flatten Nested Iterables
 
-Nested lists are a headache. `flatten_iterable` lets you turn a messy, deeply nested
-structure into a single, clean list. It's smart enough to leave strings and bytes alone,
+Nested lists are a headache. `flatten_iterable` turns a nested structure into a flat
+list. It's smart enough to leave strings and bytes alone,
 so you don't end up with a list of individual characters when you didn't mean to.
 
 ```{python}
@@ -186,7 +185,7 @@ print(f"flatten_iterable({nested_list}): {flatten_iterable(nested_list)}")
 ## Flatten Nested Dicts
 
 Nested dictionaries are great for structure, but they can be a pain to access.
-`flatten_string_key_dict` flattens them into a single level, using dots to join the keys
+`flatten_string_key_dict` flattens them into one level, using dots to join the keys
 (like `parent.child.grandchild`). It's perfect for turning complex config files into
 something much easier to work with.
 
@@ -227,11 +226,10 @@ print(
 
 ## Group Without Sorting First
 
-If you've ever used `itertools.groupby`, you know the catch: your data *must* be sorted
-first, or it won't work as expected. `group_by_non_consecutive` takes care of that for
-you by sorting the data before grouping it. It's a bit more memory-heavy because it has
-to hold the whole list in memory to sort it, but for most everyday tasks, it's a huge
-convenience.
+`itertools.groupby` only groups consecutive matching keys, so your data *must* be
+sorted first. `group_by_non_consecutive` takes care of that for you by sorting the data
+before grouping it. It's a bit more memory-heavy because it has to hold the whole list
+in memory to sort it, but for most everyday tasks, it's a huge convenience.
 
 ```{python}
 import itertools
@@ -285,7 +283,7 @@ for key, group in group_by_non_consecutive(data_nums):
 ```
 
 If you can add a dependency, [`more-itertools`](https://more-itertools.readthedocs.io/)
-ships battle-tested versions of most of these (`one`, `unzip`, `collapse`, `chunked`)
+includes battle-tested versions of most of these (`one`, `unzip`, `collapse`, `chunked`)
 plus dozens more. When you can't, or just want something small you can read in one
 sitting, the full script with all these functions is below.
 

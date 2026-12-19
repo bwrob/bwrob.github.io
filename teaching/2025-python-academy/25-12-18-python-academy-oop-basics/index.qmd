@@ -15,7 +15,7 @@ toc-depth: 2
 
 ## Introduction
 
-We've already seen what goes into a single class, but in a real library, objects don't
+We've already seen what goes into one class, but in a real library, objects don't
 exist in a vacuum. They need to talk to each other and share common ground. This is
 where things like **Inheritance** and **Polymorphism** come in.
 
@@ -28,7 +28,7 @@ Today, we'll build a yield curve hierarchy to see how this works in practice.
 
 ## The Scenario: a Bond Pricer
 
-Picture this: you're writing a function to price bonds. You know you need to discount
+Say you're writing a function to price bonds. You know you need to discount
 cashflows, so you need a yield curve. But "Yield Curve" is just an abstract idea. In
 reality, you might be dealing with:
 
@@ -41,8 +41,8 @@ Your pricing engine shouldn't care which one it's using. It shouldn't have
 
 ## Abstract Base Classes (ABCs)
 
-To keep things sane, we need rules. We need a contract that says: "If you want to be a
-Yield Curve, you *must* provide a discount factor."
+To enforce consistency, we need rules. We need a contract that says: "If you want to be
+a Yield Curve, you *must* provide a discount factor."
 
 Python handles this with **Abstract Base Classes (ABCs)**.
 
@@ -100,8 +100,9 @@ Before we get to complex curves, let's talk about one of Python's superpowers:
 **Multiple Inheritance**. In many languages, a class can only have one parent. In
 Python, it can have many.
 
-While this can get messy (the infamous "Diamond Problem"), it's perfect for **Mixins**.
-A Mixin is a small class designed to "mix in" specific functionality to other classes.
+Multiple inheritance can get messy (the infamous "Diamond Problem"), yet it works well
+for **Mixins**. A Mixin is a small class designed to "mix in" specific functionality to
+other classes.
 
 Suppose we want to take our `FlatForwardCurve` (or *any* curve) and add a constant
 spread to it. Instead of rewriting the curve logic, we create a `SpreadMixin`.
@@ -145,9 +146,9 @@ logic.
 Now, let's tackle curves built from market data. We have points (tenors and rates), but
 we need values *between* those points. We need interpolation.
 
-This presents a classic design choice. Do we bake the interpolation logic into the curve
-class, or do we keep it separate? Let's look at both **Composition** and
-**Inheritance**.
+This presents a classic design choice: should the curve class embed the interpolation
+logic directly, or delegate it to a separate object? Below we compare **Composition**
+and **Inheritance**.
 
 ### Approach A: Composition (The Strategy Pattern)
 
@@ -202,8 +203,8 @@ class InterpolatedZeroCurve(YieldCurve):
         return math.exp(-r * t)
 ```
 
-This is flexible. Want to switch to Cubic Splines? Just pass a different interpolator.
-The curve class itself doesn't need to change.
+This is flexible: to switch to Cubic Splines, pass a different interpolator and leave
+the curve class itself untouched.
 
 ### Approach B: Inheritance (Mixins)
 
@@ -291,14 +292,15 @@ curve_mixin = MixinZeroCurve([0.5, 2.0], [0.04, 0.06])
 print(f"Price (Mixin): {price_bond(bond_cfs, curve_mixin):.2f}")
 ```
 
-We swapped the entire mathematical engine underneath the hood—from flat rates to
-interpolated curves using different design patterns—and the pricing logic didn't flinch.
+We swapped the entire mathematical engine underneath the hood (from flat rates to
+interpolated curves using different design patterns), and the pricing logic didn't
+flinch.
 
 ## Protocols: When Inheritance Feels Heavy
 
-Inheritance is a commitment. Sometimes you want to use a class from a third-party
-library that *looks* like a yield curve but doesn't inherit from your specific
-`YieldCurve` ABC.
+Inheritance locks you into a class hierarchy, which gets in the way when a third-party
+class *looks* like a yield curve but doesn't inherit from your specific `YieldCurve`
+ABC.
 
 **Protocols** (structural subtyping) solve this. A Protocol defines a shape: "I don't
 care who your parents are, as long as you have a `discount_factor` method."
@@ -335,9 +337,9 @@ print(f"Price: {price_asset_structural(100, 1.0, simple):.2f}")
 
 This lets you build loosely coupled systems that play nice with code you don't own.
 
-## Wrapping Up
+## Which Tool When?
 
-Which tool when? A rough guide from the curve hierarchy above:
+A rough guide from the curve hierarchy above:
 
 - **ABCs** formalize runtime and subclassing contracts.
 - **Mixins** compose reusable behavior cooperatively via MRO.
@@ -347,7 +349,7 @@ Which tool when? A rough guide from the curve hierarchy above:
   Mypy/Pyright.
 
 If you're unsure, start with composition and a Protocol. They're the easiest to change
-later. Reach for inheritance when subclasses genuinely share implementation, like
+later. Use inheritance when subclasses share implementation, like
 `zero_rate` on every `YieldCurve`, not just an interface.
 
 ::: {.callout-note}

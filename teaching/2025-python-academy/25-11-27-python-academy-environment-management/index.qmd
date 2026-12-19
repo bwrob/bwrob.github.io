@@ -22,8 +22,8 @@ When you first install Python, you get one shared global environment. Sharing th
 global site-packages across unrelated projects is an invitation to silent version
 conflicts.
 
-Let's look at the classic workflow (`venv` + `pip`), why it breaks down as projects
-grow, and how `uv` replaces five separate tools with a single binary.
+Here is the classic workflow (`venv` + `pip`), why it breaks down as projects grow, and
+how `uv` replaces five separate tools with one binary.
 
 Three things go wrong when every project shares one global environment:
 
@@ -51,8 +51,7 @@ $ ls -a
 .venv/
 ```
 
-You'll see a new `.venv` folder pop up. But it's just sitting there until you
-**activate** it.
+You'll see a new `.venv` folder pop up, but it stays inactive until you **activate** it.
 
 **On macOS/Linux:**
 
@@ -127,13 +126,12 @@ Now their environment matches your exact pinned package state.
 
 ## The Modern Toolchain: uv
 
-While `venv` and `pip` are standard library fixtures, managing multi-package dependency
-resolution, cross-platform lockfiles, and Python runtime versions creates constant
-developer friction.
+`venv` and `pip` come with Python, yet managing multi-package dependency resolution,
+cross-platform lockfiles, and Python runtime versions still creates constant developer
+friction.
 
 `uv`, developed in Rust by Astral, replaces `pip`, `pip-tools`, `virtualenv`, `pyenv`,
-and `pipx` with a single, standalone binary that resolves dependencies 10 to 100 times
-faster.
+and `pipx` with one standalone binary that resolves dependencies 10 to 100 times faster.
 
 ### Initializing a Project with uv
 
@@ -165,7 +163,7 @@ Creating virtual environment at: .venv
  + requests==2.32.3
 ```
 
-In a single operation, `uv`:
+In one operation, `uv`:
 
 1. Resolves the optimal version of `requests`.
 2. Installs it (automatically creating a local `.venv` if one does not exist).
@@ -175,8 +173,8 @@ In a single operation, `uv`:
 
 ### Development Dependencies
 
-When you need tools purely for testing or formatting that should not ship with your
-runtime:
+When you need tools purely for testing or formatting that should not be bundled with
+your runtime:
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="280"}
 $ uv add --dev pytest ruff
@@ -186,8 +184,8 @@ $ uv add --dev pytest ruff
  + ruff==0.11.8
 ```
 
-`uv` records these under `[dependency-groups]` in `pyproject.toml`, keeping production
-deployment images lean.
+`uv` records these under `[dependency-groups]` in `pyproject.toml`, excluding them from
+production deployment images.
 
 ### Managing Python Versions
 
@@ -217,27 +215,27 @@ How do you box it up? You build a **Wheel**.
 
 #### What's a Wheel?
 
-A "Wheel" (file extension `.whl`) is the standard way to distribute Python packages.
-Think of it as a zip file that's ready to go.
+A "Wheel" (file extension `.whl`) is the standard way to distribute Python packages. It
+is a zip file that's ready to go.
 
 In the old days, we often shared "source distributions" (`.tar.gz`). This meant the
 user's computer had to compile any C-extensions or complex code when they installed it.
 This was slow and error-prone.
 
 Wheels are **built distributions**. They are pre-compiled and ready to unpack. When you
-`pip install pandas`, you're almost certainly downloading a wheel. It's faster, safer,
-and easier.
+`pip install pandas`, you're almost always downloading a wheel. It's faster, safer, and
+easier.
 
 #### The Old Guard: Setuptools
 
 Traditionally, building a package meant wrestling with a file called `setup.py` using a
 library called `setuptools`. This little Python script was where you'd declare
-everything about your package: its name, version, author, a brief description, and most
-importantly, its dependencies. You'd define which modules to include, any data files,
-and even entry points for command-line tools.
+everything about your package: its name, version, author, a brief description, and its
+dependencies. You'd define which modules to include, any data files, and even entry
+points for command-line tools.
 
 It was powerful, for sure, but also notoriously tricky to get right. Debugging
-`setup.py` was tedious — you'd write code to describe your package, manage included
+`setup.py` was tedious: you'd write code to describe your package, manage included
 files, and handle dependencies. It worked, but slight changes in Python's packaging
 standards would often mean revisiting this script.
 
@@ -305,7 +303,7 @@ folder. You can then upload these to PyPI or share them directly.
 
 ### Conclusion
 
-| Feature       | Classic (`venv` + `pip`)        | Modern (`uv`)                 |
+| Feature       | Classic (venv + pip)            | Modern (uv)                   |
 | :------------ | :------------------------------ | :---------------------------- |
 | **Creation**  | `python -m venv .venv`          | `uv init` / auto-created      |
 | **Install**   | `pip install pkg`               | `uv add pkg`                  |
@@ -313,7 +311,7 @@ folder. You can then upload these to PyPI or share them directly.
 | **Dev Deps**  | Manual separation               | `uv add --dev pkg`            |
 | **Speed**     | Standard                        | Sub-second (Rust resolver)    |
 
-`venv` and `pip` aren't going anywhere: they ship with Python, and plenty of
+`venv` and `pip` aren't going anywhere: they come bundled with Python, and plenty of
 deployment tooling still expects a `requirements.txt`. You don't have to choose:
 `uv export --format requirements-txt` generates one from `uv.lock`, so you can use `uv`
 locally while the rest of the pipeline catches up.

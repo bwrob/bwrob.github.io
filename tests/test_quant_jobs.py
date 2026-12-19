@@ -784,8 +784,9 @@ def test_render_produces_complete_html_and_valid_rss_feed(
 ) -> None:
     """render.main works from any CWD, expands all tokens, and emits valid RSS XML."""
     monkeypatch.chdir(tmp_path)
-    now_iso = "2026-12-10T04:17:00+00:00"
-    today = "2026-12-10"
+    today_dt = datetime.now(UTC)
+    today = today_dt.date().isoformat()
+    now_iso = f"{today}T04:17:00+00:00"
     snapshot_path = tmp_path / "jobs.json"
     output_html = tmp_path / "index.html"
     snapshots_dir = tmp_path / "snapshots"

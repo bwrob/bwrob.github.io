@@ -15,9 +15,10 @@ fig-align="center" .nolightbox}
 *Also available in [Polski 🇵🇱](index-pl.qmd).*
 
 What happens when someone who spent years proving theorems about Banach spaces and
-differential equations lands on an investment bank's trading floor? You quickly discover
-that nobody cares about the mathematical elegance of your proofs—they care whether your
-code can price risk and calculate sensitivities before the market moves against them.
+differential equations arrives on an investment bank's trading floor? You quickly
+discover that nobody cares about the mathematical elegance of your proofs. They care
+whether your code can price risk and calculate sensitivities before the market moves
+against them.
 
 This post reflects on the reality of transitioning from pure mathematics into
 quantitative finance: the roles you encounter, the software engineering habits you
@@ -29,15 +30,16 @@ When you first look at the financial markets, they can seem like a chaotic mess 
 numbers, execution tickers, and complex jargon. But at their core, markets are simply
 clearinghouses where capital and risk are continuously exchanged between participants.
 
-The characters you meet on the trading floor generally fall into a few buckets.
+The characters you meet on the trading floor fit into a few buckets.
 
 You have the **Speculators**, who take on financial risk because they believe they
 can predict directional moves or harvest statistical premia. Regular retail investors
 allocating retirement savings into stock exchange indices are also long-horizon
 speculators: they bet that broad economic productivity will outpace inflation over
-decades—historically a reasonable assumption, but always subject to market volatility.
+decades (historically a reasonable assumption, but always subject to market
+volatility).
 
-Then you have **Hedgers**—participants with structural underlying business risks
+Then you have **Hedgers**, participants with structural underlying business risks
 (an airline managing jet fuel costs, or a corn farmer locking in harvest prices) who
 trade derivatives to offload that variance.
 
@@ -49,29 +51,28 @@ align.
 Finally, you have the **Intermediaries** (like brokers and market makers) who just want
 to make the trade happen and pocket a small fee for the service.
 
-For a mathematician, this is a playground. Why? Because every single one of these
-interactions with the market involves uncertainty, and if there's one thing applied
-mathematicians are good at, it's quantifying the unknown.
+For a mathematician, this is a playground. Why? Because every one of these interactions
+with the market involves uncertainty, and if there's one thing applied mathematicians
+are good at, it's quantifying the unknown.
 
 ## Why Do They Need Us?
 
 You might wonder why a bank would hire someone who spent five years studying geometric
-bundles, clopen sets, branching processes or non-local unbounded operators. The reason
-is that modern finance is built on models that are essentially massive math problems.
-Catch-phrase here is "quantitative finance" but truly, nowadays all finance is
-quantitative.
+bundles, clopen sets, branching processes or non-local unbounded operators. Modern
+finance is built on models that are essentially massive math problems. Catch-phrase here
+is "quantitative finance" but truly, nowadays all finance is quantitative.
 
-Take **pricing**, for example. If you want to sell someone an option -- the right to buy
-a stock at a certain price in six months -- you need to know what that right is worth
-today. That involves stochastic calculus, partial differential equations, and
-numerical methods. It is not mere guesswork: it is solving a generalized Heat Equation
-in a financial context.
+Take **pricing**, for example. If you want to sell someone an option (the right to buy
+a stock at a set price in six months), you need to know what that right is worth today.
+That involves stochastic calculus, partial differential equations, and numerical
+methods. It is not mere guesswork: it is solving a generalized Heat Equation in a
+financial context.
 
 Then there's **Risk Management**. After the 2008 crisis, "winging it" stopped being an
 option. Banks need to know, with a high degree of mathematical certainty, how much they
-could lose if the market takes a dive. This requires sophisticated probability theory
-and statistics to model "fat tails"—those rare but catastrophic events that standard
-models often miss.
+could lose if the market takes a dive. This requires advanced probability theory and
+statistics to model "fat tails" (those rare but catastrophic events that standard models
+often miss).
 
 Beyond pricing and risk, mathematicians are heavily involved in **Algorithmic Trading**,
 where we use optimization and signal processing to execute trades in milliseconds, and
@@ -163,13 +164,13 @@ display(Markdown(":::"))
 
 ## Case Study: from Jupyter Notebook to Production
 
-To see the difference between the various Quant Analyst and Quant Developer roles in
-practice, let's look at a concrete project:
-**extracting implied probability distributions from option prices**.
+To see the difference between the Quant Analyst and Quant Developer roles in practice,
+consider a concrete project: **extracting implied probability distributions from option
+prices**.
 
 This is one of the quantitative finance standards. By looking at option prices across
-different strikes for a given expiry, we can extract the market's consensus on the
-probability of the underlying asset reaching a certain price in the future.
+different strikes for an expiry, we can extract the market's consensus on the
+probability of the underlying asset hitting a set price in the future.
 Mathematically, this is based on the Breeden-Litzenberger theorem, which states that the
 risk-neutral probability density function is proportional to the second derivative of
 the option price with respect to the strike price.
@@ -179,7 +180,7 @@ Notebook. It fits a smooth curve (like a cubic spline) to option prices and take
 numerical second derivative. It's a neat math exercise, but in a professional setting,
 this script is just the starting point.
 
-Here is how the paths of the Quant Analyst and the Quant Developer diverge:
+The paths of the Quant Analyst and the Quant Developer diverge like this:
 
 ### The Quant Analyst's Path
 
@@ -187,8 +188,8 @@ A Quant Analyst (QA) is primarily focused on the math, the models, and the finan
 implications of the output:
 
 - **Valuation Quant:** Will worry about the mathematical assumptions. Does the
-  interpolation scheme guarantee that there is no static arbitrage (e.g., ensuring the
-  probability density is never negative and integrates to 1)? How can we use this
+  interpolation scheme guarantee that there is no static arbitrage (so the probability
+  density is never negative and integrates to 1)? How can we use this
   constructed distribution to price more complex, illiquid, or exotic derivatives?
 - **Risk Quant:** Will look at the output from a risk mitigation perspective. Can we use
   this implied distribution to identify tail risks in our portfolio and find the
@@ -206,11 +207,10 @@ A Quant Developer (QD) is focused on turning this mathematical prototype into
 maintainable production software:
 
 - **Productionalizing the Code:** The QD takes the (possibly messy) Jupyter notebook and
-  refactors it into clean, structured, and reusable code. This means introducing
-  classes, static typing, proper linting, docstrings, and a comprehensive suite of unit
-  and regression tests.
+  refactors it into clean, structured, and reusable code by introducing classes, static
+  typing, proper linting, docstrings, and unit and regression tests.
 - **Data Integration & Design Patterns:** The system needs to work with live market data
-  from various feeds (e.g., Bloomberg, Reuters, or internal databases). The QD uses
+  from multiple feeds (e.g., Bloomberg, Reuters, or internal databases). The QD uses
   software design patterns like Dependency Injection and the Adapter Pattern to ensure
   that swapping data vendors doesn't require rewriting the core mathematical model.
 - **Performance Optimization:** Solving the math (interpolation, root-finding for
@@ -234,26 +234,26 @@ maintainable production software:
   frontend (e.g., React)?
 
 While in smaller teams or specific projects, a senior quant might write both the model
-and the production code themselves, these distinct areas of concern—the math and the
-engineering—remain the core pillars of quant finance.
+and the production code themselves, these distinct areas of concern (the math and the
+engineering) remain the core pillars of quant finance.
 
 ## The Reality of the Daily Grind
 
 Life as a quant isn't just solving theorems on a whiteboard. A huge chunk of your day is
 actually spent **coding and testing**. You might have a great idea for a model, but if
 you can't implement it efficiently or prove that it works on historical data, it's
-useless. You need to be comfortable with "messy" data—the kind that has holes, errors,
+useless. You need to be comfortable with "messy" data: the kind that has holes, errors,
 and outliers that would make a pure mathematician cry.
 
 There's also a big **communication** aspect. You'll often work with traders or managers
 who are brilliant at their jobs but don't know a Taylor series from a Taylor Swift song.
-Being able to explain why a model is giving a certain result, without using Greek
+Being able to explain why a model is giving a specific result, without using Greek
 letters, is a superpower.
 
 Finally, you have to deal with **pressure and regulations**. In some roles, if your code
 has a bug, you could lose millions of dollars in minutes. In others, you might spend
-weeks writing documentation for regulators to prove that your model isn't going to blow
-up the economy. It's a job that requires extreme attention to detail and a thick skin.
+weeks documenting models for regulators to prove they won't blow up the economy. The job
+requires extreme attention to detail and a thick skin.
 
 ## Where to Look for Work?
 
@@ -261,8 +261,8 @@ If you're starting out, you have a few options depending on where you want to li
 
 In **Poland**, we have a surprisingly strong quant scene, with global institutions
 established in major cities (including UBS, BNY Mellon, Santander, Goldman Sachs, HSBC,
-and Revolut). Of course, the global hubs remain London, New York, and Hong Kong, but the
-barrier to entry has lowered significantly with the rise of remote and hybrid work.
+and Revolut). The global hubs remain London, New York, and Hong Kong, but the barrier
+to entry has dropped sharply with the rise of remote and hybrid work.
 
 To see who is hiring right now, I keep a daily-updated list of quant, risk, and
 actuarial openings in Poland: the [Quant Jobs Watch](/quant-jobs-watch/).
@@ -275,8 +275,8 @@ realities of this job:
 
 ### 1. What Does a Typical Day Look Like in This Job?
 
-It really depends on the role you hold. There are many different "sub-species" of
-quants—ranging from those who work mostly with ready-made data from risk systems and
+It really depends on the role you hold. Quants come in many different "sub-species",
+ranging from those who work mostly with ready-made data from risk systems and
 Excel, to typical software developers who understand finance. I currently work in a role
 closer to the latter end of the spectrum (as a Quant Developer), though I also have more
 analytical experience.
@@ -286,12 +286,12 @@ My typical day looks something like this:
 - **Starting the day (approx. 1h):** I begin with code reviews. I am responsible for the
   technical quality and design consistency of the code written by quants and less
   experienced developers.
-- **Daily meeting (15 min):** A brief status update for the team—what everyone did the
+- **Daily meeting (15 min):** A brief status update for the team: what everyone did the
   day before, if anyone is blocked, and if they need to meet up with anyone. This
   usually leads to 1-on-1 meetings to sort out technical details or business
   requirements.
 - **Focused engineering work (approx. 4h):** Time spent coding, which is often
-  interrupted by various ad-hoc requests from the above.
+  interrupted by ad-hoc requests from the above.
 - **Afternoon (meetings):** Meetings with managers or other teams from New York (NYC).
   These involve reporting weekly progress, cross-team alignment, resolving dependencies,
   etc.
@@ -310,18 +310,18 @@ regulatory deadlines that impose pressure.
 Even when everything goes smoothly, it is still an exhausting job because it is highly
 intellectual. For me, it is rewarding, but it does mean that I mostly have energy and
 time for private projects on weekends. Evenings after work are usually reserved for
-winding down—gaming, movies, or physical activity.
+winding down: gaming, movies, or physical activity.
 
 ### 3. What Are the Biggest Challenges When Working as a Quant?
 
 The biggest challenge is
 **combining three worlds: mathematics, technology, and finance**. That is a lot of
 knowledge to acquire and keep in your head. It is rare to find someone who is a top-tier
-expert in all three. You have to specialize, make trade-offs, and constantly study—which
-is sometimes exciting and other times exhausting.
+expert in all three. You have to specialize, make trade-offs, and constantly study,
+which is sometimes exciting and other times exhausting.
 
-The second challenge is **communication**. This juggling act doesn't just happen inside
-your own head. You have to communicate with people who might be at a completely
+**Communication** is the other hard part, because this juggling act doesn't just happen
+inside your own head. You have to communicate with people who might be at a completely
 different spot on the Venn diagram of these three fields. Explaining mathematical
 complexities to a developer or technical limitations to a trader requires a lot of
 cognitive flexibility.
@@ -344,8 +344,8 @@ This is completely normal. I don't think anyone can stay fully focused for 8 hou
 straight. On a good, productive day, I get maybe 6 hours of actual engineering work
 done, and sometimes it's only 4 hours.
 
-Furthermore, I never work on just a single task. Changes have to be reviewed by others
-from a technical and business perspective, so I usually juggle 3–4 tasks at once:
+I also never work on just one task. Changes have to be reviewed by others from a
+technical and business perspective, so I usually juggle 3–4 tasks at once:
 
 - one task is at the very end of the lifecycle (in code review),
 - one requires deeper design decisions and active coding,
@@ -355,7 +355,7 @@ This kind of context switching actually helps me maintain focus, as long as the
 frequency of jumps is not too high. For someone in a more junior position, it's
 typically 1–2 tasks at a time.
 
-## Final Thoughts
+## Getting Started
 
 The transition from academia to finance can be jarring, but it's incredibly rewarding if
 you like seeing your math have a direct, tangible impact on the world. If you're
@@ -367,7 +367,7 @@ field.
 
 ## Further Reading
 
-Here are foundational books and biographies exploring quantitative finance.
+These books and biographies cover quantitative finance in more depth.
 
 ### Popular Books
 

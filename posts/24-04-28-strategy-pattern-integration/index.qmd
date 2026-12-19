@@ -15,21 +15,20 @@ fig-align="center" .nolightbox}
 ## Numerical Integration
 
 Calculation of many financial methods or metrics relies on a mathematical tool called
-numerical integration. In simple terms, numerical integration takes a function that
-represents a continuous process (like the changing value of an investment over time) and
+numerical integration. Numerical integration takes a function that represents a
+continuous process (like the changing value of an investment over time) and
 approximates the area under its curve. This area can then be used to calculate important
 quantities, like the total return of the investment or price of a derivative instrument.
 
-So we have a problem with many ways to solve it, or rather to approximate the
-solution. You most likely (taking into account you're still
+So we have a problem with many ways to approximate the solution. You most likely
+(taking into account you're still
 reading this) encountered rectangle rule, or Riemann summation in your Calculus 101
 course/self-learning. But there are many other techniques, which we call schemes.
 
 For quantitative analysts, the choice of the integration method matters. Different
 integration schemes offer varying levels of accuracy and efficiency. Unfortunately
-there's no *best technique*. The same algorithm can be a perfect fit for problems with
-certain characteristics and unusable for others. And then there is the old-as-time
-performance vs. accuracy trade-off.
+there's no *best technique*. The same algorithm can fit some problems and be unusable
+for others. And then there is the old-as-time performance vs. accuracy trade-off.
 
 So the real question is architectural: how do we swap between these numerical schemes
 without rewriting downstream caller code every time?
@@ -48,8 +47,8 @@ programming, promoting code reusability, maintainability, and flexibility.
 Some design patterns can feel clunky or inelegant when implemented in Python. The
 language itself often has built-in features or idioms that achieve the same result in a
 more Pythonic way (meaning it follows Python's style and conventions). And sometimes a
-pattern is just ceremony around a simple problem. On the other hand, a well-known
-pattern gives readers a name for what the code does, which makes it easier to read.
+pattern is just ceremony around a simple problem. Still, a well-known pattern gives
+readers a name for what the code does, which makes it easier to read.
 
 But you need to know the classics to diss the classics. We'll hold off on the dissing
 for now, because in the example below the pattern makes for a clean implementation.
@@ -57,12 +56,12 @@ You'll see for yourself.
 
 ## Strategy Pattern
 
-We know the stage now --- one problem statement, multiple strategies to tackle.
-An important observation is that we do not care which numerical method is used.
-When you pass the integral value to client code — a formula or downstream
-algorithm — how the system computed it is irrelevant, as long as it satisfies the
-required level of accuracy. This means the problem should be decoupled from the
-algorithms that solve it. We want an implementation where you can state a problem
+We have one problem statement and multiple strategies to solve it. An important
+observation is that we do not care which numerical method is used. When you pass the
+integral value to client code (a formula or downstream algorithm), how the system
+computed it is irrelevant, as long as it satisfies the required level of accuracy. The
+problem should be decoupled from the algorithms that solve it. We want an implementation
+where you can state a problem
 (*Calculate the integral of* $\sin(x)$ *from* $0$ *to* $\pi$) and apply different
 algorithms to solve it. So let's get coding!
 
@@ -77,7 +76,7 @@ integers using different sorting algorithms.
 ## Abstract Schema
 
 Each scheme that we'd come up with, even the most complex ones, would have the same main
-purpose --- 'integrate'. To make the implementation for it, we create a template class
+purpose: `'integrate'`. To make the implementation for it, we create a template class
 that all concrete schemes will inherit from.
 
 ```{python}
@@ -320,8 +319,8 @@ print(f"Monte Carlo scheme results:\n{mc_results}.")
 
 The convergence of these simple numerical implementations is relatively slow. For
 production systems, intensive numerical integration is offloaded to vectorized C/Rust
-extensions or compiled with Numba. Furthermore, production libraries like SciPy employ
-adaptive quadrature algorithms refined over decades.
+extensions or compiled with Numba. Production libraries like SciPy employ adaptive
+quadrature algorithms refined over decades.
 
 The real win here is architectural: look how cleanly the problem definition is decoupled
 from the specific algorithm used to solve it.
@@ -329,8 +328,7 @@ from the specific algorithm used to solve it.
 If you want to implement higher-order algorithms (such as
 [stratified Monte Carlo](http://proceedings.mlr.press/v28/carpentier13.pdf) or
 [adaptive quadrature](https://www.wikiwand.com/en/Adaptive_quadrature)), you simply
-subclass `IntegrationScheme`. Existing business logic and callers stay untouched, which
-is the whole point of the Strategy pattern.
+subclass `IntegrationScheme` without touching existing business logic or callers.
 
 ::: callout-note
 Download the complete

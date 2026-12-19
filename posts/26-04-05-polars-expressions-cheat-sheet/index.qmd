@@ -2,7 +2,7 @@
 categories: [Data Science]
 date: "2026-04-05"
 date-modified: "2026-12-11"
-description: "Log returns, rolling volatility, drawdowns, z-scores, and correlation matrices on S&P 500 prices: the Polars expressions a quant reaches for daily, with the Pandas habits they replace."
+description: "Log returns, rolling volatility, drawdowns, z-scores, and correlation matrices on S&P 500 prices: the Polars expressions a quant uses daily, with the Pandas habits they replace."
 format-links: [html]
 image: cover.webp
 title: "Polars in Finance Cheat Sheet"
@@ -13,8 +13,8 @@ toc-depth: 3
 fig-align="center" .nolightbox}
 
 Every snippet below runs on daily S&P 500 OHLCV (open, high, low, close, volume) data.
-If you know Pandas, the patterns should click fast. The one habit to unlearn: in Polars
-you describe *what* a column is with an expression, then hand it to a context
+If you know Pandas, the patterns should click fast. The main habit to unlearn is that
+in Polars you describe *what* a column is with an expression, then hand it to a context
 (`select`, `with_columns`, `group_by`) that decides *where* it runs.
 
 ## 1. Loading Financial Data
@@ -35,7 +35,7 @@ df.head(5)
 
 1. Set root path to project directory.
 1. Load ticker data from an Arrow file.
-1. Sort by ticker and date — required for shifts and rolling windows.
+1. Sort by ticker and date (required for shifts and rolling windows).
 
 ## 2. Expressions: the Atomic Units of Logic
 
@@ -62,7 +62,7 @@ def min_max_scale(name: str) -> pl.Expr:
 
 ## 3. Context: Selection & Feature Engineering
 
-`with_columns` adds multiple indicators in a single pass.
+`with_columns` adds multiple indicators in one pass.
 
 ```{python}
 df = df.with_columns(
@@ -76,7 +76,7 @@ df.tail(5)
 ```
 
 1. Append log returns and realized volatility.
-1. Typical price — common input for Money Flow Index.
+1. Typical price (common input for Money Flow Index).
 
 ## 4. Context: Aggregation
 
@@ -100,7 +100,7 @@ risk_summary.sort("sharpe_ratio", descending=True).head(5)
 
 ## 5. Power Selectors
 
-Target columns by properties instead of hardcoding names — handy for scenario shocks.
+Target columns by properties instead of hardcoding names, useful for scenario shocks.
 
 ```{python}
 price_shock = cs.starts_with("open", "high", "low", "close") * 1.01  # <1>
@@ -117,7 +117,8 @@ df.select(
 
 ## 6. Window Functions
 
-Compute group-level stats and project them back onto individual rows — no merge needed.
+Compute group-level stats and project them back onto individual rows with no merge
+needed.
 
 ```{python}
 df.with_columns(
@@ -127,7 +128,7 @@ df.with_columns(
 ).head(5)
 ```
 
-1. Volume z-score per ticker — flags unusual trading activity.
+1. Volume z-score per ticker, which flags unusual trading activity.
 1. Cross-sectional relative strength: price vs. market average that day.
 
 ## 7. Time Series: Rolling Metrics
@@ -181,8 +182,8 @@ df = (
 )
 ```
 
-1. Tickers as `Categorical` — integers under the hood, much less memory.
-1. Streaming execution — processes in batches instead of loading everything at once.
+1. Tickers as `Categorical`: integers under the hood, much less memory.
+1. Streaming execution: processes in batches instead of loading everything at once.
 
 ::: callout-note
 Download the companion

@@ -16,10 +16,10 @@ toc-depth: 2
 Functions in Python are full-fledged objects. You can assign them to variables, store
 them in data structures, pass them into callers, or return them from outer scopes.
 Combine that with closures and decorators, and you can add caching, logging, or retries
-to a function without touching a single call site.
+to a function without touching any call site.
 
-Let's unpack what the `@decorator` syntax is actually doing under the hood by building
-our own caching and repetition wrappers from scratch.
+What the `@decorator` syntax does under the hood is clearer once we build our own
+caching and repetition wrappers from scratch.
 
 Let's use a function from our previous post on Fibonacci numbers to see this in action.
 
@@ -159,10 +159,11 @@ the `greeting` variable should be dead. Yet when you invoke
 How does the inner function hold onto a variable whose enclosing scope was already
 destroyed?
 
-That is a **closure**. Python attaches a hidden tuple of `cell` objects to the returned
-function object (`__closure__`), keeping the outer variables it relies on alive. Note:
-a cell holds the *variable*, not a snapshot of its value. That's why closures created in
-a loop all see the loop variable's last value, the classic late-binding gotcha.
+It does that through a **closure**: Python attaches a hidden tuple of `cell` objects to
+the returned function object (`__closure__`). Those cells keep the outer variables it
+relies on alive. Note: a cell stores a reference to the *variable* itself (not a
+snapshot of its value), so closures created in a loop all see the loop variable's last
+value, the classic late-binding gotcha.
 
 We can inspect this directly:
 
@@ -170,8 +171,8 @@ We can inspect this directly:
 good_morning_greeter.__closure__[0].cell_contents
 ```
 
-The closure cell preserves the string `"Good morning"` directly on the function
-object, keeping it alive independently of the finished local frame.
+The closure cell preserves the string `"Good morning"` directly on the function object,
+independent of the finished local frame.
 
 Closures are a key ingredient for decorators, which we'll get to next. They also let us
 create "function factories" that can produce specialized functions.

@@ -20,7 +20,7 @@ your repository uses Polars. It passes curves around as bare dictionaries instea
 of your `YieldCurve` type. None of it is wrong in the abstract. All
 of it is wrong for your system.
 
-The model is not the problem. The harness is. Every AI coding tool ships with one:
+The model is not the problem. The harness is. Every AI coding tool includes one:
 Cursor, Claude Code, and Antigravity each supply a default system prompt and a standard
 tool set. Those defaults are generic. They contain no context about your architecture,
 business requirements, deprecated libraries, or the edge cases you spent weeks solving.
@@ -64,8 +64,8 @@ flowchart TD
 Context represents the general instructions, project goals, and business domain you
 provide to the model.
 
-Keep your context small. Context is your most expensive asset. Every token in your base
-prompt consumes working memory and incurs compounding cost on every single turn
+Write short context files. Context is your most expensive asset. Every token in your
+base prompt consumes working memory and incurs compounding cost on every turn
 [@computerphile2024].
 
 Divide your context into two scopes:
@@ -125,11 +125,11 @@ Skills come in several distinct flavors across the ecosystem:
   skills enforce test-driven development (TDD) via
   [red-green-refactor cycles](https://github.com/anthropics/skills) or mandate
   spec-plan-execute reviews before touching code.
-- **Risk assessment and pre-flight triage**: Surfacing edge cases and architectural
+- **Risk assessment and pre-flight triage**: Exposing edge cases and architectural
   hazards before execution. Before migrations, I run Shreyas Doshi's
   [pre-mortem rubric](https://x.com/shreyas/status/1414441589417873409). It sorts
   threats into tigers (real risks), paper tigers (false alarms), and elephants
-  (unspoken blockers).
+  (unmentioned blockers).
 - **Performance profiling and debugging**: Automating diagnostic routines for memory
   and CPU bottlenecks. A profiling skill can instruct the model to run
   [Memray](https://bloomberg.github.io/memray/) for memory allocation tracking or
@@ -144,8 +144,8 @@ Skills come in several distinct flavors across the ecosystem:
 
 Where markdown skills define procedural workflows, the **Model Context Protocol (MCP)**
 standardizes live tool execution [@mcp2024]. MCP servers allow the harness to query
-external systems—such as schema inspectors, issue trackers, or documentation indices—on
-demand without bloating base context tokens.
+external systems (schema inspectors, issue trackers, or documentation indices) on demand
+without bloating base context tokens.
 
 Pairing MCP with Retrieval-Augmented Generation (RAG) gives the agent targeted memory.
 Instead of dumping entire documentation archives or historical pull requests into your
@@ -156,8 +156,8 @@ without degrading prompt cache efficiency.
 
 ### Deterministic Tooling
 
-Many developers rely on long prompt instructions to enforce coding standards. That is a
-mistake. Probabilistic models drift. Deterministic tools evaluate explicit rules.
+Many developers rely on long prompt instructions to enforce coding standards, which
+fails because probabilistic models drift. Deterministic tools evaluate explicit rules.
 
 Know the modern tooling ecosystem for your stack, and use it aggressively. In Python,
 that means full type annotation coverage combined with a fast static type checker like
@@ -175,11 +175,10 @@ def prepare_objects(data, preparer):
     return objects
 ```
 
-What shape is `data`? What input type does `preparer` accept? What does it return?
-Neither a human developer nor a type checker can answer without inspecting caller
-implementations.
+Neither a human developer nor a type checker can tell the shape of `data`, what
+`preparer` accepts, or what it returns without inspecting callers.
 
-Now consider the typed equivalent. The function body is identical. Only the
+Now consider the typed equivalent, where the function body is identical and only the
 annotations changed:
 
 ```python
@@ -208,7 +207,7 @@ def prepare_objects(
 
 This version requires more effort to write. Yet it is much more readable. That clarity
 helps human engineers, and it cuts generation errors further. If generated code passes
-a single quote where the contract expects a list, or reads a missing attribute,
+one quote where the contract expects a list, or reads a missing attribute,
 `pyrefly` rejects it immediately.
 
 ## Bootstrapping the Harness
@@ -219,7 +218,7 @@ project.
 The key technique is **bootstrapping**. Use the model itself to generate the initial
 harness configuration.
 
-Tooling comes first because every later step leans on it: `AGENTS.md` mandates the
+Tooling comes first because every later step depends on it: `AGENTS.md` mandates the
 check command, and skills execute it. Once you set that foundation, the model helps
 expand the harness by scaffolding custom skills and writing bespoke verification
 scripts. Those new tools wire straight back into the primary check command,
@@ -229,20 +228,20 @@ compounding the harness over time.
 
 Deterministic tooling is your most reliable investment and offers the highest ROI.
 Fiddling with system prompts without automated assertions is an exercise in
-futility [@husain2024]. You need concrete gates that catch regressions
+futility [@husain2024]. You need deterministic checks that fail on regressions
 instantly.
 
 Configuring linters, formatters, and type checkers by hand can take time. Do not do it
 manually. Use pre-made templates, or define desired standards and prompt the model to
 generate the configuration.
 
-Create a single script command (like `poe code-quality` or `make check`) that runs
+Create one script command (like `poe code-quality` or `make check`) that runs
 everything. Then wire it in three places:
 
 - **The model's own loop**: The model runs the command after every change, reads the
   errors, and fixes them before it reports done. This is the cheapest feedback you
   will ever get. It costs seconds and no human attention.
-- **Pre-commit hooks**: Catch what slipped through before it lands in history.
+- **Pre-commit hooks**: Catch errors the model missed before they enter git history.
 - **CI pipelines**: The final gate that nobody can skip.
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="280"}
@@ -279,9 +278,9 @@ Pricing library for interest-rate swaps. Python 3.13, managed with `uv`.
 - `migrations/` (hand-reviewed only)
 ```
 
-Two elements matter most: your project goal, and the mandate that all code must pass
-the deterministic quality checks from step 1. Never cram twenty formatting rules into
-`AGENTS.md`. Let linters and type checkers enforce mechanical standards.
+Put your project goal and the deterministic check command from step 1 at the top. Never
+cram twenty formatting rules into `AGENTS.md`. Let linters and type checkers enforce
+mechanical standards.
 
 ### 3. Spec-Driven Development
 
@@ -299,7 +298,7 @@ request built on incorrect assumptions takes hours.
 
 ### 4. Published Skills
 
-The ecosystem now offers thousands of community skills, installable with a single
+The ecosystem now offers thousands of community skills, installable with one
 [`npx skills add`](https://skills.sh) command.
 
 A new hype wave appears every week. Approach published skills with care:
@@ -312,7 +311,7 @@ A new hype wave appears every week. Approach published skills with care:
   selection. Routing accuracy drops sharply as tool counts grow and descriptions
   overlap [@yan2023].
 
-Experiment, evaluate what works, and keep your skill inventory lean.
+Experiment, evaluate what works, and prune skills you do not use.
 
 ### 5. Custom Skills
 
@@ -347,7 +346,7 @@ your local check command.
 
 ## Here Be Dragons
 
-A healthy dose of realism is necessary when working with agentic systems:
+Agentic systems come with real downsides:
 
 - **Developer skills decay**: Outsourcing all debugging and implementation dulls
   technical intuition [@osmani2026decay]. You must understand generated code deeply
@@ -365,11 +364,11 @@ A healthy dose of realism is necessary when working with agentic systems:
   code quality data reveals marked increases in code churn and duplicate logic when
   review fatigue sets in [@gitclear2024]. If tired engineers rubber-stamp massive diffs,
   subtle technical debt rapidly pollutes the repository.
-- **The "set it and forget it" trap**: A repository harness is not a static setup.
+- **Stale harnesses**: A repository harness cannot remain static.
   As codebases evolve, libraries update, and model capabilities shift, your rules,
   skills, and deterministic gates require continuous maintenance.
 
-If you do one thing after reading this, make it the single check command from step 1.
+If you do one thing after reading this, set up the check command from step 1.
 Wire it into the model's loop today. Everything else in this post builds on it.
 
 ## References

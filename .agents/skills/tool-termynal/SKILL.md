@@ -2,8 +2,9 @@
 description: >-
   Guide for Termynal animated terminal widgets in Quarto blog posts and teaching
   material. Covers comment-marker and Quarto class syntax, prompts, progress
-  bars, timing options, and theming. Triggers: termynal, termy, terminal
-  animation, cli animation, animated terminal.
+  bars, timing options, theming, and exporting animations as standalone GIFs.
+  Triggers: termynal, termy, terminal animation, cli animation, animated
+  terminal, termynal gif.
 name: tool-termynal
 ---
 
@@ -129,3 +130,43 @@ $ python
 7. **Use `#` for comments**, not `//`.
 8. **Interactive controls**: Readers can click **`fast →`** to skip to the end
    or **`restart ↻`** to replay the animation.
+
+## 6. Exporting a Termynal Animation to GIF
+
+To turn a rendered Termynal block into a shareable GIF (for social posts, READMEs,
+or slides without embedding GIFs inside blog posts), use
+[scripts/termynal_to_gif.py](scripts/termynal_to_gif.py).
+
+### Prerequisites
+
+- Render the target post into `_site/` first if it is not already rendered:
+  `uv run quarto render posts/<post-dir>/index.qmd`
+- `ffmpeg` on `PATH` (used for 2-pass `palettegen`/`paletteuse` GIF encoding).
+- Playwright is loaded ephemerally via `uv run --with playwright==1.65.2` (not
+  pinned in the base project environment).
+
+### Usage
+
+```bash
+uv run --with playwright==1.65.2 python \
+  .agents/skills/tool-termynal/scripts/termynal_to_gif.py \
+  posts/26-07-02-oom-python/index.html \
+  --output assets/gif/memray-oom-termynal.gif
+```
+
+### Key Options
+
+- `--index, -i`: 0-based index of the `.termy[data-termynal]` widget on the page
+  (default `0`).
+- `--theme`: `dark` (default, Tokyo Night) or `light`.
+- `--padding`: margin around the terminal card in CSS pixels (default `16`).
+- `--scale`: device pixel ratio for crisp Retina text (default `2.0`).
+- `--hold-ms`: pause duration on the final frame before looping (default `2500`).
+
+### Storage & Lint Rules
+
+- Save repo GIFs under `assets/gif/` (never under `posts/`, `teaching/`, or
+  `assets/images/`, which enforce WebP-only via `poe code-quality` and `prek`).
+- The script serves `_site/` over localhost, hides interactive `fast →` /
+  `restart ↻` buttons without shifting layout, deduplicates unchanged frames to
+  preserve exact typing/line timings, and encodes a looping palette-optimized GIF.

@@ -16,7 +16,7 @@ fig-align="center" .nolightbox}
 
 As a quantitative finance professional you'll often find yourself working with risk
 management systems (RMS). RMS's are extensive frameworks that let you define a book
-(portfolio) of financial transactions and run a variety of pricing and risk calculations
+(portfolio) of financial transactions and run pricing and risk calculations
 on it. For big financial players, like investment banks, the RMS is an internal
 proprietary codebase run in-house. For smaller enterprises or second-line reporting,
 building such vast infrastructure from scratch is not feasible. This leads us to vendor
@@ -399,8 +399,8 @@ run_analysis_with_exit_stack(clean_up=False)
 ### Multiple Portfolios
 
 Benefit #2: what do we do if we have multiple managers and many portfolios to re-run
-for? Or—outside of the example scope—we want to hold multiple files open at the same
-time? Easy: we push to the stack dynamically in a loop.
+for? Or (outside this example) we want to hold multiple files open simultaneously?
+Easy: we push to the stack dynamically in a loop.
 
 ```{python}
 PORTFOLIOS = ["portfolio_1", "portfolio_2", "portfolio_3"]
@@ -449,11 +449,11 @@ run_analysis_with_exit_stack(clean_up=True)
 
 ## Conclusion
 
-A risk job on a vendor RMS sounds niche, but the shape is everywhere: several resources,
-dependencies between them, and a number you only know at runtime. Nested `with` blocks
-fall apart there. `ExitStack` gave us one flat `with`, cleanup in reverse order, an
-opt-out for debugging via `pop_all`, and loops over a dynamic number of contexts, all
-without a third-party package. `contextlib` has more in the same vein
+A risk job on a vendor RMS sounds niche, but the pattern is everywhere: several
+resources, dependencies between them, and a number you only know at runtime. Nested
+`with` blocks break down there. `ExitStack` gave us one flat `with`, cleanup in reverse
+order, an opt-out for debugging via `pop_all`, and loops over a dynamic number of
+contexts, all without a third-party package. `contextlib` has more tools like it
 (`suppress`, `redirect_stdout`, `AsyncExitStack`); the
 [`contextlib` docs](https://docs.python.org/3/library/contextlib.html) are a short
 read.

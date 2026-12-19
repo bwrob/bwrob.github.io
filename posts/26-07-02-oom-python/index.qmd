@@ -13,16 +13,16 @@ toc-depth: 2
 fig-align="center" .nolightbox}
 
 A while back, one of our UAT (staging) servers, a machine with **128 GB of RAM**,
-crashed while running a single trade valuation through a tree pricing engine. All it
+crashed while running one trade valuation through a tree pricing engine. All it
 left behind in the logs was one word: `Killed`. No Python traceback, no error message,
 and no `MemoryError`.
 
-That happens when a process runs the machine (or container) out of RAM. To keep the
-whole system from freezing, the Linux Out-of-Memory (OOM) killer steps in and terminates
-the process immediately with `SIGKILL` (signal 9). Unlike normal exceptions, Python
-can't catch signal 9 with `try/except`, so the worker disappears instantly.
+That happens when a process runs the machine (or container) out of RAM. To prevent the
+whole system from freezing, the Linux Out-of-Memory (OOM) killer steps in and kills the
+process immediately with `SIGKILL` (signal 9). Unlike normal exceptions, Python can't
+catch signal 9 with `try/except`. The worker disappears instantly.
 
-Normally, when a Python service eats too much RAM, you reach for
+Normally, when a Python service eats too much RAM, you use
 [**Memray**](https://bloomberg.github.io/memray/), Bloomberg's open-source memory
 profiler for Python (available on Linux and macOS). Python's built-in `tracemalloc` only
 sees memory managed by Python itself, which makes it blind to allocations happening
@@ -44,13 +44,13 @@ turns that refusal into a regular `MemoryError`, which we can catch so Memray fi
 saving its report.
 
 On that UAT crash, capping memory early and profiling native frames pointed straight to
-a single C++ method inside the tree builder. In a normal *recombining* pricing tree, an
+one C++ method inside the tree builder. In a normal *recombining* pricing tree, an
 "up-then-down" price move merges back onto the same node as a "down-then-up" move, so a
 tree with $n$ time steps grows at a tame $n^2$ rate (usually just megabytes). Under one
 very specific set of inputs, tiny floating-point rounding differences stopped those
 neighboring paths from matching up. The tree stopped recombining and started branching
-exponentially instead of growing as $n^2$, chewing through 128 GB of C++ memory on a
-single trade.
+exponentially instead of growing as $n^2$, chewing through 128 GB of C++ memory on one
+trade.
 
 ## Testing It Without Crashing Your Machine
 
@@ -124,7 +124,7 @@ def leak_numpy() -> None:
         current_elements = int(current_elements * 1.5)
 ```
 
-1. Deleting the previous buffer on each pass isolates a single oversized spike rather
+1. Deleting the previous buffer on each pass isolates one oversized spike rather
    than a gradual pile-up. You'll see this show up as a neat staircase in Memray's
    timeline.
 2. If you ask for an empty block of memory, Linux is lazy and won't hand over real RAM
@@ -166,12 +166,12 @@ array! Where did the other ~600 MB go?
 ::: callout-tip
 ## Virtual Memory ("On Paper") and Physical RAM
 
-`RLIMIT_AS` caps **virtual memory**: the total address space a process reserves *on
-paper*, not the physical RAM it is actively filling. Data libraries like NumPy (and its
-math backend, OpenBLAS) pre-book hundreds of megabytes of address space on import just
-in case they need it later, without actually using that much physical RAM. Because
-reserved space counts toward `RLIMIT_AS`, always set your cap well above your app's
-startup footprint, while keeping it below your machine or container limit.
+`RLIMIT_AS` caps **virtual memory** (the total address space a process reserves
+*on paper*, separate from the physical RAM it is actively filling). Data libraries like
+NumPy (and its math backend, OpenBLAS) pre-book hundreds of megabytes of address space
+on import just in case they need it later, without actually using that much physical
+RAM. Because reserved space counts toward `RLIMIT_AS`, always set your cap well above
+your app's startup footprint, while keeping it below your machine or container limit.
 :::
 
 ## Recording the Crash with Memray
@@ -201,8 +201,8 @@ the compiled C and C++ functions too, so you get the full call path instead of s
 at `np.ones` (this is the flag that pinpointed that runaway C++ tree method on UAT).
 
 For the screenshots below, I bumped the cap to `8 GiB` on my workstation so the
-staircase has room to climb. On that run, the NumPy loop made it to a `6.89 GB` array
-before the next 1.5× jump hit `MemoryError` and wrote out
+staircase has room to climb. On that run, the NumPy loop allocated up to a `6.89 GB`
+array before the next 1.5× jump hit `MemoryError` and wrote out
 `memray-oom_simulator.py.12345.bin`.
 
 ## Exploring the Profile
@@ -253,10 +253,10 @@ $ memray stats memray-oom_simulator.py.12345.bin
 🥇 Top allocator: leak_numpy (numpy._core.numeric:ones)
 ```
 
-One detail that trips people up at first: unlike the flamegraph (which shows a single
-peak moment), `stats` adds up *every* allocation made across the entire run. That's why
+One detail that trips people up at first: unlike the flamegraph (which shows one peak
+moment), `stats` adds up *every* allocation made across the entire run. Because of that,
 `np.ones` reports `20.64 GB` total across all passes of our `while` loop, while the size
-histogram confirms the single biggest allocation topped out at `6.89 GB`.
+histogram confirms the biggest allocation topped out at `6.89 GB`.
 
 ![Memray Stats](memray-stats.webp){width="90%" fig-align="center"
 group="memray" description="Terminal statistics summary of memory usage."}
@@ -274,9 +274,9 @@ $ memray tree memray-oom_simulator.py.12345.bin
 │           └── <b>PyDataMem_UserNEW -> default_malloc</b>
 ```
 
-Unlike the bottom-up flamegraph screenshot above, `tree` reads top-down from `<ROOT>`,
-letting you expand branches through `leak_numpy` and `numpy._core.numeric:ones` right
-down to the C allocation call.
+Unlike the bottom-up flamegraph screenshot above, `tree` reads top-down from `<ROOT>`.
+You can expand branches through `leak_numpy` and `numpy._core.numeric:ones` right down
+to the C allocation call.
 
 ![Memray Tree](memray-tree.webp){width="90%" fig-align="center"
 group="memray" description="Call graph tree showing allocation hierarchy."}

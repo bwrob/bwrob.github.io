@@ -12,7 +12,7 @@ toc-depth: 2
 ![Windows desktop opening work apps automatically at startup](cover.webp){width="98%"
 fig-align="center" .nolightbox}
 
-## Why a Startup Script?
+## The Problem
 
 Confession time. Pre-COVID I worked for a Swiss bank --- it was the whole corporate
 package. Working from a crowded office, open space, dedicated desks, dedicated desktop
@@ -39,7 +39,7 @@ the VPN connections and certificates wouldn't last overnight. I was extremely an
 with opening all of the daily tools again and again, after getting used to having it all
 waiting for me to jump right in.
 
-Hence the need for a startup script to open all of the apps, tools and files
+So we need a startup script to open all of the apps, tools and files
 programmatically. It won't cover everything, like authorizations or connections but
 still a little helper to start the day.
 
@@ -83,12 +83,12 @@ def run_startup_script() -> None:
 
 We specify programs to be launched, open all files in a chosen temp folder and run a
 list of shell commands. After each step there should be some delay to avoid spamming
-system with process calls. Certain steps might be more time consuming, like cloud
-services authorization. Those need longer delay. On the other hand, specifying delay for
-each task would be cumbersome, most cases would be fine with some default value. We end
+system with process calls. Some steps might be more time consuming, like cloud
+services authorization. Those need longer delay. Still, specifying a delay for each
+task would be cumbersome, and most cases would be fine with some default value. We end
 up with a design that our soon-to-be workers `start_programs`, `start_work_files`, and
-`run_commands` expect lists of either `task` or `(task, delay_seconds)`. The first
-implementation question: which delay does a bare `task` get?
+`run_commands` expect lists of either `task` or `(task, delay_seconds)`. That raises the
+first implementation question: which delay does a bare `task` get?
 
 ### Decorator Defaulting the Time Delays
 
@@ -184,8 +184,8 @@ class Program(Enum):
 ```
 
 Other than that, the main workers `start_programs`, `start_work_files`, and
-`run_commands` are simple. They just iterate over the provided `TaskList` and do the
-respective action for a given `Task`.
+`run_commands` are simple. They just iterate over the provided `TaskList` and run the
+action for each `Task`.
 
 ```{python}
 #| eval: false
@@ -392,7 +392,7 @@ INFO Opening folder .temp
 But... do you recall the last time you googled a shortcut for a semi-frequently used
 functionality? Do you still remember the shortcut, or use it each time you need the
 functionality? Convenience needs to be convenient (obviously). Let's make running our
-script as quick as a single click.
+script as quick as one click.
 
 On Windows, a one-click desktop shortcut is ideal. We can pin it to the taskbar and
 start menu. To create one:

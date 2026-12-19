@@ -15,22 +15,19 @@ toc-depth: 2
 fig-align="center" .nolightbox}
 
 If you are parsing a 50 GB market data feed, what happens when you run
-`[parse_tick(line) for line in file]`? The Linux OOM killer terminates your process (if
-you have never met it, see
-[Profiling Python OOMs](../../../posts/26-07-02-oom-python/)).
+`[parse_tick(line) for line in file]`? The Linux OOM killer kills your process (if you
+have never met it, see [Profiling Python OOMs](../../../posts/26-07-02-oom-python/)).
 
-Ask yourself: does tick #49,999,999 need to sit in RAM while your algorithm is
-evaluating tick #12? Why allocate for the entire river when you only drink a glass at a
-time?
+Does tick #49,999,999 need to sit in RAM while your algorithm is evaluating tick #12?
+Why allocate for the entire river when you only drink a glass at a time?
 
-This post explores iterators and generators—the lazy computational model that processes
-continuous streams on demand, keeps memory footprints constant, and prevents
-Out-of-Memory crashes.
+This post covers iterators and generators, the lazy model that processes streams on
+demand, keeps memory constant, and prevents out-of-memory crashes.
 
 ## Lists vs. Tuples: the Eager Iterables
 
-Lists and tuples are eager sequences: Python allocates memory for every single element
-the moment the container is constructed. When you create a list of a million numbers,
+Lists and tuples are eager sequences: Python allocates memory for every element the
+moment the container is constructed. When you create a list of a million numbers,
 Python allocates the entire contiguous block of pointer references immediately:
 
 ```{python}
@@ -50,8 +47,8 @@ The primary difference between lists and tuples is **mutability**.
   buffer capacity to keep amortized append operations $O(1)$.
 
 - **Tuples** are immutable: once allocated, their length and element references cannot
-  change. This immutability allows Python to allocate exact memory blocks without growth
-  buffers, making tuples more compact and cheaper to create.
+  change. Python allocates exact memory blocks without growth buffers, so tuples are
+  more compact and cheaper to create.
 
 From a quant's perspective, think of a tuple as a read-only sequence. Use tuples for
 fixed structural records, coordinates, or configuration values. If your algorithm needs
@@ -96,14 +93,12 @@ gen = number_generator(1_000_000)
 # The generator object 'gen' is created, ready to produce numbers.
 ```
 
-The state of the generator is saved between `yield` calls. This allows it to resume
-where it left off.
+The generator saves its state between `yield` calls and resumes where it left off.
 
 ### Example: Flattening a List of Lists
 
-A common task is to flatten a list of lists into a single list. A generator is a perfect
-tool for this, especially when dealing with large datasets, as it avoids creating a new,
-large list in memory.
+Flattening a list of lists is a common task, and a generator handles large datasets
+without allocating a new flat list in memory.
 
 Imagine you have a list of trades, where each trade has a list of associated cashflows.
 You want to process all cashflows from all trades.
@@ -133,7 +128,7 @@ for cf in all_cashflows_generator:
 # Output: 10 20 30 15 25 100 -10 5 110
 ```
 
-The generator only holds one cashflow at a time, regardless of total count.
+The generator buffers only one cashflow at a time, regardless of total count.
 
 ## Memory Efficiency in Action
 
@@ -199,8 +194,8 @@ print("Profiling memory for generator consumption...")
 consumed_list = consume_generator(my_generator)
 ```
 
-The output speaks for itself: creating the generator uses almost no memory. The cost
-only shows up when you actually consume it into a list.
+Creating the generator barely allocates any memory. The cost only shows up when you
+consume it into a list.
 
 ## Essential Iteration Tools: Zip, Sorted, enumerate
 
@@ -215,8 +210,8 @@ for period, cf in enumerate(cashflows, 1):
     print(f"Period {period}: Cashflow = {cf}")
 ```
 
-- **`zip(*iterables)`**: Walks several streams in lockstep, one item from each per step.
-  For example, you can pair trade dates with their corresponding notionals.
+- **`zip(*iterables)`**: Walks several streams side by side, one item from each per
+  step. For example, you can pair trade dates with their corresponding notionals.
 
 ```{python}
 trade_dates = ["2025-11-05", "2025-11-06", "2025-11-07"]
@@ -260,11 +255,11 @@ highly optimized C. Here are the primitives I reach for most in quantitative wor
 
 - **`itertools.chain(*iterables)` and `itertools.chain.from_iterable(iterable)`**: Often
   you need to process items from several sequences in a row. `chain` lets you treat
-  them as a single, continuous stream without merging them in memory. A great example
+  them as one continuous stream without merging them in memory. A great example
   is pricing a fixed-to-float swap leg, where initial coupon payments are fixed, and
   later ones are floating.
 
-  `chain.from_iterable` is a useful variant that takes a single iterable of iterables.
+  `chain.from_iterable` is a useful variant that takes one iterable of iterables.
 
 ```{python}
 import itertools
@@ -340,8 +335,8 @@ for i, balance in enumerate(amortization_schedule):
 ```
 
 - **`itertools.pairwise(iterable)`**: Yields overlapping pairs of consecutive items,
-  `(a, b), (b, c), ...`. That's exactly the shape of accrual periods between dates.
-  Calculating year fractions for a swap leg is a prime example.
+  `(a, b), (b, c), ...`. That matches accrual periods between dates, such as year
+  fractions for a swap leg.
 
 ```{python}
 import itertools
@@ -374,13 +369,13 @@ for _ in range(5):
 ## Conclusion
 
 Back to the 50 GB tick file: the fix is a one-character change, swapping
-`[parse_tick(line) for line in file]` for `(parse_tick(line) for line in file)`. The
-catch is that a generator can be consumed only once, and functions like `len()` or
-slicing won't work on it. When you need random access or multiple passes, materialize a
-list deliberately, and only of the slice you need.
+`[parse_tick(line) for line in file]` for `(parse_tick(line) for line in file)`. A
+generator can be consumed only once, and functions like `len()` or slicing won't work on
+it. When you need random access or multiple passes, materialize a list deliberately, and
+only of the slice you need.
 
 The iterator protocol (`__iter__` and `__next__`) we covered here is actually our first
-taste of Python's data model — a topic we'll dig into after covering
+taste of Python's data model, a topic we'll dig into after covering
 [class anatomy](../25-12-04-python-academy-class-anatomy/).
 
 ::: {.callout-note}
