@@ -37,6 +37,15 @@ BOARD_BUDGET_SECONDS = 300
 # access policy they stay unfetched in CI and show as Unavailable, so their
 # staleness raises no alert. A drop in listings still does.
 CI_BLOCKED = frozenset({"Respect Energy"})
+# Confirmed third-party ATS outages with an explicit expiry date (YYYY-MM-DD UTC).
+# Staleness alerts stay quiet until that date, then re-arm automatically so a
+# permanent migration is never silently ignored. Listing-drop alerts still fire.
+KNOWN_OUTAGES: dict[str, tuple[str, str]] = {
+    "AXA XL": ("2026-12-31", "iCIMS/Jibe platform outage"),
+    "Aon": ("2026-12-31", "iCIMS/Jibe platform outage"),
+    "StoneX": ("2026-12-31", "iCIMS/Jibe platform outage"),
+    "GTS": ("2026-12-31", "iCIMS platform outage"),
+}
 ZERO_DROP_MIN_PREVIOUS = 3
 DROP_MIN_PREVIOUS = 6
 # Boards refused by a rate limit or a network error get one more try once every
@@ -204,11 +213,16 @@ def alerts(last: dict[str, Source], snapshot: dict[str, Source], now: str) -> li
     """Describe sources that look broken, for people to look at."""
     problems: list[str] = []
     today = datetime.fromisoformat(now)
+    today_str = today.date().isoformat()
     for name, source in snapshot.items():
         before = len(last[name]["jobs"]) if name in last else 0
         after = len(source["jobs"])
         if source["stale"] and name in CI_BLOCKED:
             continue
+        if source["stale"] and (outage := KNOWN_OUTAGES.get(name)):
+            until, _reason = outage
+            if today_str <= until:
+                continue
         if source["stale"]:
             checked = source["checked"]
             age = (today - datetime.fromisoformat(checked)).days if checked else None

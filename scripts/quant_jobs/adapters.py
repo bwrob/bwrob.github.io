@@ -57,6 +57,9 @@ PEKAO_MAX_ROWS = 1000
 CORNERSTONE_MAX_PAGES = 40
 MICHAEL_PAGE_MAX_PAGES = 30
 HTTP_NOT_FOUND = 404
+HTTP_GONE = 410
+HTTP_MISSING = frozenset({HTTP_NOT_FOUND, HTTP_GONE})
+HTTP_TOO_MANY_REQUESTS = 429
 SOURCE_ERRORS = (
     AttributeError,
     ET.ParseError,
@@ -125,10 +128,10 @@ RETRYABLE_STATUS = (429, 502, 503, 504)
 NETWORK_RETRIES = 2
 # curl exit codes for DNS, connect, timeout, TLS handshake, empty reply, receive.
 CURL_NETWORK_ERRORS = frozenset({6, 7, 28, 35, 52, 56})
-# Workday serves many employers from one cluster (wd1, wd3, ...): pace each one.
-# wd3 hosts six of the boards and still answered 429 at one request a second.
-WORKDAY_GAP = 1.0
-WORKDAY_GAPS = {"wd3": 3.0}
+# Workday serves many employers from one cluster (wd1, wd3, wd5, ...): pace each.
+# Shared clusters answer 429 when concurrent boards or description workers burst.
+WORKDAY_GAP = 2.0
+WORKDAY_GAPS = {"wd1": 3.0, "wd3": 4.0, "wd5": 2.5}
 WORKDAY_SITEMAP_LIMIT = 100
 # Hosts that several boards share, and the gap between requests to each.
 # Pracuj.pl turns away bursts with 403 Forbidden.
@@ -213,10 +216,23 @@ def _pace(key: str, gap: float) -> None:
     time.sleep(start - now)
 
 
+def _cool_down(key: str, delay: float, retry_after: str | None = None) -> None:
+    """Pause every thread sharing a paced host or cluster after a 429."""
+    if retry_after and retry_after.isdigit():
+        delay = max(delay, min(int(retry_after), RETRY_AFTER_MAX))
+    with _pace_lock:
+        until = time.monotonic() + delay
+        _next_start[key] = max(_next_start.get(key, 0.0), until)
+
+
+def _workday_cluster(url: str) -> str:
+    host = urlsplit(url).hostname or ""
+    return host.split(".")[1] if host.count(".") >= 2 else host  # noqa: PLR2004
+
+
 def _workday_pace(url: str) -> None:
     """Start at most one request per WORKDAY_GAP on each Workday cluster."""
-    host = urlsplit(url).hostname or ""
-    cluster = host.split(".")[1] if host.count(".") >= 2 else host  # noqa: PLR2004
+    cluster = _workday_cluster(url)
     _pace(f"workday:{cluster}", WORKDAY_GAPS.get(cluster, WORKDAY_GAP))
 
 
@@ -243,7 +259,10 @@ def _get_with_url(
         except HTTPError as error:
             if error.code not in RETRYABLE_STATUS or delay is None:
                 raise
-            _backoff(delay, error.headers.get("Retry-After"))
+            retry_after = error.headers.get("Retry-After")
+            if error.code == HTTP_TOO_MANY_REQUESTS and host in HOST_GAPS:
+                _cool_down(host, delay, retry_after)
+            _backoff(delay, retry_after)
         except (URLError, TimeoutError, ConnectionError):
             if delay is None or attempt >= NETWORK_RETRIES:
                 raise
@@ -288,7 +307,9 @@ _CATEGORIES = {
         r"counterparty credit risk|"
         r"model\w*\s+(?:(?:monitorowan|rozwoj|rozwoju)\w*\s+)?ryzyk\w*|"
         r"model\w*\s+(?:kredytow|scoringow)\w*|test\w*\s+warunków\s+skrajnych|"
-        r"data scientist.*ryzyk\w*|market risk analyst|"
+        r"data scientist.*ryzyk\w*|"
+        r"market risk(?:\s*/\s*trading risk)?\s+"
+        r"(?:(?:senior|junior|lead|intermediate|associate)\s+)?analyst|"
         r"analiz\w* ryzyka (?:rynkowego|finansowego)|\bmodel data analyst\b",
         re.IGNORECASE,
     ),
@@ -1316,17 +1337,22 @@ def _workday_request(url: str, *, payload: str = "") -> str:
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
         body, _, retry_after = result.stdout.rpartition("\n")
         if not result.returncode:
             return body
         status = re.search(r"returned error: (\d{3})", result.stderr)
-        throttled = status is not None and int(status[1]) in RETRYABLE_STATUS
+        status_code = int(status[1]) if status is not None else None
+        throttled = status_code in RETRYABLE_STATUS
         network = result.returncode in CURL_NETWORK_ERRORS
         if delay is None or not (throttled or (network and attempt < NETWORK_RETRIES)):
             raise OSError(result.stderr.strip())
-        _backoff(delay, retry_after.strip())
+        retry_after_header = retry_after.strip()
+        if status_code == HTTP_TOO_MANY_REQUESTS:
+            _cool_down(f"workday:{_workday_cluster(url)}", delay, retry_after_header)
+        _backoff(delay, retry_after_header)
     raise AssertionError  # pragma: no cover
 
 
@@ -1473,7 +1499,7 @@ def _workday_sitemap(employer: str, root: str, tenant: str, facet: str) -> list[
         try:
             data = _job_posting(_workday_request(url))
         except OSError as error:
-            if "returned error: 404" in str(error):
+            if any(f"returned error: {code}" in str(error) for code in HTTP_MISSING):
                 continue
             raise
         if not data:
@@ -1622,7 +1648,12 @@ def _pwc() -> list[Job]:
     if len(rows) < len(listed):
         # The public search can repeat individual jobs across offsets.
         for job_id in sorted(_pwc_sitemap() - rows.keys()):
-            detail = _pwc_detail(f"{PWC_PORTAL}/job/{quote(job_id, safe='')}")
+            try:
+                detail = _pwc_detail(f"{PWC_PORTAL}/job/{quote(job_id, safe='')}")
+            except HTTPError as error:
+                if error.code in HTTP_MISSING:
+                    continue  # The sitemap can outlive a closed posting.
+                raise
             if detail["jobId"] != job_id:
                 msg = f"PwC sitemap returned the wrong posting for {job_id}"
                 raise ValueError(msg)
@@ -2829,6 +2860,8 @@ def _sap_public_jobs(employer: str, root: str, date_format: str) -> list[Job]:
         msg = f"{employer} jobs missing from the sitemap"
         raise ValueError(msg)
     jobs: dict[str, Job] = {}
+    parsed = 0
+    skipped_broken = 0
     title_pattern = r'itemprop="title"[^>]*>\s*([^<]+)'
     for url in sorted(urls):
         slug = unquote(urlsplit(url).path.split("/")[2])
@@ -2848,17 +2881,20 @@ def _sap_public_jobs(employer: str, root: str, date_format: str) -> list[Job]:
                 html = _get(destination)
                 title = re.search(title_pattern, html)
         except HTTPError as error:
-            if error.code == HTTP_NOT_FOUND:
+            if error.code in HTTP_MISSING:
                 continue  # The sitemap can outlive a closed posting.
             raise
         if not title:
-            if (
-                f'rel="canonical" href="{root}/job///"' in html
-                and not _heuristic_category(title_hint.replace("-", " "))
-            ):
-                continue  # SuccessFactors left a blank page for an unrelated role.
+            broken_page = f'rel="canonical" href="{root}/job///"' in html or (
+                destination.startswith(f"{root}/errorpage/")
+            )
+            if broken_page and not _heuristic_category(title_hint.replace("-", " ")):
+                skipped_broken += 1
+                # SuccessFactors left a blank or error page for an unrelated role.
+                continue
             msg = f"{employer} job title missing from {url}"
             raise ValueError(msg)
+        parsed += 1
         _add_job(
             jobs,
             employer,
@@ -2867,6 +2903,9 @@ def _sap_public_jobs(employer: str, root: str, date_format: str) -> list[Job]:
             url,
             updated=_sap_posting_date(html, date_format),
         )
+    if skipped_broken and not parsed:
+        msg = f"{employer} returned no valid job pages ({skipped_broken} broken)"
+        raise ValueError(msg)
     return list(jobs.values())
 
 

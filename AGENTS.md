@@ -197,9 +197,12 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    cover art via `generate-post-image`, and verifies rendering.
 8. **Quant Jobs Watch Engineering**: `quant-jobs-adapter` guides onboarding employer
    career boards, Workday/ATS helpers, pacing/budget propagation, and heuristic tuning.
-9. **Controlled Technical English**: `asd-ste100` eliminates ambiguity in prompt
-   instructions, tool descriptions, or procedural docs using ASD-STE100 rules.
-10. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
+9. **Quant Jobs Watch CI Triage**: `quant-jobs-triage` walks through diagnosing failed
+   daily refreshes, classifying vendor outages vs adapter bugs, adding guards, auditing
+   heuristics with `poe review-jobs`, and refreshing locally.
+10. **Controlled Technical English**: `asd-ste100` eliminates ambiguity in prompt
+    instructions, tool descriptions, or procedural docs using ASD-STE100 rules.
+11. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
     modular `poe_tasks.toml` files from relevant subfolders.
 
 ## 5. Quant Jobs Watch

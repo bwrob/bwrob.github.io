@@ -418,6 +418,93 @@ def test_pwc_fills_pagination_gaps_from_sitemap(
     }
 
 
+def test_pwc_skips_gone_sitemap_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Closed postings lingering in PwC's sitemap (404/410) do not fail the board."""
+    root = adapters.PWC_PORTAL
+    row: adapters.PwcPosition = {
+        "jobId": "123WD",
+        "title": "Credit Risk Modelling",
+        "country": "Poland",
+        "multi_location": ["Warszawa, Poland"],
+        "postedDate": "2026-12-11",
+    }
+
+    def page(
+        offset: int, _: set[frozenset[str]]
+    ) -> tuple[int, list[adapters.PwcPosition]]:
+        return 3, [row, {**row, "jobId": "456WD"}] if offset == 0 else [row]
+
+    def sitemap() -> set[str]:
+        return {"123WD", "789WD", "999WD"}
+
+    def detail(url: str) -> adapters.PwcDetail:
+        code = 410 if url.endswith("/789WD") else 404
+        raise HTTPError(url, code, "Gone", Message(), None)
+
+    monkeypatch.setattr(adapters, "_pwc_page", page)
+    monkeypatch.setattr(adapters, "_pwc_sitemap", sitemap)
+    monkeypatch.setattr(adapters, "_pwc_detail", detail)
+    jobs = adapters._pwc()
+    assert {job["url"] for job in jobs} == {
+        f"{root}/job/123WD",
+        f"{root}/job/456WD",
+    }
+
+
+def test_sap_public_jobs_skips_unrelated_errorpage_and_fails_on_total_outage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skip an unrelated /errorpage/ when other pages parse; fail if all break."""
+    root = "https://jobs.example.com"
+    good_url = f"{root}/job/Warszawa-Quant-Analyst/123/"
+    broken_unrelated = f"{root}/job/Warsaw-Talent-Acquisition-Partner/456/"
+    broken_quant = f"{root}/job/Warsaw-Quantitative-Analyst/789/"
+    error_dest = f"{root}/errorpage/?errortype=Exception"
+    posting = (
+        '<span itemprop="title">Quant Analyst</span>'
+        "<span>Posting Start Date:&nbsp;</span><span>01/12/2026</span>"
+    )
+
+    def make_sitemap(urls: list[str]) -> str:
+        items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+        return (
+            f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"{items}</urlset>"
+        )
+
+    def get_with_url(path: str) -> tuple[str, str]:
+        if path == good_url:
+            return posting, path
+        return "<title>Careers</title>", error_dest
+
+    def serve_sitemap(urls: list[str]) -> None:
+        sitemap = make_sitemap(urls)
+
+        def get(_: str) -> str:
+            return sitemap
+
+        monkeypatch.setattr(adapters, "_get", get)
+
+    monkeypatch.setattr(adapters, "_get_with_url", get_with_url)
+
+    # Case 1: 1 valid posting + 1 unrelated errorpage -> succeeds with valid posting.
+    serve_sitemap([good_url, broken_unrelated])
+    [job] = adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+    assert job["url"] == good_url
+
+    # Case 2: Broken posting's title hint matches quant -> fails loudly.
+    serve_sitemap([good_url, broken_quant])
+    with pytest.raises(ValueError, match="job title missing"):
+        adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+
+    # Case 3: Every Poland posting redirects to /errorpage/ -> fails loudly.
+    serve_sitemap([broken_unrelated])
+    with pytest.raises(ValueError, match="no valid job pages"):
+        adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+
+
 @pytest.mark.parametrize("redirect", [False, True])
 def test_sap_public_jobs_reads_sitemap_and_posting(
     monkeypatch: pytest.MonkeyPatch, *, redirect: bool
@@ -570,12 +657,35 @@ def test_board_budget_stops_requests_and_reaches_worker_threads(
 
 
 def test_wd3_cluster_gets_a_longer_gap(no_sleep: list[float]) -> None:
-    """The busiest Workday cluster is paced more slowly than the others."""
+    """Shared Workday clusters are paced more slowly than lightly loaded ones."""
     for _ in range(2):
         adapters._workday_pace("https://simcorp.wd3.myworkdayjobs.com/x")
     for _ in range(2):
         adapters._workday_pace("https://aviva.wd1.myworkdayjobs.com/x")
-    assert [round(wait) for wait in no_sleep] == [0, 3, 0, 1]
+    for _ in range(2):
+        adapters._workday_pace("https://oanda.wd10.myworkdayjobs.com/x")
+    assert [round(wait) for wait in no_sleep] == [0, 4, 0, 3, 0, 2]
+
+
+def test_workday_429_cools_down_shared_cluster(
+    monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]
+) -> None:
+    """A 429 on one tenant pauses sibling tenants on the same Workday cluster."""
+    limited = _Completed(22, "curl: (22) The requested URL returned error: 429")
+    limited.stdout = "\n20"
+    success = _Completed(0)
+    success.stdout = '{"total": 0}\n'
+    responses = iter([limited, success])
+
+    def run(*_: object, **__: object) -> _Completed:
+        return next(responses)
+
+    monkeypatch.setattr(adapters.subprocess, "run", run)
+    adapters._workday_request("https://aviva.wd1.myworkdayjobs.com/wday/cxs/aviva/x")
+    no_sleep.clear()
+    adapters._workday_pace("https://statestreet.wd1.myworkdayjobs.com/wday/cxs/ss/y")
+    assert no_sleep
+    assert no_sleep[0] >= 19
 
 
 class _Completed:
@@ -752,6 +862,38 @@ def test_adapter_registry_and_boards_invariants() -> None:
     assert not unknown_ci_blocked, (
         f"CI_BLOCKED names missing from ADAPTERS: {sorted(unknown_ci_blocked)}"
     )
+    unknown_outages = set(refresh.KNOWN_OUTAGES) - set(adapters.ADAPTERS)
+    assert not unknown_outages, (
+        f"KNOWN_OUTAGES names missing from ADAPTERS: {sorted(unknown_outages)}"
+    )
+    for name, (until, reason) in refresh.KNOWN_OUTAGES.items():
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", until), (
+            f"KNOWN_OUTAGES[{name!r}] expiry must be YYYY-MM-DD, got {until!r}"
+        )
+        assert reason.strip(), f"KNOWN_OUTAGES[{name!r}] must include a reason"
+
+
+def test_known_outages_suppress_stale_until_expiry_then_rearm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Known outages quiet staleness until expiry, then re-arm; drops still alert."""
+    monkeypatch.setattr(
+        refresh,
+        "KNOWN_OUTAGES",
+        {"Aon": ("2026-12-31", "iCIMS/Jibe platform outage")},
+    )
+    stale_snapshot = {
+        "Aon": _source([_job("u1")], checked="2026-12-17T04:17:00+00:00", stale=True)
+    }
+    assert refresh.alerts({}, stale_snapshot, "2026-12-21T04:17:00+00:00") == []
+    assert refresh.alerts({}, stale_snapshot, "2026-12-31T23:59:00+00:00") == []
+    expired = refresh.alerts({}, stale_snapshot, "2027-01-01T04:17:00+00:00")
+    assert expired == ["Aon has been stale for 15 days"]
+    previous = {"Aon": _source([_job(f"u{i}") for i in range(4)])}
+    fresh_empty = {"Aon": _source([], checked="2026-12-21T04:17:00+00:00", stale=False)}
+    assert refresh.alerts(previous, fresh_empty, "2026-12-21T04:17:00+00:00") == [
+        "Aon went from 4 listings to none"
+    ]
     for name, url in render.BOARDS.items():
         parsed = urlsplit(url)
         assert parsed.scheme == "https", (
@@ -1142,6 +1284,8 @@ def test_sync_main_cleans_worktree_on_build_failure(
             "Trading Application Support / TechOps Engineer (Fixed Income Trading)",
             "Markets technology",
         ),
+        ("Market Risk Senior Analyst", "Risk modelling"),
+        ("Market Risk/Trading Risk Analyst", "Risk modelling"),
         ("Data Warehouse Modeller", ""),
         ("Associate/Senior Associate | Real Estate Advisory", ""),
     ],

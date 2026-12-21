@@ -5,9 +5,10 @@ quantitative finance, risk modelling, model validation, valuation, actuarial, an
 markets engineering roles. `dashboards/jobs_panel/build.sh` builds it independently of
 Quarto.
 
-Before editing `scripts/quant_jobs/` or `dashboards/jobs_panel/`, load both the
-**`quant-jobs-adapter`** skill (board onboarding, ATS helpers, classification regexes)
-and the **`poe`** skill (modular `poe_tasks.toml` conventions).
+Before editing `scripts/quant_jobs/` or `dashboards/jobs_panel/`, load
+**`quant-jobs-adapter`** (board onboarding, ATS helpers, classification regexes),
+**`quant-jobs-triage`** (CI failure triage, guards, heuristic audits), and **`poe`**
+(modular `poe_tasks.toml` conventions).
 
 ## Overview and Commands
 
@@ -89,8 +90,10 @@ adapters.py (ADAPTERS)
   deadline propagates to worker threads.
 - **Workday and shared-host pacing**: Use `_workday_request` (`curl` + `_workday_pace`)
   for Workday tenants, and register shared rate-limited hosts in `HOST_GAPS`.
-- **`CI_BLOCKED`**: Boards in `refresh.CI_BLOCKED` block GitHub Actions runner IPs; CI
-  suppresses their staleness alerts while still alerting on listing drops.
+- **`CI_BLOCKED` and `KNOWN_OUTAGES`**: Boards in `refresh.CI_BLOCKED` block GitHub
+  Actions runner IPs; boards in `refresh.KNOWN_OUTAGES` have a confirmed third-party
+  outage with an explicit `YYYY-MM-DD` expiry date. CI suppresses their staleness
+  alerts (until expiry for `KNOWN_OUTAGES`) while still alerting on listing drops.
 
 ## Data Contracts and History
 
