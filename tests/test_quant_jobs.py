@@ -977,6 +977,8 @@ def test_render_produces_complete_html_and_valid_rss_feed(
 
     html = output_html.read_text(encoding="utf-8")
     assert "Quantitative Researcher" in html
+    assert 'class="quant-portal-nav"' in html
+    assert 'aria-current="page">quant jobs</a>' in html
     assert not re.search(r"\$[a-z_]+", html), "Unexpanded Template placeholder in HTML"
 
     feed_path = tmp_path / "feed.xml"

@@ -1,0 +1,359 @@
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const path = window.location.pathname;
+
+  // 1. Top reading progress bar on article & lesson pages
+  const isArticle =
+    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+  const docContent = document.querySelector("#quarto-document-content");
+
+  if (isArticle && docContent && !document.querySelector(".quarto-reading-progress-bar")) {
+    const bar = document.createElement("div");
+    bar.className = "quarto-reading-progress-bar";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.prepend(bar);
+
+    let ticking = false;
+    const updateProgress = function () {
+      ticking = false;
+      const rect = docContent.getBoundingClientRect();
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const start = rect.top + scrollTop;
+      const total = Math.max(1, docContent.offsetHeight - window.innerHeight * 0.6);
+      const pct = Math.min(100, Math.max(0, ((scrollTop - start + 120) / total) * 100));
+      bar.style.width = (scrollTop <= 10 ? 0 : pct).toFixed(1) + "%";
+    };
+    const onScroll = function () {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateProgress);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateProgress();
+  }
+
+  // 2. Active navbar route state + external indicator on dropdown items
+  document.querySelectorAll(".navbar-nav .nav-link").forEach(function (link) {
+    const href = link.getAttribute("href");
+    if (!href || href.startsWith("http")) return;
+    try {
+      const target = new URL(href, window.location.href).pathname;
+      const isHome =
+        target === "/" ||
+        (target.endsWith("/index.html") &&
+          !/\/(resume|teaching|hobbies|posts)\//.test(target));
+      if (isHome) {
+        if (path === "/" || path === "/index.html" || path.startsWith("/posts/")) {
+          link.classList.add("is-active");
+        }
+      } else {
+        const section = target.replace(/index\.html$/, "");
+        if (section && path.startsWith(section)) {
+          link.classList.add("is-active");
+        }
+      }
+    } catch (_err) {
+      // Ignore unparsable links
+    }
+  });
+
+  document.querySelectorAll(".navbar .dropdown-item").forEach(function (item) {
+    const href = item.getAttribute("href") || "";
+    if (href.startsWith("http")) {
+      item.classList.add("is-external");
+      item.setAttribute("target", "_blank");
+      item.setAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  // 3. Cmd/Ctrl+K search shortcut + subtle "/" keycap badge in navbar search
+  const openSearch = function () {
+    const trigger = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (trigger) trigger.click();
+  };
+
+  document.addEventListener("keydown", function (event) {
+    const tag = (event.target && event.target.tagName) || "";
+    const editable =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      (event.target && event.target.isContentEditable);
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !editable) {
+      event.preventDefault();
+      openSearch();
+    }
+  });
+
+  document.querySelectorAll("[data-open-search]").forEach(function (btn) {
+    btn.addEventListener("click", openSearch);
+  });
+
+  const attachSearchBadge = function () {
+    const btn = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (btn && !btn.querySelector(".search-kbd")) {
+      const kbd = document.createElement("kbd");
+      kbd.className = "search-kbd";
+      kbd.textContent = "/";
+      kbd.title = "Press / or Cmd+K to search";
+      btn.appendChild(kbd);
+    }
+  };
+  attachSearchBadge();
+  setTimeout(attachSearchBadge, 300);
+
+  // 4. Language badges on static & executable code fences (skip Termynal)
+  const LANG_IGNORE = new Set([
+    "sourcecode",
+    "numbersource",
+    "numberlines",
+    "number-lines",
+    "code-annotation-code",
+    "code-with-copy",
+    "code-annotated",
+    "cell-code",
+    "has-line-numbers",
+  ]);
+  document.querySelectorAll("div.sourceCode").forEach(function (wrapper) {
+    if (wrapper.closest(".termy") || wrapper.querySelector(".code-lang-badge")) return;
+    const pre = wrapper.querySelector("pre.sourceCode");
+    if (!pre) return;
+    let lang = "";
+    for (const cls of wrapper.classList) {
+      if (!LANG_IGNORE.has(cls.toLowerCase())) {
+        lang = cls;
+        break;
+      }
+    }
+    if (!lang) {
+      for (const cls of pre.classList) {
+        if (!LANG_IGNORE.has(cls.toLowerCase())) {
+          lang = cls;
+          break;
+        }
+      }
+    }
+    if (lang) {
+      const badge = document.createElement("span");
+      badge.className = "code-lang-badge";
+      badge.textContent = lang;
+      wrapper.appendChild(badge);
+    }
+  });
+
+  // 5. Resume technology token pills (progressive enhancement over clean Markdown)
+  document.querySelectorAll(".resume-tech p").forEach(function (p) {
+    const strong = p.querySelector("strong");
+    if (!strong || !/technologies/i.test(strong.textContent || "")) return;
+    const fullText = (p.textContent || "").replace(/^\s*Technologies:\s*/i, "").replace(/\.\s*$/, "");
+    const tokens = fullText
+      .split(",")
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "resume-tech-pills";
+    const label = document.createElement("span");
+    label.className = "resume-tech-label";
+    label.textContent = "Technologies";
+    wrap.appendChild(label);
+    tokens.forEach(function (tok) {
+      const pill = document.createElement("span");
+      pill.className = "tech-pill";
+      pill.textContent = tok;
+      wrap.appendChild(pill);
+    });
+    p.replaceWith(wrap);
+  });
+
+  // 6. Heading anchor link copy toast (event delegation so it catches anchors added by Quarto after-body)
+  document.addEventListener("click", function (event) {
+    const anchor = event.target && event.target.closest && event.target.closest("a.anchorjs-link");
+    if (!anchor) return;
+    const url = anchor.href;
+    if (navigator.clipboard && url) {
+      navigator.clipboard.writeText(url).catch(function () {});
+    }
+    if (window.tippy) {
+      const instance = anchor._tippy || window.tippy(anchor, {
+        content: "Link copied",
+        trigger: "manual",
+        placement: "top",
+      });
+      instance.setContent("Link copied");
+      instance.show();
+      setTimeout(function () {
+        instance.hide();
+      }, 1200);
+    }
+  });
+
+  // 7. Homepage segmented filter (All / Articles / Python Academy) composed with Quarto Categories
+  const filterBar = document.querySelector("#portal-filter-bar");
+  const attachListingFilters = function () {
+    if (!filterBar) return;
+    const listing = window["quarto-listings"] && window["quarto-listings"]["listing-listing"];
+    if (!listing) return;
+
+    let activeKind = "all";
+    let queryText = "";
+
+    const decodeCategory = function (encoded) {
+      if (!encoded) return "";
+      try {
+        return decodeURIComponent(atob(encoded));
+      } catch (_err) {
+        return "";
+      }
+    };
+
+    const getActiveCategory = function () {
+      const activeEl = document.querySelector(".quarto-listing-category .category.active");
+      return activeEl ? decodeCategory(activeEl.getAttribute("data-category")) : "";
+    };
+
+    const setSegmentPressed = function (kind) {
+      activeKind = kind;
+      filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-filter") === kind));
+      });
+    };
+
+    const clearSidebarCategory = function () {
+      document.querySelectorAll(".quarto-listing-category .category.active").forEach(function (el) {
+        el.classList.remove("active");
+      });
+      const allEl = document.querySelector('.quarto-listing-category .category[data-category=""]');
+      if (allEl) allEl.classList.add("active");
+      if (window.location.hash.includes("category=")) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    };
+
+    // Compute live counts for the workstation status strip & segment buttons
+    const allItems = listing.items || [];
+    let postCount = 0;
+    let academyCount = 0;
+    allItems.forEach(function (item) {
+      const linkEl = item.elm && item.elm.querySelector("a");
+      const href = linkEl ? linkEl.getAttribute("href") || "" : "";
+      if (href.includes("2025-python-academy")) {
+        academyCount += 1;
+      } else {
+        postCount += 1;
+      }
+    });
+
+    const statsEl = document.querySelector("#portal-stats");
+    if (statsEl && allItems.length > 0) {
+      statsEl.textContent =
+        postCount + " articles · " + academyCount + " Python Academy modules · Quant Jobs Watch";
+    }
+
+    const countLabels = {
+      all: "All (" + allItems.length + ")",
+      post: "Articles (" + postCount + ")",
+      academy: "Python Academy (" + academyCount + ")",
+    };
+    filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+      const key = btn.getAttribute("data-filter");
+      if (key && countLabels[key]) btn.textContent = countLabels[key];
+    });
+
+    const applyFilter = function () {
+      const needle = queryText.trim().toLowerCase();
+      const activeCat = getActiveCategory();
+      if (!needle && activeKind === "all" && !activeCat) {
+        listing.filter();
+        return;
+      }
+      listing.filter(function (item) {
+        const elm = item.elm;
+        const linkEl = elm && elm.querySelector("a");
+        const href = linkEl ? linkEl.getAttribute("href") || "" : "";
+        const isAcademy = href.includes("2025-python-academy");
+        if (activeKind === "post" && isAcademy) return false;
+        if (activeKind === "academy" && !isAcademy) return false;
+        if (activeCat) {
+          const vals = item.values();
+          const rawCats = vals && vals.categories ? decodeCategory(vals.categories) : "";
+          const cats = rawCats ? rawCats.split(",") : [];
+          if (!cats.includes(activeCat)) return false;
+        }
+        if (!needle) return true;
+        const text = (elm ? elm.textContent : "").toLowerCase();
+        return text.includes(needle);
+      });
+    };
+
+    const reconcileWithSidebarCategory = function () {
+      const cat = getActiveCategory();
+      if (cat === "Python Academy" && activeKind === "post") {
+        setSegmentPressed("all");
+      } else if (cat && cat !== "Python Academy" && activeKind === "academy") {
+        setSegmentPressed("all");
+      }
+      applyFilter();
+    };
+
+    filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const nextKind = btn.getAttribute("data-filter") || "all";
+        setSegmentPressed(nextKind);
+        const cat = getActiveCategory();
+        if (
+          (nextKind === "post" && cat === "Python Academy") ||
+          (nextKind === "academy" && cat && cat !== "Python Academy")
+        ) {
+          clearSidebarCategory();
+        }
+        applyFilter();
+      });
+    });
+
+    const quickInput = document.querySelector("#portal-quick-filter");
+    if (quickInput) {
+      quickInput.addEventListener("input", function () {
+        queryText = quickInput.value || "";
+        applyFilter();
+      });
+    }
+
+    // Compose cleanly with Quarto's sidebar category clicks, card category pills, and URL hash
+    document
+      .querySelectorAll(".quarto-listing-category .category, .quarto-listing-category-title")
+      .forEach(function (el) {
+        el.addEventListener("click", function () {
+          setTimeout(reconcileWithSidebarCategory, 0);
+        });
+      });
+
+    if (typeof window.quartoListingCategory === "function") {
+      const origQuartoCat = window.quartoListingCategory;
+      window.quartoListingCategory = function (category) {
+        origQuartoCat(category);
+        reconcileWithSidebarCategory();
+      };
+    }
+
+    window.addEventListener("hashchange", function () {
+      setTimeout(reconcileWithSidebarCategory, 0);
+    });
+
+    reconcileWithSidebarCategory();
+  };
+
+  if (window["quarto-listings"] && window["quarto-listings"]["listing-listing"]) {
+    attachListingFilters();
+  } else {
+    const prevLoaded = window["quarto-listing-loaded"];
+    window["quarto-listing-loaded"] = function () {
+      if (typeof prevLoaded === "function") prevLoaded();
+      attachListingFilters();
+    };
+  }
+});
+</script>

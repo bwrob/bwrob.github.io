@@ -4,6 +4,8 @@ project:
   resources:
     - "assets/"
     - "css/"
+  post-render:
+    - "uv run python scripts/build_post_nav.py"
 
 website:
   title: "bwrob.dev"
@@ -54,12 +56,18 @@ website:
       - text: "quant jobs"
         icon: briefcase
         href: /quant-jobs-watch/
-      - text: "debug-dojo"
-        icon: bug-fill
-        href: https://bwrob.github.io/debug-dojo/
-      - text: "sus-inspector"
-        icon: bug-fill
-        href: https://bwrob.github.io/sus-inspector/
+      - text: "tools"
+        icon: boxes
+        menu:
+          - text: "zenith"
+            icon: terminal
+            href: https://bwrob.github.io/zenith/
+          - text: "sus-inspector"
+            icon: search
+            href: https://bwrob.github.io/sus-inspector/
+          - text: "debug-dojo"
+            icon: bug
+            href: https://bwrob.github.io/debug-dojo/
       - icon: linkedin
         href: https://www.linkedin.com/in/bartoszmwroblewski/
       - icon: github
@@ -67,13 +75,29 @@ website:
       - icon: rss
         href: index.xml
 
-comments:
-  giscus:
-    repo: bwrob/bwrob.github.io
-    mapping: pathname
-    input-position: top
-    loading: lazy
-    reactions-enabled: false
+  sidebar:
+    - id: python-academy
+      title: "Python Academy"
+      style: "floating"
+      contents:
+        - text: "Overview"
+          file: teaching/2025-python-academy/index.qmd
+        - section: "Modules"
+          contents:
+            - text: "1. Fibonacci Case Study"
+              file: teaching/2025-python-academy/25-10-12-python-academy-fibonacci/index.qmd
+            - text: "2. Functions & Decorators"
+              file: teaching/2025-python-academy/25-10-23-python-academy-functions-closures-decorators/index.qmd
+            - text: "3. Efficient Iteration"
+              file: teaching/2025-python-academy/25-11-05-python-academy-iteration/index.qmd
+            - text: "4. Env Management (uv)"
+              file: teaching/2025-python-academy/25-11-27-python-academy-environment-management/index.qmd
+            - text: "5. Anatomy of a Class"
+              file: teaching/2025-python-academy/25-12-04-python-academy-class-anatomy/index.qmd
+            - text: "6. The Python Data Model"
+              file: teaching/2025-python-academy/25-12-12-python-academy-data-model/index.qmd
+            - text: "7. OOP & Protocols"
+              file: teaching/2025-python-academy/25-12-18-python-academy-oop-basics/index.qmd
 
 filters:
   - termynal
@@ -82,12 +106,20 @@ format:
   html:
     code-link: true
     smooth-scroll: true
-    reading-progress: true
     theme:
       dark: [darkly, css/theme-dark.scss]
       light: [flatly, css/theme-light.scss]
     css: css/styles.css
+    include-in-header:
+      - text: |
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link
+            href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+            rel="stylesheet"
+          />
     include-after-body:
+      - js/portal-ui.html
       - js/post-meta.html
     highlight-style: github
     code-fold: show

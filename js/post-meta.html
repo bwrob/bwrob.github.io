@@ -1,9 +1,197 @@
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  const meta = document.querySelector("#title-block-header .quarto-title-meta");
-  const categories = document.querySelector("#title-block-header .quarto-categories");
+  const header = document.querySelector("#title-block-header");
+  const meta = header && header.querySelector(".quarto-title-meta");
+  const categories = header && header.querySelector(".quarto-categories");
   if (meta && categories) {
     meta.appendChild(categories);
+  }
+
+  const path = window.location.pathname;
+  const isPolishPage = path.endsWith("-pl.html");
+  const docContent = document.querySelector("#quarto-document-content");
+  const isArticle =
+    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+
+  // 1. Reading time indicator on article pages
+  if (meta && docContent && isArticle && !meta.querySelector(".reading-time-meta")) {
+    const text = (docContent.innerText || "").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const minutes = Math.max(1, Math.round(words / 220));
+    const block = document.createElement("div");
+    block.className = "reading-time-meta";
+    const heading = document.createElement("div");
+    heading.className = "quarto-title-meta-heading";
+    heading.textContent = "Reading time";
+    const contents = document.createElement("div");
+    contents.className = "quarto-title-meta-contents";
+    const p = document.createElement("p");
+    p.textContent = isPolishPage ? minutes + " min czytania" : minutes + " min read";
+    contents.appendChild(p);
+    block.append(heading, contents);
+    if (categories) {
+      meta.insertBefore(block, categories);
+    } else {
+      meta.appendChild(block);
+    }
+  }
+
+  // 2. Promote inline bilingual link into header .lang-switcher (EN | PL) pill
+  if (header && docContent && isArticle && !header.querySelector(".lang-switcher")) {
+    const currentDir = path.replace(/\/[^/]*$/, "");
+    const candidates = Array.from(docContent.querySelectorAll("p a"));
+    const langLink = candidates.find(function (a) {
+      try {
+        const targetPath = new URL(a.href, window.location.href).pathname;
+        if (isPolishPage) {
+          return targetPath === currentDir + "/" || targetPath === currentDir + "/index.html";
+        }
+        return targetPath === currentDir + "/index-pl.html";
+      } catch (_err) {
+        return false;
+      }
+    });
+
+    if (langLink) {
+      const parentP = langLink.closest("p");
+      const text = parentP ? (parentP.textContent || "").trim() : "";
+      if (parentP && text.length < 80) {
+        const switcher = document.createElement("div");
+        switcher.className = "lang-switcher";
+
+        const makeLangItem = function (label, active, href) {
+          if (active) {
+            const span = document.createElement("span");
+            span.className = "lang-btn active";
+            span.setAttribute("aria-current", "page");
+            span.textContent = label;
+            return span;
+          }
+          const a = document.createElement("a");
+          a.className = "lang-btn";
+          a.href = href;
+          a.textContent = label;
+          return a;
+        };
+
+        const siblingHref = langLink.getAttribute("href") || "";
+        switcher.append(
+          makeLangItem("EN", !isPolishPage, siblingHref),
+          makeLangItem("PL", isPolishPage, siblingHref)
+        );
+        header.appendChild(switcher);
+        parentP.hidden = true;
+      }
+    }
+  }
+
+  // 3. Conditional "Expand / Collapse all code" button when >= 2 folded blocks exist
+  const folds = Array.from(document.querySelectorAll("details.code-fold"));
+  if (meta && folds.length >= 2) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-fold-all-btn";
+    const syncLabel = function () {
+      const allOpen = folds.every(function (d) { return d.open; });
+      btn.textContent = allOpen ? "Collapse all code" : "Expand all code";
+    };
+    syncLabel();
+    btn.addEventListener("click", function () {
+      const shouldOpen = !folds.every(function (d) { return d.open; });
+      folds.forEach(function (d) { d.open = shouldOpen; });
+      syncLabel();
+    });
+    if (categories) {
+      meta.insertBefore(btn, categories);
+    } else {
+      meta.appendChild(btn);
+    }
+  }
+
+  // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
+  if (docContent && path.startsWith("/posts/") && !isPolishPage) {
+    fetch("/assets/data/post-nav.json")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (entries) {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const posts = entries.filter(function (e) { return e.kind === "post"; });
+        const idx = posts.findIndex(function (e) {
+          return path === e.href || path + "index.html" === e.href;
+        });
+        if (idx === -1) return;
+
+        const current = posts[idx];
+        const newer = idx > 0 ? posts[idx - 1] : null;
+        const older = idx < posts.length - 1 ? posts[idx + 1] : null;
+        const related = posts
+          .filter(function (e, i) {
+            return i !== idx && e.category && e.category === current.category;
+          })
+          .slice(0, 3);
+
+        const nav = document.createElement("nav");
+        nav.className = "post-nav-footer";
+        nav.setAttribute("aria-label", "Article navigation");
+
+        const grid = document.createElement("div");
+        grid.className = "post-nav-grid";
+
+        const makeCard = function (entry, label, extraClass) {
+          const a = document.createElement("a");
+          a.className = "post-nav-card" + (extraClass ? " " + extraClass : "");
+          a.href = entry.href;
+          const lbl = document.createElement("span");
+          lbl.className = "post-nav-label";
+          lbl.textContent = label;
+          const ttl = document.createElement("span");
+          ttl.className = "post-nav-title";
+          ttl.textContent = entry.title;
+          a.append(lbl, ttl);
+          return a;
+        };
+
+        if (older) {
+          grid.appendChild(makeCard(older, "← Previous post", "is-prev"));
+        } else {
+          grid.appendChild(document.createElement("div"));
+        }
+        if (newer) {
+          grid.appendChild(makeCard(newer, "Next post →", "is-next"));
+        }
+        nav.appendChild(grid);
+
+        if (related.length > 0) {
+          const relWrap = document.createElement("div");
+          relWrap.className = "post-related";
+          const h = document.createElement("p");
+          h.className = "post-related-heading";
+          h.textContent = "More in " + current.category;
+          const ul = document.createElement("ul");
+          ul.className = "post-related-list";
+          related.forEach(function (entry) {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = entry.href;
+            const spanT = document.createElement("span");
+            spanT.textContent = entry.title;
+            const spanD = document.createElement("span");
+            spanD.className = "post-related-date";
+            spanD.textContent = entry.reading_time
+              ? entry.date + " · " + entry.reading_time
+              : entry.date;
+            a.append(spanT, spanD);
+            li.appendChild(a);
+            ul.appendChild(li);
+          });
+          relWrap.append(h, ul);
+          nav.appendChild(relWrap);
+        }
+
+        docContent.appendChild(nav);
+      })
+      .catch(function () {
+        // Offline or single-page preview without post-nav.json
+      });
   }
 });
 </script>

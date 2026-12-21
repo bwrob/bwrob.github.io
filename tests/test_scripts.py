@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -12,7 +13,7 @@ from poethepoet.config import PoeConfig
 from typer.testing import CliRunner
 
 from assets.logo import generate_logos
-from scripts import optimize_image, render_changed, render_post_pdf
+from scripts import build_post_nav, optimize_image, render_changed, render_post_pdf
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
@@ -159,3 +160,60 @@ def test_poe_discovers_all_subfolder_task_files() -> None:
         "check-skills",
         "test",
     } <= names
+
+
+def test_build_post_nav_extracts_ordered_entries(tmp_path: Path) -> None:
+    """build_post_nav reads listings.json and extracts post metadata cleanly."""
+    post_dir = tmp_path / "posts" / "26-10-01-demo"
+    post_dir.mkdir(parents=True)
+    (post_dir / "index.html").write_text(
+        "<html><head>"
+        '<meta name="dcterms.date" content="2026-10-01" />'
+        "<title>Demo Post \u2013 bwrob.dev</title>"
+        "</head><body>"
+        '<h1 class="title">Demo Post</h1>'
+        '<div class="quarto-category">Dev Env</div>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    academy_dir = tmp_path / "teaching" / "2025-python-academy" / "25-10-12-demo-lesson"
+    academy_dir.mkdir(parents=True)
+    (academy_dir / "index.html").write_text(
+        "<html><head>"
+        '<meta name="dcterms.date" content="2025-10-12" />'
+        "</head><body>"
+        '<h1 class="title">Lesson One</h1>'
+        '<div class="quarto-category">Python Academy</div>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    listings = [
+        {
+            "listing": "/index.html",
+            "items": [
+                "/posts/26-10-01-demo/index.html",
+                "/teaching/2025-python-academy/25-10-12-demo-lesson/index.html",
+            ],
+        }
+    ]
+    (tmp_path / "listings.json").write_text(json.dumps(listings), encoding="utf-8")
+
+    entries = build_post_nav.build_nav_entries(tmp_path)
+    assert entries == [
+        {
+            "href": "/posts/26-10-01-demo/index.html",
+            "title": "Demo Post",
+            "date": "2026-10-01",
+            "category": "Dev Env",
+            "reading_time": "1 min read",
+            "kind": "post",
+        },
+        {
+            "href": "/teaching/2025-python-academy/25-10-12-demo-lesson/index.html",
+            "title": "Lesson One",
+            "date": "2025-10-12",
+            "category": "Python Academy",
+            "reading_time": "1 min read",
+            "kind": "academy",
+        },
+    ]
