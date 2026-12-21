@@ -78,12 +78,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="../../site_libs/quarto-html/anchor.min.js"></script>
 <link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-5c0e49d17e10c0f36de9bfeba02dffd0.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
-<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-dfc86d95bc25b119a7ed1f67d3ac65a0.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-81e3b423a0166449f254f820838926fa.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-3bf8146076d9129865c47bffd1bcab3e.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-b5d3ee2134ed9da8631d994f9327be88.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-637daaad4128915674fc24012f2f4a72.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-0711cf7bd079be1f3cc46672d1ac6c14.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-b35ed4ba2c340c6b19c150618be4b90c.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -111,6 +111,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   }
 }</script>
 <style>html{ scroll-behavior: smooth; }</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
 
   <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
   <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
@@ -366,16 +369,30 @@ window.Quarto = {
 </i> 
 <span class="menu-text">quant jobs</span></a>
   </li>  
-  <li class="nav-item">
-    <a class="nav-link" href="https://bwrob.github.io/debug-dojo/"> <i class="bi bi-bug-fill" role="img">
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-tools" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+      <i class="bi bi-boxes" role="img">
 </i> 
-<span class="menu-text">debug-dojo</span></a>
-  </li>  
-  <li class="nav-item">
-    <a class="nav-link" href="https://bwrob.github.io/sus-inspector/"> <i class="bi bi-bug-fill" role="img">
+ <span class="menu-text">tools</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="nav-menu-tools">    
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/zenith/"><i class="bi bi-terminal" role="img">
 </i> 
-<span class="menu-text">sus-inspector</span></a>
+ <span class="dropdown-text">zenith</span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/sus-inspector/"><i class="bi bi-search" role="img">
+</i> 
+ <span class="dropdown-text">sus-inspector</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/debug-dojo/"><i class="bi bi-bug" role="img">
+</i> 
+ <span class="dropdown-text">debug-dojo</span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item compact">
     <a class="nav-link" href="https://www.linkedin.com/in/bartoszmwroblewski/"> <i class="bi bi-linkedin" role="img">
 </i> 
@@ -743,10 +760,557 @@ True</code></pre>
 <a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  const meta = document.querySelector("#title-block-header .quarto-title-meta");
-  const categories = document.querySelector("#title-block-header .quarto-categories");
+  const path = window.location.pathname;
+
+  // 1. Top reading progress bar on article & lesson pages
+  const isArticle =
+    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+  const docContent = document.querySelector("#quarto-document-content");
+
+  if (isArticle && docContent && !document.querySelector(".quarto-reading-progress-bar")) {
+    const bar = document.createElement("div");
+    bar.className = "quarto-reading-progress-bar";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.prepend(bar);
+
+    let ticking = false;
+    const updateProgress = function () {
+      ticking = false;
+      const rect = docContent.getBoundingClientRect();
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const start = rect.top + scrollTop;
+      const total = Math.max(1, docContent.offsetHeight - window.innerHeight * 0.6);
+      const pct = Math.min(100, Math.max(0, ((scrollTop - start + 120) / total) * 100));
+      bar.style.width = (scrollTop <= 10 ? 0 : pct).toFixed(1) + "%";
+    };
+    const onScroll = function () {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateProgress);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateProgress();
+  }
+
+  // 2. Active navbar route state + external indicator on dropdown items
+  document.querySelectorAll(".navbar-nav .nav-link").forEach(function (link) {
+    const href = link.getAttribute("href");
+    if (!href || href.startsWith("http")) return;
+    try {
+      const target = new URL(href, window.location.href).pathname;
+      const isHome =
+        target === "/" ||
+        (target.endsWith("/index.html") &&
+          !/\/(resume|teaching|hobbies|posts)\//.test(target));
+      if (isHome) {
+        if (path === "/" || path === "/index.html" || path.startsWith("/posts/")) {
+          link.classList.add("is-active");
+        }
+      } else {
+        const section = target.replace(/index\.html$/, "");
+        if (section && path.startsWith(section)) {
+          link.classList.add("is-active");
+        }
+      }
+    } catch (_err) {
+      // Ignore unparsable links
+    }
+  });
+
+  document.querySelectorAll(".navbar .dropdown-item").forEach(function (item) {
+    const href = item.getAttribute("href") || "";
+    if (href.startsWith("http")) {
+      item.classList.add("is-external");
+      item.setAttribute("target", "_blank");
+      item.setAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  // 3. Cmd/Ctrl+K search shortcut + subtle "/" keycap badge in navbar search
+  const openSearch = function () {
+    const trigger = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (trigger) trigger.click();
+  };
+
+  document.addEventListener("keydown", function (event) {
+    const tag = (event.target && event.target.tagName) || "";
+    const editable =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      (event.target && event.target.isContentEditable);
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !editable) {
+      event.preventDefault();
+      openSearch();
+    }
+  });
+
+  document.querySelectorAll("[data-open-search]").forEach(function (btn) {
+    btn.addEventListener("click", openSearch);
+  });
+
+  const attachSearchBadge = function () {
+    const btn = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (btn && !btn.querySelector(".search-kbd")) {
+      const kbd = document.createElement("kbd");
+      kbd.className = "search-kbd";
+      kbd.textContent = "/";
+      kbd.title = "Press / or Cmd+K to search";
+      btn.appendChild(kbd);
+    }
+  };
+  attachSearchBadge();
+  setTimeout(attachSearchBadge, 300);
+
+  // 4. Language badges on static & executable code fences (skip Termynal)
+  const LANG_IGNORE = new Set([
+    "sourcecode",
+    "numbersource",
+    "numberlines",
+    "number-lines",
+    "code-annotation-code",
+    "code-with-copy",
+    "code-annotated",
+    "cell-code",
+    "has-line-numbers",
+  ]);
+  document.querySelectorAll("div.sourceCode").forEach(function (wrapper) {
+    if (wrapper.closest(".termy") || wrapper.querySelector(".code-lang-badge")) return;
+    const pre = wrapper.querySelector("pre.sourceCode");
+    if (!pre) return;
+    let lang = "";
+    for (const cls of wrapper.classList) {
+      if (!LANG_IGNORE.has(cls.toLowerCase())) {
+        lang = cls;
+        break;
+      }
+    }
+    if (!lang) {
+      for (const cls of pre.classList) {
+        if (!LANG_IGNORE.has(cls.toLowerCase())) {
+          lang = cls;
+          break;
+        }
+      }
+    }
+    if (lang) {
+      const badge = document.createElement("span");
+      badge.className = "code-lang-badge";
+      badge.textContent = lang;
+      wrapper.appendChild(badge);
+    }
+  });
+
+  // 5. Resume technology token pills (progressive enhancement over clean Markdown)
+  document.querySelectorAll(".resume-tech p").forEach(function (p) {
+    const strong = p.querySelector("strong");
+    if (!strong || !/technologies/i.test(strong.textContent || "")) return;
+    const fullText = (p.textContent || "").replace(/^\s*Technologies:\s*/i, "").replace(/\.\s*$/, "");
+    const tokens = fullText
+      .split(",")
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "resume-tech-pills";
+    const label = document.createElement("span");
+    label.className = "resume-tech-label";
+    label.textContent = "Technologies";
+    wrap.appendChild(label);
+    tokens.forEach(function (tok) {
+      const pill = document.createElement("span");
+      pill.className = "tech-pill";
+      pill.textContent = tok;
+      wrap.appendChild(pill);
+    });
+    p.replaceWith(wrap);
+  });
+
+  // 6. Heading anchor link copy toast (event delegation so it catches anchors added by Quarto after-body)
+  document.addEventListener("click", function (event) {
+    const anchor = event.target && event.target.closest && event.target.closest("a.anchorjs-link");
+    if (!anchor) return;
+    const url = anchor.href;
+    if (navigator.clipboard && url) {
+      navigator.clipboard.writeText(url).catch(function () {});
+    }
+    if (window.tippy) {
+      const instance = anchor._tippy || window.tippy(anchor, {
+        content: "Link copied",
+        trigger: "manual",
+        placement: "top",
+      });
+      instance.setContent("Link copied");
+      instance.show();
+      setTimeout(function () {
+        instance.hide();
+      }, 1200);
+    }
+  });
+
+  // 7. Homepage segmented filter (All / Articles / Python Academy) composed with Quarto Categories
+  const filterBar = document.querySelector("#portal-filter-bar");
+  const attachListingFilters = function () {
+    if (!filterBar) return;
+    const listing = window["quarto-listings"] && window["quarto-listings"]["listing-listing"];
+    if (!listing) return;
+
+    let activeKind = "all";
+    let queryText = "";
+
+    const decodeCategory = function (encoded) {
+      if (!encoded) return "";
+      try {
+        return decodeURIComponent(atob(encoded));
+      } catch (_err) {
+        return "";
+      }
+    };
+
+    const getActiveCategory = function () {
+      const activeEl = document.querySelector(".quarto-listing-category .category.active");
+      return activeEl ? decodeCategory(activeEl.getAttribute("data-category")) : "";
+    };
+
+    const setSegmentPressed = function (kind) {
+      activeKind = kind;
+      filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-filter") === kind));
+      });
+    };
+
+    const clearSidebarCategory = function () {
+      document.querySelectorAll(".quarto-listing-category .category.active").forEach(function (el) {
+        el.classList.remove("active");
+      });
+      const allEl = document.querySelector('.quarto-listing-category .category[data-category=""]');
+      if (allEl) allEl.classList.add("active");
+      if (window.location.hash.includes("category=")) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    };
+
+    // Compute live counts for the workstation status strip & segment buttons
+    const allItems = listing.items || [];
+    let postCount = 0;
+    let academyCount = 0;
+    allItems.forEach(function (item) {
+      const linkEl = item.elm && item.elm.querySelector("a");
+      const href = linkEl ? linkEl.getAttribute("href") || "" : "";
+      if (href.includes("2025-python-academy")) {
+        academyCount += 1;
+      } else {
+        postCount += 1;
+      }
+    });
+
+    const statsEl = document.querySelector("#portal-stats");
+    if (statsEl && allItems.length > 0) {
+      statsEl.textContent =
+        postCount + " articles · " + academyCount + " Python Academy modules · Quant Jobs Watch";
+    }
+
+    const countLabels = {
+      all: "All (" + allItems.length + ")",
+      post: "Articles (" + postCount + ")",
+      academy: "Python Academy (" + academyCount + ")",
+    };
+    filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+      const key = btn.getAttribute("data-filter");
+      if (key && countLabels[key]) btn.textContent = countLabels[key];
+    });
+
+    const applyFilter = function () {
+      const needle = queryText.trim().toLowerCase();
+      const activeCat = getActiveCategory();
+      if (!needle && activeKind === "all" && !activeCat) {
+        listing.filter();
+        return;
+      }
+      listing.filter(function (item) {
+        const elm = item.elm;
+        const linkEl = elm && elm.querySelector("a");
+        const href = linkEl ? linkEl.getAttribute("href") || "" : "";
+        const isAcademy = href.includes("2025-python-academy");
+        if (activeKind === "post" && isAcademy) return false;
+        if (activeKind === "academy" && !isAcademy) return false;
+        if (activeCat) {
+          const vals = item.values();
+          const rawCats = vals && vals.categories ? decodeCategory(vals.categories) : "";
+          const cats = rawCats ? rawCats.split(",") : [];
+          if (!cats.includes(activeCat)) return false;
+        }
+        if (!needle) return true;
+        const text = (elm ? elm.textContent : "").toLowerCase();
+        return text.includes(needle);
+      });
+    };
+
+    const reconcileWithSidebarCategory = function () {
+      const cat = getActiveCategory();
+      if (cat === "Python Academy" && activeKind === "post") {
+        setSegmentPressed("all");
+      } else if (cat && cat !== "Python Academy" && activeKind === "academy") {
+        setSegmentPressed("all");
+      }
+      applyFilter();
+    };
+
+    filterBar.querySelectorAll(".portal-segment button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const nextKind = btn.getAttribute("data-filter") || "all";
+        setSegmentPressed(nextKind);
+        const cat = getActiveCategory();
+        if (
+          (nextKind === "post" && cat === "Python Academy") ||
+          (nextKind === "academy" && cat && cat !== "Python Academy")
+        ) {
+          clearSidebarCategory();
+        }
+        applyFilter();
+      });
+    });
+
+    const quickInput = document.querySelector("#portal-quick-filter");
+    if (quickInput) {
+      quickInput.addEventListener("input", function () {
+        queryText = quickInput.value || "";
+        applyFilter();
+      });
+    }
+
+    // Compose cleanly with Quarto's sidebar category clicks, card category pills, and URL hash
+    document
+      .querySelectorAll(".quarto-listing-category .category, .quarto-listing-category-title")
+      .forEach(function (el) {
+        el.addEventListener("click", function () {
+          setTimeout(reconcileWithSidebarCategory, 0);
+        });
+      });
+
+    if (typeof window.quartoListingCategory === "function") {
+      const origQuartoCat = window.quartoListingCategory;
+      window.quartoListingCategory = function (category) {
+        origQuartoCat(category);
+        reconcileWithSidebarCategory();
+      };
+    }
+
+    window.addEventListener("hashchange", function () {
+      setTimeout(reconcileWithSidebarCategory, 0);
+    });
+
+    reconcileWithSidebarCategory();
+  };
+
+  if (window["quarto-listings"] && window["quarto-listings"]["listing-listing"]) {
+    attachListingFilters();
+  } else {
+    const prevLoaded = window["quarto-listing-loaded"];
+    window["quarto-listing-loaded"] = function () {
+      if (typeof prevLoaded === "function") prevLoaded();
+      attachListingFilters();
+    };
+  }
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const header = document.querySelector("#title-block-header");
+  const meta = header && header.querySelector(".quarto-title-meta");
+  const categories = header && header.querySelector(".quarto-categories");
   if (meta && categories) {
     meta.appendChild(categories);
+  }
+
+  const path = window.location.pathname;
+  const isPolishPage = path.endsWith("-pl.html");
+  const docContent = document.querySelector("#quarto-document-content");
+  const isArticle =
+    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+
+  // 1. Reading time indicator on article pages
+  if (meta && docContent && isArticle && !meta.querySelector(".reading-time-meta")) {
+    const text = (docContent.innerText || "").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const minutes = Math.max(1, Math.round(words / 220));
+    const block = document.createElement("div");
+    block.className = "reading-time-meta";
+    const heading = document.createElement("div");
+    heading.className = "quarto-title-meta-heading";
+    heading.textContent = "Reading time";
+    const contents = document.createElement("div");
+    contents.className = "quarto-title-meta-contents";
+    const p = document.createElement("p");
+    p.textContent = isPolishPage ? minutes + " min czytania" : minutes + " min read";
+    contents.appendChild(p);
+    block.append(heading, contents);
+    if (categories) {
+      meta.insertBefore(block, categories);
+    } else {
+      meta.appendChild(block);
+    }
+  }
+
+  // 2. Promote inline bilingual link into header .lang-switcher (EN | PL) pill
+  if (header && docContent && isArticle && !header.querySelector(".lang-switcher")) {
+    const currentDir = path.replace(/\/[^/]*$/, "");
+    const candidates = Array.from(docContent.querySelectorAll("p a"));
+    const langLink = candidates.find(function (a) {
+      try {
+        const targetPath = new URL(a.href, window.location.href).pathname;
+        if (isPolishPage) {
+          return targetPath === currentDir + "/" || targetPath === currentDir + "/index.html";
+        }
+        return targetPath === currentDir + "/index-pl.html";
+      } catch (_err) {
+        return false;
+      }
+    });
+
+    if (langLink) {
+      const parentP = langLink.closest("p");
+      const text = parentP ? (parentP.textContent || "").trim() : "";
+      if (parentP && text.length < 80) {
+        const switcher = document.createElement("div");
+        switcher.className = "lang-switcher";
+
+        const makeLangItem = function (label, active, href) {
+          if (active) {
+            const span = document.createElement("span");
+            span.className = "lang-btn active";
+            span.setAttribute("aria-current", "page");
+            span.textContent = label;
+            return span;
+          }
+          const a = document.createElement("a");
+          a.className = "lang-btn";
+          a.href = href;
+          a.textContent = label;
+          return a;
+        };
+
+        const siblingHref = langLink.getAttribute("href") || "";
+        switcher.append(
+          makeLangItem("EN", !isPolishPage, siblingHref),
+          makeLangItem("PL", isPolishPage, siblingHref)
+        );
+        header.appendChild(switcher);
+        parentP.hidden = true;
+      }
+    }
+  }
+
+  // 3. Conditional "Expand / Collapse all code" button when >= 2 folded blocks exist
+  const folds = Array.from(document.querySelectorAll("details.code-fold"));
+  if (meta && folds.length >= 2) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-fold-all-btn";
+    const syncLabel = function () {
+      const allOpen = folds.every(function (d) { return d.open; });
+      btn.textContent = allOpen ? "Collapse all code" : "Expand all code";
+    };
+    syncLabel();
+    btn.addEventListener("click", function () {
+      const shouldOpen = !folds.every(function (d) { return d.open; });
+      folds.forEach(function (d) { d.open = shouldOpen; });
+      syncLabel();
+    });
+    if (categories) {
+      meta.insertBefore(btn, categories);
+    } else {
+      meta.appendChild(btn);
+    }
+  }
+
+  // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
+  if (docContent && path.startsWith("/posts/") && !isPolishPage) {
+    fetch("/assets/data/post-nav.json")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (entries) {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const posts = entries.filter(function (e) { return e.kind === "post"; });
+        const idx = posts.findIndex(function (e) {
+          return path === e.href || path + "index.html" === e.href;
+        });
+        if (idx === -1) return;
+
+        const current = posts[idx];
+        const newer = idx > 0 ? posts[idx - 1] : null;
+        const older = idx < posts.length - 1 ? posts[idx + 1] : null;
+        const related = posts
+          .filter(function (e, i) {
+            return i !== idx && e.category && e.category === current.category;
+          })
+          .slice(0, 3);
+
+        const nav = document.createElement("nav");
+        nav.className = "post-nav-footer";
+        nav.setAttribute("aria-label", "Article navigation");
+
+        const grid = document.createElement("div");
+        grid.className = "post-nav-grid";
+
+        const makeCard = function (entry, label, extraClass) {
+          const a = document.createElement("a");
+          a.className = "post-nav-card" + (extraClass ? " " + extraClass : "");
+          a.href = entry.href;
+          const lbl = document.createElement("span");
+          lbl.className = "post-nav-label";
+          lbl.textContent = label;
+          const ttl = document.createElement("span");
+          ttl.className = "post-nav-title";
+          ttl.textContent = entry.title;
+          a.append(lbl, ttl);
+          return a;
+        };
+
+        if (older) {
+          grid.appendChild(makeCard(older, "← Previous post", "is-prev"));
+        } else {
+          grid.appendChild(document.createElement("div"));
+        }
+        if (newer) {
+          grid.appendChild(makeCard(newer, "Next post →", "is-next"));
+        }
+        nav.appendChild(grid);
+
+        if (related.length > 0) {
+          const relWrap = document.createElement("div");
+          relWrap.className = "post-related";
+          const h = document.createElement("p");
+          h.className = "post-related-heading";
+          h.textContent = "More in " + current.category;
+          const ul = document.createElement("ul");
+          ul.className = "post-related-list";
+          related.forEach(function (entry) {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = entry.href;
+            const spanT = document.createElement("span");
+            spanT.textContent = entry.title;
+            const spanD = document.createElement("span");
+            spanD.className = "post-related-date";
+            spanD.textContent = entry.reading_time
+              ? entry.date + " · " + entry.reading_time
+              : entry.date;
+            a.append(spanT, spanD);
+            li.appendChild(a);
+            ul.appendChild(li);
+          });
+          relWrap.append(h, ul);
+          nav.appendChild(relWrap);
+        }
+
+        docContent.appendChild(nav);
+      })
+      .catch(function () {
+        // Offline or single-page preview without post-nav.json
+      });
   }
 });
 </script>
@@ -1274,38 +1838,6 @@ document.addEventListener("DOMContentLoaded", function () {
   <script type="application/javascript">
   window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
   </script>
-<input type="hidden" id="giscus-base-theme" value="dark">
-<input type="hidden" id="giscus-alt-theme" value="light">
-<script>
-  function loadGiscus() {
-    // Function to get the theme based on body class
-    const getTheme = () => {
-      let baseTheme = document.getElementById('giscus-base-theme').value;
-      let altTheme = document.getElementById('giscus-alt-theme').value;
-      if (authorPrefersDark) {
-          [baseTheme, altTheme] = [altTheme, baseTheme];
-      }
-      return document.body.classList.contains('quarto-dark') ? altTheme : baseTheme;
-    };
-    const script = document.createElement("script");
-    script.src = "https://giscus.app/client.js";
-    script.async = true;
-    script.dataset.repo = "bwrob/bwrob.github.io";
-    script.dataset.repoId = "R_kgDOLzf1hw";
-    script.dataset.category = "General";
-    script.dataset.categoryId = "";
-    script.dataset.mapping = "pathname";
-    script.dataset.reactionsEnabled = "0";
-    script.dataset.emitMetadata = "0";
-    script.dataset.inputPosition = "top";
-    script.dataset.theme = getTheme();
-    script.dataset.lang = "en";
-    script.crossOrigin = "anonymous";
-    // Append the script to the desired div instead of at the end of the body
-    document.getElementById("quarto-content").appendChild(script);
-  }
-  loadGiscus();
-</script>
 </div> <!-- /content -->
 <footer class="footer">
   <div class="nav-footer">
