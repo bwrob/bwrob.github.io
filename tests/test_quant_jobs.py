@@ -1,5 +1,6 @@
 """Offline tests for the Quant Jobs Watch fetch and refresh logic."""
 
+import hashlib
 import json
 import re
 import subprocess
@@ -16,7 +17,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from scripts.quant_jobs import adapters, refresh, render, sync
+from scripts.quant_jobs import adapters, heuristics, refresh, render, sync
 from scripts.quant_jobs.models import Job, Source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -743,10 +744,13 @@ def test_verdict_cache_skips_known_descriptions() -> None:
     """A stored verdict replaces the description fetch, match or not."""
     today = time.strftime("%Y-%m-%d", time.gmtime())
     matched, rejected, new = _job("u1"), _job("u2"), _job("u3")
-    adapters.set_verdicts(
+    heuristics.set_verdicts(
         {
-            adapters._verdict_key(matched): {"category": "Quant Dev", "checked": today},
-            adapters._verdict_key(rejected): {"category": "", "checked": today},
+            heuristics._verdict_key(matched): {
+                "category": "Quant Dev",
+                "checked": today,
+            },
+            heuristics._verdict_key(rejected): {"category": "", "checked": today},
         }
     )
     fetched: list[str] = []
@@ -758,7 +762,7 @@ def test_verdict_cache_skips_known_descriptions() -> None:
     try:
         jobs = adapters._classify_postings([matched, rejected, new], read)
     finally:
-        adapters.set_verdicts({})
+        heuristics.set_verdicts({})
     assert fetched == ["u3"]
     assert jobs["u1"]["category"] == "Quant Dev"
     assert jobs["u1"].get("weak") is True
@@ -767,8 +771,8 @@ def test_verdict_cache_skips_known_descriptions() -> None:
 
 def test_failed_fetch_is_not_remembered_as_a_rejection() -> None:
     """Only a description that was read becomes a verdict."""
-    store: dict[str, adapters.Verdict] = {}
-    adapters.set_verdicts(store)
+    store: dict[str, heuristics.Verdict] = {}
+    heuristics.set_verdicts(store)
 
     def unreadable(_: str) -> str:
         raise TimeoutError
@@ -777,8 +781,18 @@ def test_failed_fetch_is_not_remembered_as_a_rejection() -> None:
         adapters._classify_postings([_job("u1")], unreadable)
         adapters._classify_postings([_job("u2")], lambda _: "plain web work")
     finally:
-        adapters.set_verdicts({})
-    assert list(store) == [adapters._verdict_key(_job("u2"))]
+        heuristics.set_verdicts({})
+    assert list(store) == [heuristics._verdict_key(_job("u2"))]
+
+
+def test_verdicts_version_hashes_heuristics_only() -> None:
+    """Verdict cache version tracks heuristics.py, not unrelated adapter edits."""
+    expected = hashlib.sha256(Path(heuristics.__file__).read_bytes()).hexdigest()[:16]
+    adapters_hash = hashlib.sha256(Path(adapters.__file__).read_bytes()).hexdigest()[
+        :16
+    ]
+    assert refresh._verdicts_version() == expected
+    assert refresh._verdicts_version() != adapters_hash
 
 
 def test_saved_verdicts_expire_and_reset_with_the_heuristics(

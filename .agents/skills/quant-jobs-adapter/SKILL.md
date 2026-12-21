@@ -16,14 +16,15 @@ sources. It is a standalone static application built by `uv run poe build-jobs-p
 
 ## 1. Architecture & Registry Invariants
 
-| File                             | Responsibility                                                      |
-| :------------------------------- | :------------------------------------------------------------------ |
-| `scripts/quant_jobs/models.py`   | `Job` and `Source` `TypedDict` schemas.                             |
-| `scripts/quant_jobs/adapters.py` | Per-board fetchers, classification regexes, pacing, and `ADAPTERS`. |
-| `scripts/quant_jobs/refresh.py`  | Concurrent run loop, retry pass, `verdicts.json`, and alert rules.  |
-| `scripts/quant_jobs/render.py`   | `BOARDS`, `INTERMEDIARIES`, HTML template rendering, and RSS feed.  |
-| `scripts/quant_jobs/trends.py`   | 90-day SVG trend charts and median board-lifetime tables.           |
-| `dashboards/jobs_panel/build.sh` | Orchestrates `palette.css` extraction, refresh/reuse, and render.   |
+| File                               | Responsibility                                                     |
+| :--------------------------------- | :----------------------------------------------------------------- |
+| `scripts/quant_jobs/models.py`     | `Job` and `Source` `TypedDict` schemas.                            |
+| `scripts/quant_jobs/heuristics.py` | Classification regexes, `DescriptionText`, and verdict cache.      |
+| `scripts/quant_jobs/adapters.py`   | Per-board fetchers, ATS helpers, pacing, and `ADAPTERS`.           |
+| `scripts/quant_jobs/refresh.py`    | Concurrent run loop, retry pass, `verdicts.json`, and alert rules. |
+| `scripts/quant_jobs/render.py`     | `BOARDS`, `INTERMEDIARIES`, HTML template rendering, and RSS feed. |
+| `scripts/quant_jobs/trends.py`     | 90-day SVG trend charts and median board-lifetime tables.          |
+| `dashboards/jobs_panel/build.sh`   | Orchestrates `palette.css` extraction, refresh/reuse, and render.  |
 
 ### Non-Negotiable Registry Rules
 
@@ -121,8 +122,9 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
 ### Verdict Cache & Heuristic Review
 
 - **`verdicts.json` invalidation**: `refresh._verdicts_version()` hashes the bytes of
-  `scripts/quant_jobs/adapters.py`. **Any edit to `adapters.py` automatically clears
-  cached description verdicts** on the next refresh.
+  `scripts/quant_jobs/heuristics.py`. **Only edits to `heuristics.py` clear cached
+  description verdicts** on the next refresh; scraper/pacing edits in `adapters.py`
+  preserve the warm cache.
 
 - **Unreadable descriptions**: When a description fetch fails transiently (e.g. `429`),
   `_classify_postings` sets `job["unchecked"] = True` and does **not** cache a

@@ -71,7 +71,8 @@ adapters.py (ADAPTERS)
 | `dashboards/jobs_panel/build.sh`       | SCSS palette extraction, refresh/reuse, archive, render staging |
 | `dashboards/jobs_panel/poe_tasks.toml` | Subsystem Poe tasks (`build-jobs-panel`, `refresh-jobs`, etc.)  |
 | `scripts/quant_jobs/models.py`         | `Job` and `Source` `TypedDict` schemas                          |
-| `scripts/quant_jobs/adapters.py`       | Per-board fetchers, ATS helpers, pacing, regexes, `ADAPTERS`    |
+| `scripts/quant_jobs/heuristics.py`     | Title/description classification regexes and verdict cache      |
+| `scripts/quant_jobs/adapters.py`       | Per-board fetchers, ATS helpers, pacing, and `ADAPTERS`         |
 | `scripts/quant_jobs/refresh.py`        | Concurrent run loop, retry pass, same-day union, `alerts()`     |
 | `scripts/quant_jobs/sync.py`           | `poe refresh-jobs` wrapper: `gh-pages` worktree refresh & push  |
 | `scripts/quant_jobs/render.py`         | `BOARDS`, `INTERMEDIARIES`, HTML/table/bar rendering, RSS feed  |
@@ -118,8 +119,8 @@ adapters.py (ADAPTERS)
   before every build; never rebuild production without them.
 - **Verdict cache (`verdicts.json`)**: Caches description classifications so each
   listing's description is fetched once. Verdicts expire after `VERDICT_DAYS = 30`, and
-  `refresh._verdicts_version()` hashes `adapters.py` so any edit to `adapters.py`
-  invalidates the cache automatically. Unreadable descriptions set `unchecked = True`
+  `refresh._verdicts_version()` hashes `heuristics.py` so only edits to `heuristics.py`
+  invalidate the cache automatically. Unreadable descriptions set `unchecked = True`
   without caching a rejection.
 - **New badge & RSS (`render.py`)**: `first_seen` records when a listing appeared;
   `tracked_since` records when a source's history began. Baseline listings

@@ -15,14 +15,16 @@ from typing import Annotated
 
 import typer
 
-from scripts.quant_jobs import adapters
+from scripts.quant_jobs import heuristics
 from scripts.quant_jobs.adapters import (
     ADAPTERS,
     SOURCE_ERRORS,
-    VERDICT_DAYS,
-    Verdict,
     board_budget,
     is_transient,
+)
+from scripts.quant_jobs.heuristics import (
+    VERDICT_DAYS,
+    Verdict,
     set_unfiltered,
     set_verdicts,
 )
@@ -180,8 +182,8 @@ def _refresh_all(
 
 
 def _verdicts_version() -> str:
-    """Name the heuristics in use: any change to the adapters resets the cache."""
-    source = Path(adapters.__file__).read_bytes()
+    """Name the heuristics in use: only changes to heuristics.py reset the cache."""
+    source = Path(heuristics.__file__).read_bytes()
     return hashlib.sha256(source).hexdigest()[:16]
 
 

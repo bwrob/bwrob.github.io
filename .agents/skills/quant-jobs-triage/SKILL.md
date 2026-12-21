@@ -24,10 +24,12 @@ adapter must be rewritten or migrated to a new ATS.
 - **Keep tests time-independent**: Never hardcode calendar dates in tests that touch
   rolling windows (`NEW_WINDOW`, `VERDICT_DAYS`). Derive dates from `datetime.now(UTC)`
   or pass an explicit `now` timestamp.
-- **Warm the verdict cache after editing `adapters.py`**: `refresh._verdicts_version()`
-  hashes `scripts/quant_jobs/adapters.py`, so any edit clears `verdicts.json` and
-  spikes description fetches on the next run. Run `uv run poe refresh-jobs` locally
-  after editing `adapters.py` so `gh-pages` carries a warm cache into the next CI cron.
+- **Warm the verdict cache after editing `heuristics.py`**:
+  `refresh._verdicts_version()` hashes `scripts/quant_jobs/heuristics.py`, so edits to
+  classification rules clear `verdicts.json` and spike description fetches on the next
+  run (edits to `adapters.py` alone preserve the cache). Run `uv run poe refresh-jobs`
+  locally after editing `heuristics.py` so `gh-pages` carries a warm cache into the
+  next CI cron.
 - **Preserve listing identity across migrations**: When an employer changes careers
   hosts, check whether `refresh._job_key` can unify requisition IDs across old and new
   URLs so existing roles keep their `first_seen` history instead of reopening as `New`.
