@@ -247,13 +247,34 @@ def weak_matches(snapshot: dict[str, Source]) -> list[str]:
     ]
 
 
-def report(problems: list[str], review: list[str]) -> None:
+def suppressed_outages(snapshot: dict[str, Source], now: str) -> list[str]:
+    """List stale sources currently muted under an active KNOWN_OUTAGES entry."""
+    today_str = datetime.fromisoformat(now).date().isoformat()
+    notes: list[str] = []
+    for name, source in snapshot.items():
+        if not source["stale"]:
+            continue
+        if outage := KNOWN_OUTAGES.get(name):
+            until, reason = outage
+            if today_str <= until:
+                notes.append(f"{name}: {reason} (muted until {until})")
+    return notes
+
+
+def report(
+    problems: list[str],
+    review: list[str],
+    outages: list[str] | None = None,
+) -> None:
     """Print alerts as workflow warnings and a summary, and save them for CI."""
     for problem in problems:
         typer.echo(f"::warning title=Jobs source::{problem}")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         lines = [f"- {problem}" for problem in problems] or ["All sources look fine."]
         text = "### Quant Jobs sources\n\n" + "\n".join(lines) + "\n"
+        if outages:
+            text += "\n### Known vendor outages (alerts muted)\n\n"
+            text += "\n".join(f"- {line}" for line in sorted(outages)) + "\n"
         if review:
             text += "\n### Matched from the description only: worth a look\n\n"
             text += "\n".join(f"- {line}" for line in sorted(review)) + "\n"
@@ -318,7 +339,11 @@ def main(
         for category, count in counts.most_common():
             typer.echo(f"  {category}: {count}")
         return
-    report(alerts(last, snapshot, now), weak_matches(snapshot))
+    report(
+        alerts(last, snapshot, now),
+        weak_matches(snapshot),
+        suppressed_outages(snapshot, now),
+    )
 
 
 if __name__ == "__main__":

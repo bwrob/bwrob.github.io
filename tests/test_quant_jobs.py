@@ -886,9 +886,13 @@ def test_known_outages_suppress_stale_until_expiry_then_rearm(
         "Aon": _source([_job("u1")], checked="2026-12-17T04:17:00+00:00", stale=True)
     }
     assert refresh.alerts({}, stale_snapshot, "2026-12-21T04:17:00+00:00") == []
+    assert refresh.suppressed_outages(stale_snapshot, "2026-12-21T04:17:00+00:00") == [
+        "Aon: iCIMS/Jibe platform outage (muted until 2026-12-31)"
+    ]
     assert refresh.alerts({}, stale_snapshot, "2026-12-31T23:59:00+00:00") == []
     expired = refresh.alerts({}, stale_snapshot, "2027-01-01T04:17:00+00:00")
     assert expired == ["Aon has been stale for 15 days"]
+    assert refresh.suppressed_outages(stale_snapshot, "2027-01-01T04:17:00+00:00") == []
     previous = {"Aon": _source([_job(f"u{i}") for i in range(4)])}
     fresh_empty = {"Aon": _source([], checked="2026-12-21T04:17:00+00:00", stale=False)}
     assert refresh.alerts(previous, fresh_empty, "2026-12-21T04:17:00+00:00") == [

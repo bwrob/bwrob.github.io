@@ -194,11 +194,16 @@ class ContextPool(ThreadPoolExecutor):
         return super().submit(copy_context().run, fn, *args, **kwargs)
 
 
+def _retry_delay(delay: float, retry_after: str | None = None) -> float:
+    """Apply a bounded Retry-After header when present."""
+    if retry_after and retry_after.isdigit():
+        return max(delay, min(int(retry_after), RETRY_AFTER_MAX))
+    return delay
+
+
 def _backoff(delay: float, retry_after: str | None = None) -> None:
     """Wait before a retry, honouring Retry-After and spreading out the threads."""
-    if retry_after and retry_after.isdigit():
-        delay = max(delay, min(int(retry_after), RETRY_AFTER_MAX))
-    wait = delay * random.uniform(1, 1.5)  # noqa: S311  # Jitter, not crypto.
+    wait = _retry_delay(delay, retry_after) * random.uniform(1, 1.5)  # noqa: S311  # Jitter, not crypto.
     if (deadline := _deadline.get()) is not None:
         wait = min(wait, max(0.0, deadline - time.monotonic()))
     time.sleep(wait)
@@ -218,10 +223,9 @@ def _pace(key: str, gap: float) -> None:
 
 def _cool_down(key: str, delay: float, retry_after: str | None = None) -> None:
     """Pause every thread sharing a paced host or cluster after a 429."""
-    if retry_after and retry_after.isdigit():
-        delay = max(delay, min(int(retry_after), RETRY_AFTER_MAX))
+    wait = _retry_delay(delay, retry_after)
     with _pace_lock:
-        until = time.monotonic() + delay
+        until = time.monotonic() + wait
         _next_start[key] = max(_next_start.get(key, 0.0), until)
 
 
