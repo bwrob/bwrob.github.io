@@ -1,7 +1,7 @@
 ---
 categories: [Python Academy]
 date: "2025-11-05"
-date-modified: "2026-12-11"
+date-modified: "2026-12-22"
 description: "Why load a 50 GB tick file into RAM to look at one tick at a time? Iterators, generators, and itertools let you process streams lazily with constant memory."
 
 format-links: [html]
@@ -132,13 +132,10 @@ The generator buffers only one cashflow at a time, regardless of total count.
 
 ## Memory Efficiency in Action
 
-To make our memory analysis cleaner, we can define a decorator. This is a more Pythonic
-way to wrap functions with common boilerplate code, like starting and stopping
-`tracemalloc`.
-
-Let's demonstrate the memory difference using a decorator with the standard library's
-`tracemalloc` module. We'll compare the memory usage of creating a list versus creating
-a generator.
+Let's use the decorator pattern from the
+[previous module](../25-10-23-python-academy-functions-closures-decorators/) to wrap
+`tracemalloc` in `@profile_memory`, then compare building a million-element list against
+creating a generator:
 
 ```{python}
 import tracemalloc
@@ -197,12 +194,11 @@ consumed_list = consume_generator(my_generator)
 Creating the generator barely allocates any memory. The cost only shows up when you
 consume it into a list.
 
-## Essential Iteration Tools: Zip, Sorted, enumerate
+## Essential Iteration Tools: zip, sorted, enumerate
 
-A few built-in functions that come up constantly:
+Three built-ins that cover most day-to-day loops without manual index bookkeeping:
 
-- **`enumerate(iterable, start=0)`**: When processing a series of cashflows, you might
-  need to know the period number for each payment. `enumerate` is perfect for this.
+- **`enumerate(iterable, start=1)`** pairs each cashflow with its period number:
 
 ```{python}
 cashflows = [100, 100, 100, 1100]  # Coupon payments and principal
@@ -210,18 +206,19 @@ for period, cf in enumerate(cashflows, 1):
     print(f"Period {period}: Cashflow = {cf}")
 ```
 
-- **`zip(*iterables)`**: Walks several streams side by side, one item from each per
-  step. For example, you can pair trade dates with their corresponding notionals.
+- **`zip(*iterables, strict=True)`** walks several streams side by side. Pass
+  `strict=True` in production code so mismatched lengths raise `ValueError` instead of
+  silently truncating the longer stream:
 
 ```{python}
 trade_dates = ["2025-11-05", "2025-11-06", "2025-11-07"]
 notionals = [1_000_000, 2_500_000, 500_000]
-for date, notional in zip(trade_dates, notionals):
-    print(f"On {date}, we traded a notional of {notional:,}")
+for date_str, notional in zip(trade_dates, notionals, strict=True):
+    print(f"On {date_str}, we traded a notional of {notional:,}")
 ```
 
-- **`sorted(iterable, key=None, reverse=False)`**: Sorting is a common task. You might
-  want to sort a list of trades by maturity date or notional.
+- **`sorted(iterable, key=None, reverse=False)`** orders arbitrary objects by a key
+  function, like sorting trades by maturity date:
 
 ```{python}
 from dataclasses import dataclass
@@ -321,17 +318,13 @@ balances = itertools.accumulate(
     initial=initial_notional,
 )
 
-# We can use takewhile to iterate until the loan is paid off (balance > 0)
-# The +1 is to see the final payment that brings the balance to <= 0
+# Stop once the balance hits zero or below
 amortization_schedule = itertools.takewhile(
     lambda balance: balance > 0, balances
 )
 
-for i, balance in enumerate(amortization_schedule):
-    print(f"Month          {i + 1}: {balance:,.2f}")
-
-# Note: A proper amortization schedule would have a final smaller payment.
-# This example is to demonstrate the power of itertools.
+for month, balance in enumerate(amortization_schedule):
+    print(f"Month {month:2d}: {balance:,.2f}")
 ```
 
 - **`itertools.pairwise(iterable)`**: Yields overlapping pairs of consecutive items,
@@ -366,17 +359,20 @@ for _ in range(5):
     print(f"Running scenario: {next(scenarios)}")
 ```
 
-## Conclusion
+## When to Stay Lazy (And When Not To)
 
 Back to the 50 GB tick file: the fix is a one-character change, swapping
 `[parse_tick(line) for line in file]` for `(parse_tick(line) for line in file)`. A
-generator can be consumed only once, and functions like `len()` or slicing won't work on
-it. When you need random access or multiple passes, materialize a list deliberately, and
-only of the slice you need.
+generator can be consumed once, and functions like `len()` or slicing won't work on it.
+When you need random access or multiple passes, materialize a list deliberately—and
+only for the slice you need.
 
-The iterator protocol (`__iter__` and `__next__`) we covered here is actually our first
-taste of Python's data model, a topic we'll dig into after covering
-[class anatomy](../25-12-04-python-academy-class-anatomy/).
+We'll come back to `__iter__` and `__next__` in Module 6 when we wire full container
+protocols onto custom classes. First, though, our scripts are starting to rely on
+third-party packages like `rich` and `perfplot`. Before we build multi-class pricing
+libraries, let's lock down how we isolate environments, share standalone scripts, and
+package projects in the
+[next module](../25-11-27-python-academy-environment-management/).
 
 ::: {.callout-note}
 

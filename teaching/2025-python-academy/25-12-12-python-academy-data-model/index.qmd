@@ -1,7 +1,7 @@
 ---
 categories: [Python Academy]
 date: "2025-12-12"
-date-modified: "2026-12-11"
+date-modified: "2026-12-22"
 description: "Why does len() work on lists but not on your Portfolio class? Implement a few dunder methods and your own classes get indexing, iteration, membership, +, and readable printing."
 format-links: [html]
 image: cover.webp
@@ -13,18 +13,14 @@ toc-depth: 2
 ![Portfolio object plugged into Python built-ins like len and for](cover.webp){width="98%"
 fig-align="center" .nolightbox}
 
-## Introduction
+Python's built-in types feel consistent because they share a contract: `len()` asks
+for size, `[]` looks up items, and `for` drives iteration. That contract is the
+**Python Data Model**. Implement nine *dunder* (double underscore) methods, and your
+own classes work with the same syntax.
 
-Python's built-in types just... work. `len()` for sizes, `[]` for lookups, `for` loops
-for iteration. It all feels consistent because it is.
-
-That consistency comes from the **Python Data Model**. By implementing a few "special
-methods" (you might know them as *dunder* methods, short for **d**ouble **under**score),
-you can make your own custom classes behave exactly like the built-ins.
-
-So what does `len()` actually call? And why can't it call anything on *your* class?
-Let's find out by building a `Portfolio` class that feels like a native part of the
-language.
+So what does `len()` actually call? And why does it raise `TypeError` on the custom
+classes we built in the [previous module](../25-12-04-python-academy-class-anatomy/)?
+Let's find out by building a `Portfolio` class that behaves like a native collection.
 
 ## The Goal: a Pythonic Portfolio
 
@@ -54,10 +50,9 @@ class Position:
 
 ## The Initial Portfolio Class
 
-We start with a standard class definition. To index our strategy efficiently, we'll
-store the positions in a dictionary keyed by their symbol. We name it `_contents` to
-signal it's an internal implementation detail—a trade secret, if you will—encouraging
-users to access data through the public interface.
+We start with a standard class definition and store positions in a dictionary keyed by
+symbol. The leading underscore on `_contents` marks it as internal state (following
+Module 5), encouraging callers to go through the public interface:
 
 ```{python}
 class Portfolio:
@@ -107,8 +102,11 @@ To enable the `len()` function, we implement `__len__`.
 
 ### Length
 
+To add one method per cell without re-pasting the whole class, we subclass `Portfolio`
+onto itself below. The downloadable script at the end puts all nine methods in one flat
+class.
+
 ```{python}
-# Inheriting to add methods incrementally for this post
 class Portfolio(Portfolio):
     def __len__(self):
         return len(self._contents)
@@ -147,10 +145,10 @@ fallback without exceptions, provide an explicit `.get()` method.
 
 ### Enabling Iteration
 
-Iterating through a collection is fundamental. Since we backed our portfolio with a
-dictionary, default iteration would just give us the keys (symbols). But when we loop
-through a portfolio, we usually want the assets themselves. We can dictate this behavior
-by implementing `__iter__`.
+Back in Module 3, we saw that `for` loops drive the iterator protocol (`__iter__` and
+`__next__`). Because our portfolio wraps a dict, iterating over `_contents` directly
+would yield ticker strings instead of `Position` objects. Implementing `__iter__` gives
+us full control over traversal:
 
 ```{python}
 class Portfolio(Portfolio):
@@ -247,15 +245,13 @@ print(f"Merged AAPL: {p3['AAPL']}")
 
 ## String Representation: repr vs. str
 
-Finally, we need to decide how our portfolio presents itself to the world.
+Two dunder methods control how a portfolio prints:
 
-- **`__repr__` (The Private Ledger):** Unambiguous, developer-focused. It should ideally
-  allow you to recreate the object.
-- **`__str__` (The Public Face):** Readable, user-focused. "What does this object
-  represent to a human?"
+- **`__repr__` (for developers):** Unambiguous and suited to logs and debuggers;
+  ideally lets you reconstruct the object.
+- **`__str__` (for humans):** Readable summary for terminal output and UIs.
 
-If `__str__` is not defined, Python falls back to `__repr__`. But we want a nice
-summary.
+Without `__str__`, Python falls back to `__repr__`. Adding one serves both audiences:
 
 ```{python}
 class Portfolio(Portfolio):
@@ -280,8 +276,9 @@ One warning before you go dunder-crazy: only overload an operator when its meani
 obvious. `p1 + p2` merging portfolios reads naturally. `p1 * 2` meaning "double every
 position" or "duplicate the portfolio" is ambiguous, so write a named method instead.
 
-In the [next post](../25-12-18-python-academy-oop-basics/), we explore inheritance,
-composition, and protocols to model financial yield curves.
+In the [next module](../25-12-18-python-academy-oop-basics/), we step back from one
+class to design how multiple classes collaborate—comparing ABCs, mixins, composition,
+and `Protocol`s on a financial yield curve hierarchy.
 
 ::: callout-note
 

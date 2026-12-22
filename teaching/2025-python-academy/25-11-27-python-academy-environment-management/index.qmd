@@ -1,8 +1,8 @@
 ---
 categories: [Python Academy]
 date: "2025-11-27"
-date-modified: "2026-12-11"
-description: "One pip install in the wrong place can break a pricing service. Virtual environments with venv and pip, then the same workflow with uv: lockfiles, Python versions, and wheels from one tool."
+date-modified: "2026-12-22"
+description: "One stray pip install can break a pricing service. Understand how venv and pip isolate packages on disk, then replace five tools with uv for lockfiles, uv run, inline-dependency scripts, CLI tools, and wheel builds."
 format-links: [html]
 image: cover.webp
 title: "Python Env Management: From venv to uv"
@@ -13,49 +13,43 @@ toc-depth: 2
 ![Isolated Python environments as separate sandboxes](cover.webp){width="98%"
 fig-align="center" .nolightbox}
 
-You are about to deploy a pricing service that depends on `pandas==1.5.3`. You download
-a teammate's utility script, run `pip install`, and suddenly your core pricing model
-throws an `ImportError`. What happened? Your global Python environment just silently
-overwrote your production dependencies.
+You are about to deploy a pricing service pinned to `pandas==1.5.3`. You download a
+teammate's utility script, run `pip install`, and suddenly your core pricing model
+throws an `ImportError`. What happened? Your global Python environment silently
+upgraded a shared dependency out from under you.
 
-When you first install Python, you get one shared global environment. Sharing that
-global site-packages across unrelated projects is an invitation to silent version
-conflicts.
+Even in the first three modules of this course, we already pulled in `rich` and
+`perfplot`. Installing everything into one shared global `site-packages` directory
+breaks in three predictable ways:
 
-Here is the classic workflow (`venv` + `pip`), why it breaks down as projects grow, and
-how `uv` replaces five separate tools with one binary.
+1. **Version Collisions:** Project A needs `pandas` 1.x while Project B requires 2.x.
+   One global environment cannot hold both.
+1. **OS Tool Breakage:** On Linux and macOS, system utilities often rely on the OS
+   Python. Upgrading packages globally can break package managers or desktop tools.
+1. **Permission Traps:** Global installs ask for `sudo`, which is usually your cue to
+   stop and isolate the environment instead.
 
-Three things go wrong when every project shares one global environment:
+Virtual environments fix this by giving each project its own sandbox—its own Python
+executable and `site-packages` folder. Below, we walk through the built-in `venv` and
+`pip` mechanics first so you know what lives on disk, then switch to `uv`, the binary
+that replaces `venv`, `pip`, `pip-tools`, `pyenv`, and `pipx`.
 
-1. **Version Nightmares:** Project A needs `pandas` version 1.0, but Project B demands
-   version 2.0. You can't have both installed globally.
-1. **Breaking Your System:** On Linux/macOS, your OS uses Python for its own internal
-   tools. If you start messing with global packages, you might accidentally break your
-   terminal or system utilities.
-1. **Permission Headaches:** Installing globally often screams for `sudo`, which is
-   usually a sign you're doing something risky.
+## Classic Isolation: venv and pip
 
-Virtual environments are the answer. They let you create isolated sandboxes for every
-project. Each sandbox gets its own Python executable and its own set of libraries, so
-they never fight over versions.
-
-## Creating and Activating
-
-The standard way to make a sandbox is with `venv`.
-
-To create one named `.venv` (the industry standard name):
+Python includes `venv` in the standard library. Creating a `.venv` folder inside a
+project directory gives you a clean sandbox:
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="300"}
 $ python -m venv .venv
 $ ls -a
-.venv/
+.  ..  .venv
 ```
 
-You'll see a new `.venv` folder pop up, but it stays inactive until you **activate** it.
+The sandbox is inactive until you point your shell's `PATH` at it:
 
 **On macOS/Linux:**
 
-```{.console .termynal title="bash" prompt="$,(.venv) $" type-delay="40" line-delay="300"}
+```{.console .termynal title="bash" prompt="$,(.venv) $" type-delay="40"}
 $ source .venv/bin/activate
 (.venv) $ which python
 /home/user/project/.venv/bin/python
@@ -69,249 +63,313 @@ PS> .venv\Scripts\Activate.ps1
 C:\Users\user\project\.venv\Scripts\python.exe
 ```
 
-Once you see `(.venv)` in your prompt, you're in the sandbox. Anything you install here
-stays here.
+Once `(.venv)` shows up in your prompt, `pip` installs packages into `.venv` rather
+than the global interpreter:
 
-### Managing Packages with pip
-
-`pip` is your tool for grabbing libraries from the internet (PyPI).
-
-To install something:
-
-```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
-(.venv) $ pip install requests
-Collecting requests
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40"}
+(.venv) $ pip install polars
+Collecting polars
 ---> 100%
-<b>Successfully installed requests-2.32.3</b>
-```
-
-To see what you've got:
-
-```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="260"}
+Installing collected packages: polars-runtime-32, polars
+<b>Successfully installed polars-2.2.0 polars-runtime-32-2.2.0</b>
 (.venv) $ pip list
-Package            Version
------------------- --------
-charset-normalizer 3.4.2
-idna               3.10
-requests           2.32.3
-urllib3            2.4.0
+Package           Version
+----------------- -------
+pip               26.2.2
+polars            2.2.0
+polars-runtime-32 2.2.0
 ```
 
-### The Requirements File
+To reproduce that environment on another machine, the classic workflow dumps every
+installed package with `pip freeze`:
 
-So you've built a cool app. How do you tell your friend exactly which libraries they
-need to run it? You hand them a `requirements.txt`.
-
-You can generate this list from your current environment automatically:
-
-```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
+```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40"}
 (.venv) $ pip freeze > requirements.txt
-(.venv) $ head -n 3 requirements.txt
-charset-normalizer==3.4.2
-idna==3.10
-requests==2.32.3
+(.venv) $ cat requirements.txt
+polars==2.2.0
+polars-runtime-32==2.2.0
 ```
 
-This dumps every installed package and its exact version into a text file.
+Another developer then installs from that file with `pip install -r requirements.txt`.
 
-When your friend grabs your code, they just run:
+### Where venv and pip Break Down
 
-```{.console .termynal title="bash" prompt="(.venv) $" type-delay="40" line-delay="300"}
-(.venv) $ pip install -r requirements.txt
----> 100%
-<b>Successfully installed charset-normalizer-3.4.2 requests-2.32.3 ...</b>
-```
+For a quick prototype, `venv` + `pip` works. On a real team, three cracks show up fast:
 
-Now their environment matches your exact pinned package state.
+1. **Direct and transitive dependencies get flattened together.** `pip freeze` dumps
+   `polars` next to its internal `polars-runtime-32` wheel—and once you add an HTTP
+   client like `httpx`, half a dozen sub-packages (`anyio`, `certifi`, `h11`,
+   `httpcore`, `idna`) land in the same flat file.
+1. **No cross-platform lockfile or hashes by default.** A `requirements.txt` frozen on
+   macOS or Linux can fail on Windows when platform-specific wheels differ, and it has
+   no checksums unless you bolt on `pip-tools`.
+1. **Too much manual ceremony.** You have to remember to activate `.venv` in every
+   terminal tab, maintain separate files for dev tools (`pytest`, `ruff`), and install
+   Python runtimes separately with `pyenv` or OS package managers.
 
 ## The Modern Toolchain: uv
 
-`venv` and `pip` come with Python, yet managing multi-package dependency resolution,
-cross-platform lockfiles, and Python runtime versions still creates constant developer
-friction.
+[`uv`](https://docs.astral.sh/uv/), written in Rust by Astral, replaces `venv`, `pip`,
+`pip-tools`, `pyenv`, and `pipx` with one standalone binary. It resolves and installs
+dependencies 10 to 100 times faster than `pip`, and treats lockfiles, Python versions,
+and standalone scripts as first-class workflows.
 
-`uv`, developed in Rust by Astral, replaces `pip`, `pip-tools`, `virtualenv`, `pyenv`,
-and `pipx` with one standalone binary that resolves dependencies 10 to 100 times faster.
+### Initializing a Project
 
-### Initializing a Project with uv
-
-Instead of manually creating folders, virtual environments, and requirement files, `uv`
-initializes standard project layouts in one step:
+`uv init` scaffolds a standard project layout backed by `pyproject.toml` (PEP 621):
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="280"}
-$ uv init my-project
-Initialized project `my-project`
-$ cd my-project
-$ ls
-README.md  main.py  pyproject.toml
+$ uv init pricing-engine
+Initialized project `pricing-engine` at `/home/user/pricing-engine`
+$ cd pricing-engine
+$ ls -a
+.  ..  .git  .gitignore  .python-version  pyproject.toml  README.md  src
 ```
 
-This generates a `pyproject.toml`, the standard file for project metadata (PEP 621).
-It takes over the job of the legacy `setup.py` and loose `requirements.txt` files.
+Inside `pyproject.toml`, your project metadata stays declarative and readable:
 
-### Managing Dependencies
+```toml
+[project]
+name = "pricing-engine"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Your Name", email = "you@example.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
 
-With `uv`, you no longer manually run `pip install` and remember to update requirements
-files:
+[project.scripts]
+pricing-engine = "pricing_engine:main"
 
-```{.console .termynal title="bash" type-delay="40" line-delay="280"}
-$ uv add requests
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+```
+
+By default, `uv init` scaffolds a packaged `src/pricing_engine/` layout wired to
+`uv_build` and a CLI entrypoint. Pass `--lib` for a library without `[project.scripts]`
+(it adds a PEP 561 `py.typed` marker instead), or `--no-package` for a flat `main.py`
+layout without `[build-system]`.
+
+### Locking Dependencies and Dev Groups
+
+With `uv`, you stop running `pip install` and forgetting to update a requirements file:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="180"}
+$ uv add polars httpx
 Using CPython 3.13.18
 Creating virtual environment at: .venv
----> 100%
-<b>Resolved 5 packages in 42ms</b>
- + requests==2.32.3
+Resolved 10 packages in 21ms
+   Building pricing-engine @ file:///home/user/pricing-engine
+      Built pricing-engine @ file:///home/user/pricing-engine
+Prepared 1 package in 4ms
+<b>Installed 9 packages in 42ms</b>
+ + anyio==4.16.0
+ + certifi==2026.11.20
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httpx==0.29.0
+ + idna==3.22
+ + polars==2.2.0
+ + polars-runtime-32==2.2.0
+ + pricing-engine==0.1.0 (from file:///home/user/pricing-engine)
 ```
 
-In one operation, `uv`:
+That command creates `.venv` if it does not exist, adds lower-bounded constraints
+(`"httpx>=0.29.0"`, `"polars>=2.2.0"`) to `pyproject.toml`, and writes exact
+cross-platform versions and SHA-256 hashes for every transitive dependency into
+`uv.lock`. Commit both `pyproject.toml` and `uv.lock` to git so every teammate and CI
+runner installs the exact same graph.
 
-1. Resolves the optimal version of `requests`.
-2. Installs it (automatically creating a local `.venv` if one does not exist).
-3. Updates `pyproject.toml`.
-4. Updates `uv.lock`, which pins every transitive dependency with its hash, so
-   production installs exactly what you tested.
+Keep test and lint tools out of production containers with `--dev`:
 
-### Development Dependencies
+```{.console .termynal title="bash" type-delay="40" line-delay="180"}
+$ uv add --dev pytest ruff
+Resolved 17 packages in 31ms
+   Building pricing-engine @ file:///home/user/pricing-engine
+      Built pricing-engine @ file:///home/user/pricing-engine
+Prepared 2 packages in 18ms
+Uninstalled 1 package in 1ms
+<b>Installed 7 packages in 26ms</b>
+ + iniconfig==2.3.1
+ + packaging==26.4
+ + pluggy==1.7.0
+ ~ pricing-engine==0.1.0 (from file:///home/user/pricing-engine)
+ + pygments==2.21.1
+ + pytest==9.2.0
+ + ruff==0.17.8
+```
 
-When you need tools purely for testing or formatting that should not be bundled with
-your runtime:
+`uv` records those under `[dependency-groups]` (PEP 735) in `pyproject.toml`, separate
+from your runtime `dependencies`.
+
+### Running and Syncing Without Activating
+
+Forget `source .venv/bin/activate` in every new terminal tab. Run commands directly
+through `uv run`:
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="280"}
-$ uv add --dev pytest ruff
----> 100%
-<b>Resolved 11 packages in 38ms</b>
- + pytest==8.3.5
- + ruff==0.11.8
+$ uv run pricing-engine
+Hello from pricing-engine!
+$ uv run pytest -q
+.                                                                [100%]
+<b>1 passed in 0.01s</b>
 ```
 
-`uv` records these under `[dependency-groups]` in `pyproject.toml`, excluding them from
-production deployment images.
+Before executing your command, `uv run` checks `uv.lock` and syncs `.venv` if a
+teammate added a dependency since your last `git pull`.
+
+In a fresh CI runner or Docker build stage, lock the environment down with:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="180"}
+$ uv sync --locked --no-dev
+Using CPython 3.13.18
+Creating virtual environment at: .venv
+Resolved 17 packages in 1ms
+<b>Installed 9 packages in 17ms</b>
+ + anyio==4.16.0
+ + certifi==2026.11.20
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httpx==0.29.0
+ + idna==3.22
+ + polars==2.2.0
+ + polars-runtime-32==2.2.0
+ + pricing-engine==0.1.0 (from file:///home/user/pricing-engine)
+```
+
+`--locked` fails immediately if `uv.lock` is out of date with `pyproject.toml`, and
+`--no-dev` skips test and lint packages for a lean deployment image.
+
+### Single-File Scripts with Inline Metadata
+
+Remember the opening failure mode—downloading a teammate's one-off utility script and
+running `pip install`? Python's inline script metadata standard (PEP 723) eliminates
+that problem for standalone `.py` files:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv init --script check_curve.py --python 3.13
+Initialized script at `check_curve.py`
+$ uv add --script check_curve.py httpx polars
+Resolved 9 packages in 2ms
+```
+
+That writes a tiny TOML header directly into the top of `check_curve.py`:
+
+```python
+# /// script
+# requires-python = ">=3.13"
+# dependencies = [
+#     "httpx>=0.29.0",
+#     "polars>=2.2.0",
+# ]
+# ///
+```
+
+Now anyone can run the script in its own cached, isolated environment without touching
+global Python or any project `.venv`:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv run check_curve.py
+Installed 8 packages in 21ms
+Hello from check_curve.py!
+```
+
+### Ephemeral and Global CLI Tools
+
+Need a linter or formatter right now without adding it to a project? `uvx` (short for
+`uv tool run`) executes CLI packages in a throwaway cached environment, replacing
+`pipx run`:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uvx ruff check .
+All checks passed!
+```
+
+For tools you use in every repository, install them once onto your `PATH` inside
+their own isolated environments:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="240"}
+$ uv tool install ruff
+Resolved 1 package in 4ms
+Installed 1 package in 4ms
+ + ruff==0.17.8
+Installed 1 executable: ruff
+```
 
 ### Managing Python Versions
 
-Beyond library packages, `uv` also handles interpreter installation directly without
-requiring system-level package managers or `pyenv`:
+`uv` also downloads and pins Python interpreters directly, so you do not need `pyenv`
+or root access to test across versions:
 
-```{.console .termynal title="bash" type-delay="40" line-delay="280"}
-$ uv python install 3.11
+```{.console .termynal title="bash" type-delay="40" line-delay="260"}
+$ uv python install 3.13
 ---> 100%
-Installed Python 3.11.12 in 1.12s
-$ uv venv --python 3.11
-Using CPython 3.11.12
-Creating virtual environment at: .venv
+Installed Python 3.13.18 in 1.04s
+ + cpython-3.13.18-linux-x86_64-gnu
+$ uv python pin 3.13
+Pinned `.python-version` to `3.13`
 ```
 
-Or you can just pin your project to a specific version, and `uv` will respect that:
+Every subsequent `uv run`, `uv add`, or `uv sync` in that directory reads
+`.python-version` and selects the right interpreter automatically.
 
-```{.console .termynal title="bash" type-delay="40" line-delay="300"}
-$ uv python pin 3.12
-Pinned `.python-version` to `3.12`
-```
+## Packaging: Building Wheels
 
-### Packaging: Sharing Your Code
+When a module grows useful enough to share across teams, you package it as a **Wheel**
+(`.whl`). Unlike legacy source distributions (`.tar.gz`), which can force the consumer
+to compile C or Rust extensions during install, a wheel is a pre-built archive ready to
+unpack straight into `site-packages`.
 
-So you've got a project and you want to share it with your colleagues (or the world).
-How do you box it up? You build a **Wheel**.
+Historically, building a wheel meant maintaining an executable `setup.py` script with
+`setuptools`—running arbitrary Python code to discover basic metadata and
+dependencies. Modern Python (PEP 517 / PEP 621) declares everything statically inside
+`pyproject.toml` alongside a `[build-system]` backend: `uv_build` for pure Python
+packages, or backends like `maturin` and `scikit-build-core` when wrapping Rust or C++
+pricing kernels.
 
-#### What's a Wheel?
+Initialize a library layout and build both artifacts with `uv`:
 
-A "Wheel" (file extension `.whl`) is the standard way to distribute Python packages. It
-is a zip file that's ready to go.
-
-In the old days, we often shared "source distributions" (`.tar.gz`). This meant the
-user's computer had to compile any C-extensions or complex code when they installed it.
-This was slow and error-prone.
-
-Wheels are **built distributions**. They are pre-compiled and ready to unpack. When you
-`pip install pandas`, you're almost always downloading a wheel. It's faster, safer, and
-easier.
-
-#### The Old Guard: Setuptools
-
-Traditionally, building a package meant wrestling with a file called `setup.py` using a
-library called `setuptools`. This little Python script was where you'd declare
-everything about your package: its name, version, author, a brief description, and its
-dependencies. You'd define which modules to include, any data files, and even entry
-points for command-line tools.
-
-It was powerful, for sure, but also notoriously tricky to get right. Debugging
-`setup.py` was tedious: you'd write code to describe your package, manage included
-files, and handle dependencies. It worked, but slight changes in Python's packaging
-standards would often mean revisiting this script.
-
-Here's a super basic `setup.py` example for a package named `my_package`:
-
-```python
-# setup.py
-from setuptools import setup, find_packages  # <1>
-
-setup(  # <2>
-    name="my_package",
-    version="0.1.0",
-    packages=find_packages(),
-    install_requires=[
-        "requests",
-        "numpy",
-    ],
-    author="Your Name",
-    author_email="your.email@example.com",
-    description="A simple example package.",
-    long_description=open("README.md").read(),
-    long_description_content_type="text/markdown",
-    url="https://github.com/yourusername/my_package",
-    classifiers=[
-        "Programming Language :: Python :: 3",
-        "License :: OSI Approved :: MIT License",
-        "Operating System :: OS Independent",
-    ],
-    python_requires=">=3.8",
-)
-```
-
-1. Import necessary setuptools utilities.
-1. The setup function defines package metadata and requirements.
-
-And to build your package (both source and wheel distributions) using this file, you'd
-run:
-
-```{.console .termynal title="bash" type-delay="40" line-delay="300"}
-$ python setup.py sdist bdist_wheel
-running sdist
-running bdist_wheel
----> 100%
-creating 'dist/my_package-0.1.0-py3-none-any.whl'
-```
-
-#### The New Way: uv Build
-
-Since `uv` already knows everything about your project from `pyproject.toml`, building a
-package is laughably simple. You don't need a `setup.py` anymore.
-
-Just run:
-
-```{.console .termynal title="bash" type-delay="40" line-delay="300"}
+```{.console .termynal title="bash" type-delay="40" line-delay="260"}
+$ uv init --lib quant-curves
+Initialized project `quant-curves` at `/home/user/quant-curves`
+$ cd quant-curves
 $ uv build
 Building source distribution...
 Building wheel from source distribution...
----> 100%
-Successfully built <b>dist/my_package-0.1.0-py3-none-any.whl</b>
+Successfully built dist/quant_curves-0.1.0.tar.gz
+Successfully built <b>dist/quant_curves-0.1.0-py3-none-any.whl</b>
 ```
 
-That's it. `uv` will look at your `pyproject.toml`, gather your code, and spit out a
-shiny `.whl` file (and a `.tar.gz` source distribution just in case) into a `dist/`
-folder. You can then upload these to PyPI or share them directly.
+`uv` writes both the `.whl` and the `.tar.gz` source distribution into `dist/`, ready
+for an internal package index or PyPI.
 
-### Conclusion
+## Quick Reference: venv + pip vs. uv
 
-| Feature       | Classic (venv + pip)            | Modern (uv)                   |
-| :------------ | :------------------------------ | :---------------------------- |
-| **Creation**  | `python -m venv .venv`          | `uv init` / auto-created      |
-| **Install**   | `pip install pkg`               | `uv add pkg`                  |
-| **Save Deps** | `pip freeze > requirements.txt` | Automatic in `pyproject.toml` |
-| **Dev Deps**  | Manual separation               | `uv add --dev pkg`            |
-| **Speed**     | Standard                        | Sub-second (Rust resolver)    |
+| Task               | Classic (venv + pip)          | Modern (uv)                  |
+| :----------------- | :---------------------------- | :--------------------------- |
+| **Project init**   | `python -m venv .venv`        | `uv init` (`--lib` for pkgs) |
+| **Add deps**       | `pip install` + `pip freeze`  | `uv add pkg`                 |
+| **Dev deps**       | Separate requirements file    | `uv add --dev pkg`           |
+| **Run code**       | `source .venv/bin/activate`   | `uv run <cmd>`               |
+| **CI sync**        | `pip install -r requirements` | `uv sync --locked --no-dev`  |
+| **1-file script**  | Ad-hoc global or shared venv  | `uv add --script` + `uv run` |
+| **CLI tools**      | `pipx run` / `pipx install`   | `uvx` / `uv tool install`    |
+| **Python version** | `pyenv` / OS package manager  | `uv python install` / `pin`  |
+| **Build wheel**    | `setup.py` / `python -m build`| `uv build`                   |
 
-`venv` and `pip` aren't going anywhere: they come bundled with Python, and plenty of
-deployment tooling still expects a `requirements.txt`. You don't have to choose:
-`uv export --format requirements-txt` generates one from `uv.lock`, so you can use `uv`
-locally while the rest of the pipeline catches up.
+If a deployment pipeline still demands a `requirements.txt`, you can keep working in
+`uv` locally and export directly from the lockfile:
+
+```{.console .termynal title="bash" type-delay="40" line-delay="280"}
+$ uv export --format requirements.txt --no-hashes --no-dev \
+  --no-emit-project -o requirements.txt
+Resolved 17 packages in 1ms
+```
+
+Now that we have an isolated project and a clean `src/` layout, what actually goes
+inside it? In the
+[next module](../25-12-04-python-academy-class-anatomy/), we start designing the
+financial domain objects themselves—building a typed option model layer by layer.

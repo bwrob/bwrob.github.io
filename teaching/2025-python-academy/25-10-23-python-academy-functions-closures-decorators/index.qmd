@@ -1,11 +1,11 @@
 ---
 categories: [Python Academy]
 date: "2025-10-23"
-date-modified: "2026-12-11"
-description: "Functions are objects, closures keep variables alive after their scope ends, and decorators are just functions that wrap functions. We build a cache and a repeat decorator from scratch to prove it."
+date-modified: "2026-12-22"
+description: "Functions are objects, closures keep variables alive after their scope ends, and decorators are functions that wrap functions. Build a cache and a repeat decorator from scratch to see how."
 format-links: [html]
 image: cover.webp
-title: "Functions, Closures and Decorators"
+title: "Functions, Closures & Decorators"
 
 toc-depth: 2
 ---
@@ -13,15 +13,16 @@ toc-depth: 2
 ![Functions, Closures, and Decorators cover](cover.webp){width="98%" fig-align="center"
 .nolightbox}
 
-Functions in Python are full-fledged objects. You can assign them to variables, store
-them in data structures, pass them into callers, or return them from outer scopes.
-Combine that with closures and decorators, and you can add caching, logging, or retries
-to a function without touching any call site.
+In the [previous module](../25-10-12-python-academy-fibonacci/), one `@cache` line
+turned a 300-million-call stall into linear time. That works because functions in
+Python are full-fledged objects: you can assign them to variables, store them in lists,
+pass them into other functions, and return them from outer scopes.
 
-What the `@decorator` syntax does under the hood is clearer once we build our own
-caching and repetition wrappers from scratch.
+Combine first-class functions with closures and decorators, and you can add caching,
+logging, or retries without touching any call site. Let's build our own caching and
+repetition wrappers from scratch to see what `@decorator` does under the hood.
 
-Let's use a function from our previous post on Fibonacci numbers to see this in action.
+We'll start with `fibonacci_iterative` from the previous module.
 
 ```{python}
 def fibonacci_iterative(n: int) -> int:
@@ -37,8 +38,7 @@ def fibonacci_iterative(n: int) -> int:
     return b
 ```
 
-Because functions are objects, they come with some handy attributes. For instance, you
-can get the docstring with `__doc__` and the function's name with `__name__`.
+Because functions are objects, they have attributes like `__doc__` and `__name__`:
 
 ```{python}
 print(fibonacci_iterative.__doc__)
@@ -51,31 +51,17 @@ And just like other objects, functions inherit from the `object` base class.
 isinstance(fibonacci_iterative, object)
 ```
 
-Functions are more than callable blocks of code — and that flexibility is what makes
-closures and decorators possible.
+Functions are more than callable blocks of code, and that object model makes closures
+and decorators possible.
 
 ## Benchmarking Fibonacci Implementations
 
-To really drive home the point that functions are first-class citizens, let's put a few
-of our Fibonacci functions into a list and pass them to a benchmarking function. This
-function will test each one and see how they perform.
+Since functions are ordinary values, we can drop three Fibonacci implementations into a
+list and hand them to a benchmarking function:
 
 ```{python}
 # | code-fold: true
 # | code-summary: "Show the code"
-
-
-def fibonacci_iterative(n: int) -> int:
-    """Calculate the nth Fibonacci number using an iterative approach."""
-    if n < 0:
-        raise ValueError("Fibonacci is not defined for negative numbers.")
-    if n < 2:
-        return n
-
-    a, b = 0, 1
-    for _ in range(n - 1):
-        a, b = b, a + b
-    return b
 
 
 def fibonacci_recursive(n: int) -> int:
@@ -110,7 +96,7 @@ def fibonacci_recursive_cached(n: int) -> int:
 
 ```{python}
 import time
-from typing import Callable
+from collections.abc import Callable
 
 
 def benchmark(functions: list[Callable[[int], int]], n: int) -> None:
@@ -184,16 +170,13 @@ A polynomial is defined as
 $P(x) = \sum_{i=0}^{n} a_i x^i = a_n x^n + a_{n-1} x^{n-1} + \dots + a_1 x + a_0$.
 
 ```{python}
-def polynomial_factory(coefficients: tuple[float, ...]) -> Callable:
-    """
-    A factory that creates a polynomial function from a tuple of coefficients.
-    The coefficients are ordered from the highest power to the lowest.
-    """
+def polynomial_factory(
+    coefficients: tuple[float, ...],
+) -> Callable[[float], float]:
+    """Build a polynomial evaluator from coefficients (highest power first)."""
 
     def polynomial(x: float) -> float:
-        """
-        Evaluates the polynomial for a given x.
-        """
+        """Evaluate the polynomial at x."""
         return sum(c * (x**i) for i, c in enumerate(reversed(coefficients)))
 
     return polynomial
@@ -210,26 +193,27 @@ print(p2(5))
 1. $P(x) = 2x^2 + 3x + 5$
 1. $Q(x) = x^3 - 8$
 
-Here, `polynomial_factory` returns a new `polynomial` function. This new function's
-closure captures the `coefficients` tuple. So, `p1` will always be the polynomial
-$2x^2 + 3x + 5$, and `p2` will always be $x^3 - 8$.
+Each returned function captures its own `coefficients` tuple in a closure cell, so `p1`
+and `p2` stay independent evaluators for $2x^2 + 3x + 5$ and $x^3 - 8$.
 
 ## Decorators
 
-Decorators provide clean syntactic sugar for wrapping a function or method in another
-callable. In our previous post, we used `@cache` from `functools`. Let's build a caching
-decorator ourselves to see the mechanics.
+A decorator wraps a function in another callable and returns the replacement. Remember
+`@cache` from Module 1? Here is the core mechanism written out by hand. Before reading
+the callout below, guess what `fibonacci_cached_by_me.__name__` would print if we left
+out `@wraps(func)`:
 
 ```{python}
 from functools import wraps
+from typing import Any
 
 
-def my_cache(func: Callable) -> Callable:
+def my_cache(func: Callable[..., Any]) -> Callable[..., Any]:
     """A simple cache decorator."""
-    _cache = {}
+    _cache: dict[tuple[Any, ...], Any] = {}
 
     @wraps(func)  # <1>
-    def wrapper(*args):
+    def wrapper(*args: Any) -> Any:
         if args in _cache:
             return _cache[args]
 
@@ -242,7 +226,7 @@ def my_cache(func: Callable) -> Callable:
 
 @my_cache
 def fibonacci_cached_by_me(n: int) -> int:
-    """Calculate the nth Fibonacci number using recursion with our own cache decorator."""
+    """Calculate the nth Fibonacci number using our own cache decorator."""
     if n < 0:
         raise ValueError("Fibonacci is not defined for negative numbers.")
     if n < 2:
@@ -257,16 +241,19 @@ fibonacci_cached_by_me(30)
    `wrapper`. Without it, `fibonacci_cached_by_me.__name__` becomes `'wrapper'`,
    breaking debuggers, loggers, and test suites.
 
-Decorators can also accept arguments. To achieve this, we create a decorator factory—a
-function that returns the decorator itself:
+To pass arguments to a decorator, add one more outer layer—a decorator factory that
+returns the decorator itself:
 
 ```{python}
-def repeat(times: int) -> Callable:
+def repeat(
+    times: int,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """A decorator that repeats a function call a given number of times."""
 
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            result = None
             for _ in range(times):
                 result = func(*args, **kwargs)
             return result
@@ -277,7 +264,7 @@ def repeat(times: int) -> Callable:
 
 
 @repeat(3)  # <1>
-def say_hello(name: str):
+def say_hello(name: str) -> None:
     print(f"Hello, {name}!")
 
 
@@ -286,8 +273,9 @@ say_hello("World")
 
 1. Equivalent to `say_hello = repeat(3)(say_hello)`.
 
-In the [next post](../25-11-05-python-academy-iteration/), we will build a custom
-decorator to profile memory allocations of iterators and generators using `tracemalloc`.
+In the [next module](../25-11-05-python-academy-iteration/), we'll put decorators to
+work right away by wrapping `tracemalloc` in `@profile_memory` to compare eager lists
+against lazy generators.
 
 ::: callout-note
 

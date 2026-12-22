@@ -1,7 +1,7 @@
 ---
 categories: [Python Academy]
 date: "2025-12-18"
-date-modified: "2026-12-11"
+date-modified: "2026-12-22"
 description: "A bond pricer should not care which yield curve it gets. ABCs, mixins, composition, and protocols, compared on one curve hierarchy, with the trade-offs of each."
 format-links: [html]
 image: cover.webp
@@ -13,31 +13,26 @@ toc-depth: 2
 ![Yield curve class hierarchy diagram](cover.webp){width="98%" fig-align="center"
 .nolightbox}
 
-## Introduction
+We've seen how to shape one class (`EuropeanOption` in Module 5, `Portfolio` in
+the [previous module](../25-12-12-python-academy-data-model/)). In a real pricing
+library, classes have to collaborate without littering pricing engines with
+`if isinstance(curve, FlatCurve)` branches.
 
-We've already seen what goes into one class, but in a real library, objects don't
-exist in a vacuum. They need to talk to each other and share common ground. This is
-where things like **Inheritance** and **Polymorphism** come in.
-
-Think of it this way: a **European Option** *is a* **Financial Instrument**. A
-**Nelson-Siegel Model** *is a* **Yield Curve**. By setting up our code to reflect these
-relationships, we can write engines that handle any curve we throw at them without
-needing a massive "if-else" mess.
-
-Today, we'll build a yield curve hierarchy to see how this works in practice.
+A European option *is a* financial instrument. A Nelson-Siegel model *is a* yield
+curve. Let's build a yield curve hierarchy to compare inheritance, mixins, composition,
+and structural protocols side by side.
 
 ## The Scenario: a Bond Pricer
 
-Say you're writing a function to price bonds. You know you need to discount
-cashflows, so you need a yield curve. But "Yield Curve" is just an abstract idea. In
-reality, you might be dealing with:
+Say you're writing a bond pricer that discounts cashflows against a yield curve. "Yield
+curve" is an abstract role; at runtime, callers might pass:
 
 - A **Flat Curve** (constant interest rate).
 - A **Zero Curve** (interpolated from market rates).
-- A **Spline Curve** (some fancy cubic math).
+- A **Spline Curve** (smooth cubic interpolation).
 
-Your pricing engine shouldn't care which one it's using. It shouldn't have
-`if type(curve) == FlatCurve` logic cluttering it up. It just wants a discount factor.
+Your pricing engine shouldn't care which one it receives. It shouldn't branch on
+`type(curve)`. It needs a discount factor.
 
 ## Abstract Base Classes (ABCs)
 
@@ -96,16 +91,13 @@ class FlatForwardCurve(YieldCurve):
 
 ## Multiple Inheritance and Layering Behavior
 
-Before we get to complex curves, let's talk about one of Python's superpowers:
-**Multiple Inheritance**. In many languages, a class can only have one parent. In
-Python, it can have many.
+Unlike Java or C#, Python allows a class to inherit from more than one parent.
+Multiple inheritance turns messy fast when hierarchies share state, yet it works
+cleanly for **Mixins**—small classes focused on layering one piece of behavior onto
+another.
 
-Multiple inheritance can get messy (the infamous "Diamond Problem"), yet it works well
-for **Mixins**. A Mixin is a small class designed to "mix in" specific functionality to
-other classes.
-
-Suppose we want to take our `FlatForwardCurve` (or *any* curve) and add a constant
-spread to it. Instead of rewriting the curve logic, we create a `SpreadMixin`.
+Suppose we want to take `FlatForwardCurve` (or any curve) and shift it by a constant
+credit spread. Instead of rewriting the curve, we create a `SpreadMixin`:
 
 ```{python}
 class SpreadMixin:
@@ -138,8 +130,9 @@ shifted = ShiftedFlatCurve(rate=0.05, spread=0.02)
 print(f"Shifted DF(1.0): {shifted.discount_factor(1.0):.4f}")
 ```
 
-We just composed a new financial model on the fly without rewriting the flat curve
-logic.
+Pass keyword arguments (`rate=0.05, spread=0.02`) when constructing cooperative
+mixins: `super().__init__(*args, **kwargs)` peels off `spread` and forwards `rate`
+cleanly without coupling callers to MRO positional ordering.
 
 ## Interpolation: a Fork in the Road
 
@@ -299,11 +292,12 @@ flinch.
 ## Protocols: When Inheritance Feels Heavy
 
 Inheritance locks you into a class hierarchy, which gets in the way when a third-party
-class *looks* like a yield curve but doesn't inherit from your specific `YieldCurve`
-ABC.
+class *looks* like a yield curve but doesn't inherit from your `YieldCurve` ABC.
 
-**Protocols** (structural subtyping) solve this. A Protocol defines a shape: "I don't
-care who your parents are, as long as you have a `discount_factor` method."
+We already saw Python do this at runtime in Module 6: `len()` and `for` never ask what
+base class `Portfolio` inherits from, only whether `__len__` or `__iter__` exists.
+**Protocols** (structural subtyping) bring that same contract to domain methods like
+`discount_factor`, letting static type checkers verify it before your code runs:
 
 ```{python}
 from typing import runtime_checkable
@@ -348,9 +342,14 @@ A rough guide from the curve hierarchy above:
 - **Protocols** enforce structural subtyping (duck typing) checked statically by
   Mypy/Pyright.
 
-If you're unsure, start with composition and a Protocol. They're the easiest to change
-later. Use inheritance when subclasses share implementation, like
-`zero_rate` on every `YieldCurve`, not just an interface.
+If you're unsure, start with composition and a Protocol—they're the easiest to change
+later. Use inheritance when subclasses share implementation, like `zero_rate` on every
+`YieldCurve`.
+
+That wraps up Python Academy: from profiling one recursive call in Module 1 and
+streaming market feeds lazily in Module 3, to isolating projects with `uv` in Module 4
+and composing decoupled pricing objects here. Browse the full syllabus anytime on the
+[Python Academy overview](../).
 
 ::: {.callout-note}
 

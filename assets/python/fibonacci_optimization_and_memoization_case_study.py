@@ -1,6 +1,6 @@
 """A collection of functions to calculate Fibonacci numbers."""
 
-from functools import lru_cache
+from functools import cache
 
 from rich.console import Console
 from rich.tree import Tree
@@ -53,14 +53,16 @@ def fibonacci_recursive_cached(n: int) -> int:
     return __CACHE[n]
 
 
-@lru_cache
-def fibonacci_recursive_cached_lru(n: int) -> int:
+@cache
+def fibonacci_recursive_cached_decorator(n: int) -> int:
     """Calculate the nth Fibonacci number using recursion with memoization."""
     if n < 0:
         raise ValueError(__ERROR_MSG_NEGATIVE)
     if n < FIB_THRESHOLD:
         return n
-    return fibonacci_recursive(n - 1) + fibonacci_recursive(n - 2)
+    return fibonacci_recursive_cached_decorator(
+        n - 1
+    ) + fibonacci_recursive_cached_decorator(n - 2)
 
 
 def fibonacci_iterative(n: int) -> int:
@@ -94,6 +96,11 @@ if __name__ == "__main__":
     print("\nRecursive approach with caching (manual):")
     for i in range(N + 1):
         result = fibonacci_recursive_cached(i)
+        print(f"fib({i}) = {result}")
+
+    print("\nRecursive approach with @cache:")
+    for i in range(N + 1):
+        result = fibonacci_recursive_cached_decorator(i)
         print(f"fib({i}) = {result}")
 
     talkative_result = fibonacci_recursive_talkative(5)

@@ -1,7 +1,7 @@
 ---
 categories: [Python Academy]
 date: "2025-12-04"
-date-modified: "2026-12-11"
+date-modified: "2026-12-22"
 description: "Build an option class from an empty shell: __init__, self, class vs. instance attributes, the three method types, properties for validation, name mangling, __slots__, and dataclasses."
 format-links: [html]
 image: cover.webp
@@ -13,13 +13,11 @@ toc-depth: 2
 ![Python class blueprint broken into its parts](cover.webp){width="98%"
 fig-align="center" .nolightbox}
 
-## Introduction
-
-In the quant world, we're always dealing with things that have both data and behavior.
-Think about an option: it has properties like a strike price and an expiry date, but it
-also *does* stuff, like calculating its own payoff or theoretical price. Object-Oriented
-Programming (OOP) is just a fancy way of saying we're going to bundle all that related
-info and logic into one tidy package called a class.
+Our `uv` project layout from the
+[previous module](../25-11-27-python-academy-environment-management/) is ready. Now we
+need domain models to put inside it. In finance, those models pair state with behavior:
+an option has a strike price and an expiry date, and it also computes its payoff or
+theoretical value. A class bundles that data and logic in one place.
 
 We'll start from an empty shell and add one layer at a time until it becomes a typed
 option model with validated attributes. At each step, ask: what does this layer protect
@@ -81,19 +79,15 @@ euro_option = EuropeanOption(100.0, "2025-12-20", "Call")
 
 ### How self Works
 
-If you've looked at Python code before, you've seen `self` everywhere. It is simply an
-explicit reference to the specific instance currently executing the method:
+`self` is the explicit reference to the instance currently running the method:
 
-- **What it is:** `self` represents the "me" of the object. It's how the object talks to
-  its own data and methods.
-- **The Magic:** When you call a method like `my_option.payoff()`, Python secretly
-  passes `my_option` as the first argument. So, `my_option.payoff()` is really just
-  `EuropeanOption.payoff(my_option)` under the hood.
-- **Scope:** When you attach a variable to `self` (like `self.strike`), it becomes an
-  "instance attribute." That means it belongs to that specific object and sticks
-  around as long as the object exists. If you just define a variable in a method
-  *without* `self`, it's just a temporary local variable that disappears once the
-  method is done.
+- **What it is:** `self` points to the object itself, giving methods access to that
+  instance's data and sibling methods.
+- **How Python passes it:** When you call `my_option.payoff(110)`, Python translates
+  that to `EuropeanOption.payoff(my_option, 110)` under the hood.
+- **Scope:** Assigning to `self.strike` stores an instance attribute that lives as long
+  as the object does. A plain variable without `self` is local to the method and
+  vanishes when the method returns.
 
 By adding type hints (`: float`, `: str`), we document what kind of data we expect for
 other developers and our future selves.
@@ -164,6 +158,10 @@ print(f"Spot 110, Call Payoff: {call.payoff(110)}")
 print(f"Spot 90, Call Payoff: {call.payoff(90)}")
 ```
 
+Notice the `@` decorator syntax returning from Module 2—`@classmethod`,
+`@staticmethod`, `@property`, and `@dataclass` all transform a method or class at
+definition time.
+
 ### Class Methods
 
 Sometimes we need a method that operates on the class itself rather than a specific
@@ -231,18 +229,28 @@ import math
 
 
 class EuropeanOption:
-    # ... (previous methods) ...
+    def __init__(self, strike: float, option_type: str):
+        self.strike = strike
+        self.option_type = option_type
 
     @staticmethod
-    def d1(S, K, T, r, sigma):
-        """Calculates d1 term for Black-Scholes."""
-        return (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (
-            sigma * math.sqrt(T)
-        )
+    def d1(
+        spot: float,
+        strike: float,
+        time_to_expiry: float,
+        rate: float,
+        vol: float,
+    ) -> float:
+        """Calculate the d1 term for Black-Scholes."""
+        return (
+            math.log(spot / strike) + (rate + 0.5 * vol**2) * time_to_expiry
+        ) / (vol * math.sqrt(time_to_expiry))
 
 
-# We can call it without an instance
-d1_val = EuropeanOption.d1(S=100, K=100, T=1, r=0.05, sigma=0.2)
+# Callable directly on the class without an instance
+d1_val = EuropeanOption.d1(
+    spot=100, strike=100, time_to_expiry=1, rate=0.05, vol=0.2
+)
 print(f"d1 value: {d1_val:.4f}")
 ```
 
@@ -400,28 +408,20 @@ very well with modern type checkers and IDEs. And since Python 3.10,
 `@dataclass(slots=True)` gives you the `__slots__` memory savings from the previous
 section without writing them by hand.
 
-## Conclusion
+## Choosing the Right Class Shape
 
-We've gone from a chaotic, empty class to a structured, efficient unit that's ready for
-some serious quant work. Here's the quick checklist:
+Default to `@dataclass(slots=True)` for pure data records like trades, quotes, or
+market ticks: you get `__init__`, `__repr__`, `__eq__`, and slotted memory savings
+with almost no boilerplate. Use a custom `__init__` and `@property` when
+invariants—like rejecting negative strikes or volatilities—must hold on every
+assignment. Keep one leading underscore (`_`) as your default convention for internal
+state, and save `__` for rare cases where subclass attribute collisions happen in
+practice.
 
-- **`__init__`** is your safety net—use it to make sure your objects start off right.
-- **Instance vs. Class Attributes:** Know when data belongs to one object and when it's
-  shared by everyone.
-- **Method Types:** Use Instance methods for most things, Class methods for "factory"
-  setups, and Static methods for pure utility.
-- **`@property`** is your best friend for adding validation without making your code
-  ugly.
-- **Access Control:** Use `_` to signal "internal use only" and `__` when you really
-  want to avoid naming collisions.
-- **`__slots__`** is a great "break in case of emergency" tool for saving memory in
-  massive simulations.
-- **Data Classes** are the modern, low-boilerplate way to build classes that just store
-  info.
-
-With these building blocks in place, the
-[next lesson](../25-12-12-python-academy-data-model/) covers Python's data model — the
-dunder methods that make custom classes behave like native types.
+A validated `EuropeanOption` or `Position` is a solid building block. In the
+[next module](../25-12-12-python-academy-data-model/), we group positions into a
+`Portfolio` and wire it into Python's data model—the dunder methods that make custom
+classes work with `len()`, `[]`, `for`, `in`, and `+`.
 
 ::: {.callout-note}
 

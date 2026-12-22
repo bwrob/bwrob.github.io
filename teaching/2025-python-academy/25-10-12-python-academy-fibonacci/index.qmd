@@ -2,7 +2,7 @@
 categories: [Python Academy]
 
 date: "2025-10-12"
-date-modified: "2026-12-11"
+date-modified: "2026-12-22"
 description: "The cliché interview question is a surprisingly good lens on Python performance: from 300 million calls for n=40 to a loop that answers instantly, via memoization and decorators."
 
 format-links: [html]
@@ -25,11 +25,8 @@ trivial inputs, and re-engineer it step by step until it answers instantly.
 
 ## Naive Recursive Approach
 
-The Fibonacci sequence is defined by the recurrence relation: $F_n = F_{n-1} + F_{n-2}$
-with seed values $F_0=0$ and $F_1=1$.
-
-A naive implementation of this in Python is a direct translation of the mathematical
-formula:
+Start with the textbook recurrence $F_n = F_{n-1} + F_{n-2}$ and seed values $F_0 = 0$,
+$F_1 = 1$. Translating the formula line for line into Python gives:
 
 ```{python}
 def fibonacci_recursive(n: int) -> int:
@@ -57,8 +54,10 @@ print(f"Execution took {end - start:.2f} seconds")
 
 ## Visualizing the Call Stack
 
-To better understand the problem, let's visualize the call stack. We can create a
-"talkative" version of our function that logs every call.
+Let's print the call tree instead of guessing why it stalls. Here is a "talkative"
+version that logs every call using `rich`. Notice the nested `worker` helper reaches
+out to `tree` in the enclosing function—a preview of closures, which we'll unpack in
+Module 2.
 
 ```{python}
 from rich.console import Console
@@ -123,8 +122,9 @@ def fibonacci_recursive_cached(n: int) -> int:
     return result
 ```
 
-This version is much faster. However, it will fail for large `n` (e.g., `n=8_000`)
-because of Python's recursion depth limit.
+Caching makes this orders of magnitude faster. Still, push `n` to `8_000` and it hits
+CPython's default 1,000-frame call-stack guard (`sys.getrecursionlimit()`), raising a
+`RecursionError`:
 
 ```{python}
 try:
@@ -156,8 +156,9 @@ def fibonacci_recursive_cached_decorator(n: int) -> int:
     ) + fibonacci_recursive_cached_decorator(n - 2)
 ```
 
-This is the most concise and Pythonic way to write a cached recursive Fibonacci
-function.
+Look at what we didn't touch: the body of the function is unchanged while `@cache`
+intercepted every recursive call from the outside. We'll build that exact caching
+wrapper ourselves in the next module.
 
 ## Iterative Approach
 
@@ -184,8 +185,10 @@ in the benchmarks, a tight iterative loop is hard to beat for practical integer 
 
 ## Performance Comparison
 
-To compare the performance of these implementations, we can use the `perfplot` library.
-It allows us to easily benchmark different functions over a range of input sizes.
+To compare all three implementations across input sizes, we can use `perfplot`. Note
+why `fibonacci_internal_cached_decorator` wraps an inner `@cache` helper: without a
+fresh local cache per run, `perfplot` would measure $O(1)$ hits against a pre-warmed
+global dictionary instead of cold-cache linear work for each `n`.
 
 ```{python}
 # | code-fold: true
@@ -245,9 +248,10 @@ recursion? Every cached call still pays for a Python function call, a hash, and 
 dictionary lookup, while the loop only does two assignments per step. Caching fixes the
 *algorithm*; the loop also removes the *overhead*.
 
-In the [next post](../25-10-23-python-academy-functions-closures-decorators/), we'll use
-these Fibonacci implementations to explore first-class functions, closures, and
-decorators.
+In the [next module](../25-10-23-python-academy-functions-closures-decorators/), we'll
+pull back the curtain on two tricks we just used: how `@cache` wrapped a function
+without altering any call sites, and how `worker` held onto `tree` from its outer
+scope.
 
 ::: callout-note
 

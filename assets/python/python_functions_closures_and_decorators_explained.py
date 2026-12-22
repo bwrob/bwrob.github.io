@@ -5,7 +5,8 @@ work, and how to implement custom decorators.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from functools import wraps
 from typing import Any
 
 # ruff: noqa: ANN401
@@ -64,7 +65,7 @@ def fibonacci_recursive_cached(n: int) -> int:
     return result
 
 
-def benchmark(functions: list[Callable[[int], int]], n: int) -> None:
+def benchmark(functions: Sequence[Callable[[int], int]], n: int) -> None:
     """Benchmark a list of functions."""
     for func in functions:
         start = time.perf_counter()
@@ -74,7 +75,7 @@ def benchmark(functions: list[Callable[[int], int]], n: int) -> None:
 
 
 fib_functions = [fibonacci_recursive, fibonacci_recursive_cached, fibonacci_iterative]
-benchmark(fib_functions, 30)  # pyrefly: ignore [bad-argument-type]
+benchmark(fib_functions, 30)
 
 
 # Closures
@@ -122,6 +123,7 @@ def my_cache(func: Callable[..., Any]) -> Callable[..., Any]:
     """Cache function results in a simple dictionary."""
     cache: dict[tuple[Any, ...], Any] = {}
 
+    @wraps(func)
     def wrapper(*args: Any) -> Any:
         if args in cache:
             return cache[args]
@@ -153,6 +155,7 @@ def repeat(times: int) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Return a decorator that repeats a function call a given number of times."""
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             result = None
             for _ in range(times):

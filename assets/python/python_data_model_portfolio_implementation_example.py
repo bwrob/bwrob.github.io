@@ -41,14 +41,10 @@ class Portfolio:
             {pos.symbol: pos for pos in contents} if contents else {}
         )
 
-    def __add__(self, other: Portfolio) -> Portfolio:
+    def __add__(self, other: object) -> Portfolio:
         """Combine two portfolios."""
         if not isinstance(other, Portfolio):
-            msg = (
-                f"unsupported operand type(s) for +: '{type(self).__name__}' and "
-                f"'{type(other).__name__}'"
-            )
-            raise TypeError(msg)
+            return NotImplemented
 
         new_name = f"{self.name} + {other.name}"
         new_managers = tuple(sorted(set(self.managers + other.managers)))
@@ -74,9 +70,17 @@ class Portfolio:
         """Return the number of positions in the portfolio."""
         return len(self._contents)
 
-    def __getitem__(self, symbol: str) -> Position | None:
+    def __getitem__(self, symbol: str) -> Position:
         """Retrieve a position by its symbol."""
-        return self._contents.get(symbol)
+        try:
+            return self._contents[symbol]
+        except KeyError:
+            msg = f"Position '{symbol}' not found in portfolio '{self.name}'"
+            raise KeyError(msg) from None
+
+    def get(self, symbol: str, default: Position | None = None) -> Position | None:
+        """Retrieve a position by symbol, returning default when absent."""
+        return self._contents.get(symbol, default)
 
     def __iter__(self) -> Iterator[Position]:
         """Iterate over the positions in the portfolio."""
@@ -129,12 +133,14 @@ if __name__ == "__main__":
     # 1. __len__
     print(f"Number of positions in p1: {len(p1)}")
 
-    # 2. __getitem__ (Symbol lookup)
-    aapl_pos = p1["AAPL"]
-    if aapl_pos:
-        print(f"AAPL position found in p1: {aapl_pos}")
-    else:
-        print("AAPL position not found in p1.")
+    # 2. __getitem__ (Symbol lookup) and .get() fallback
+    print(f"AAPL position found in p1: {p1['AAPL']}")
+    missing = p1.get("NVDA")
+    print(f"NVDA lookup via get(): {missing}")
+    try:
+        _ = p1["NVDA"]
+    except KeyError as err:
+        print(f"Expected KeyError for missing ticker: {err}")
 
     # 3. Iteration
     print("Positions in p1:")
