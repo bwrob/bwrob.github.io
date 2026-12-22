@@ -492,10 +492,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 2. Active navbar route state + external indicator on dropdown items
   document.querySelectorAll(".navbar-nav .nav-link").forEach(function (link) {
+    if (link.classList.contains("dropdown-toggle")) return;
     const href = link.getAttribute("href");
-    if (!href || href.startsWith("http")) return;
+    if (!href || href === "#") return;
     try {
-      const target = new URL(href, window.location.href).pathname;
+      const parsed = new URL(href, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      const target = parsed.pathname;
       const isHome =
         target === "/" ||
         (target.endsWith("/index.html") &&
@@ -660,8 +663,51 @@ document.addEventListener("DOMContentLoaded", function () {
   const path = window.location.pathname;
   const isPolishPage = path.endsWith("-pl.html");
   const docContent = document.querySelector("#quarto-document-content");
-  const isArticle =
-    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+  const isAcademyLesson = /\/2025-python-academy\/[^/]+\//.test(path);
+  const isArticle = path.includes("/posts/") || isAcademyLesson;
+
+  // 0. Calm course kicker & clean module header on Python Academy lessons
+  if (isAcademyLesson) {
+    document.body.classList.add("academy-lesson-page");
+    const moduleSlugs = [
+      "25-10-12-python-academy-fibonacci",
+      "25-10-23-python-academy-functions-closures-decorators",
+      "25-11-05-python-academy-iteration",
+      "25-11-27-python-academy-environment-management",
+      "25-12-04-python-academy-class-anatomy",
+      "25-12-12-python-academy-data-model",
+      "25-12-18-python-academy-oop-basics",
+    ];
+    let modNum = moduleSlugs.findIndex(function (slug) {
+      return path.includes(slug);
+    }) + 1;
+    if (modNum <= 0) {
+      const activeSidebar = document.querySelector(".sidebar-item-text.active");
+      const m = activeSidebar && (activeSidebar.textContent || "").match(/\b0?([1-9])\b/);
+      if (m) modNum = Number(m[1]);
+    }
+    const overviewHref = new URL("../index.html", window.location.href).pathname;
+    const label = modNum > 0 ? "Module " + modNum + " of " + moduleSlugs.length : "Module";
+    const kickerHtml =
+      '<ol class="breadcrumb">' +
+      '<li class="breadcrumb-item"><a href="' + overviewHref + '">Python Academy</a></li>' +
+      '<li class="breadcrumb-item">' + label + "</li>" +
+      "</ol>";
+    const existingBreadcrumbs = document.querySelectorAll(".quarto-page-breadcrumbs");
+    existingBreadcrumbs.forEach(function (nav) {
+      nav.innerHTML = kickerHtml;
+    });
+    if (header && !header.querySelector(".quarto-title-breadcrumbs")) {
+      const titleEl = header.querySelector(".title");
+      const kicker = document.createElement("nav");
+      kicker.className = "quarto-page-breadcrumbs quarto-title-breadcrumbs academy-kicker";
+      kicker.setAttribute("aria-label", "Breadcrumbs");
+      kicker.innerHTML = kickerHtml;
+      if (titleEl && titleEl.parentNode) {
+        titleEl.parentNode.insertBefore(kicker, titleEl);
+      }
+    }
+  }
 
   // 1. Reading time indicator on article pages
   if (meta && docContent && isArticle && !meta.querySelector(".reading-time-meta")) {

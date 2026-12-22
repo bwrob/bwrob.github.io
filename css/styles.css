@@ -77,8 +77,10 @@ body:not(.homepage):not(.resume-page):not(.teaching-page):not(.hobbies-page)
 .navbar-title { display: none !important; }
 .nav-link {
   font-size: 0.8rem;
-  white-space: nowrap;
   position: relative;
+}
+.navbar-nav .nav-link {
+  white-space: nowrap;
 }
 .navbar-nav .nav-link.is-active,
 .navbar-nav .nav-link.active {
@@ -418,7 +420,14 @@ figure:has(img.course-logo) > figcaption,
   color: white !important;
 }
 
-/* Clean up TOC inline-code styling */
+/* Clean up TOC inline-code styling & prevent mid-word clipping */
+#TOC .nav-link {
+  white-space: normal !important;
+  line-height: 1.35;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.76rem;
+}
+
 #TOC .nav-link code,
 #TOC .nav-link span code,
 #TOC li code {
@@ -652,7 +661,8 @@ figure:has(img.course-logo) > figcaption,
 div.sourceCode {
   position: relative;
   border-radius: 8px;
-  border: 1px solid var(--color-rule);
+  border: 1px solid color-mix(in srgb, var(--color-rule) 72%, transparent) !important;
+  border-left-width: 1px !important;
   overflow: hidden;
 }
 
@@ -675,12 +685,12 @@ details.code-fold > summary {
   align-items: center;
   gap: 0.35rem;
   font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--color-ink-2);
-  background: var(--color-paper-2);
-  border: 1px solid var(--color-rule);
-  border-radius: 6px;
-  padding: 0.22rem 0.65rem;
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-rule) 60%, transparent);
+  border-radius: 5px;
+  padding: 0.14rem 0.55rem;
   margin-bottom: 0.4rem;
   cursor: pointer;
 }
@@ -976,81 +986,355 @@ details.code-fold > summary:hover {
   padding: 0;
 }
 
-/* --- Featured Curriculum Card (Teaching) --- */
+/* --- Open Curriculum Card (Teaching) & Syllabus Overview --- */
 
-.featured-course-card {
+.academy-card {
   background: var(--color-paper-2);
   border: 1px solid var(--color-rule);
-  border-left: 3px solid var(--color-accent);
-  border-radius: 10px;
-  padding: 1.4rem 1.6rem;
-  margin: 0 0 2.5rem;
+  border-radius: 12px;
+  padding: 1.5rem 1.75rem;
+  margin: 0 0 2.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.9rem;
 }
 
-.featured-course-badge {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-accent);
-  font-weight: 700;
-}
-
-.featured-course-card h2,
-.featured-course-card h3 {
-  margin: 0 !important;
-  font-size: 1.2rem;
-  border: none;
-  padding: 0;
-}
-
-.featured-course-card p {
-  margin: 0 !important;
-  font-size: 0.88rem;
-  color: var(--color-ink-2);
-}
-
-.featured-course-actions {
+.academy-card-header {
   display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.35rem;
+  gap: 0.4rem 1rem;
 }
 
-.featured-course-actions a {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.35rem 0.85rem;
-  border-radius: 6px;
-  border: 1px solid var(--color-rule);
-  font-size: 0.78rem;
+.academy-card-header p {
+  display: contents;
+}
+
+.academy-card-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-ink) !important;
   text-decoration: none !important;
 }
 
-.featured-course-actions a.primary {
-  background: var(--color-accent);
+.academy-card-title:hover {
+  color: var(--color-accent) !important;
+}
+
+.academy-card-meta {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-muted);
+}
+
+.academy-card > p {
+  margin: 0 !important;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--color-ink-2);
+}
+
+.academy-module-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.academy-module-grid > p {
+  display: contents;
+}
+
+@media (max-width: 640px) {
+  .academy-module-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.academy-module-link {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--color-paper);
+  border: 1px solid color-mix(in srgb, var(--color-rule) 80%, transparent);
+  border-radius: 7px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--color-ink-2) !important;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.academy-module-link:hover {
   border-color: var(--color-accent);
-  color: var(--color-paper) !important;
+  color: var(--color-accent) !important;
+  background: rgba(122, 162, 247, 0.06);
+}
+
+.mod-num {
+  font-size: 0.7rem;
   font-weight: 700;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.academy-card-footer {
+  padding-top: 0.25rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-rule) 65%, transparent);
+}
+
+.academy-card-footer p {
+  margin: 0.6rem 0 0 !important;
+}
+
+.academy-syllabus-link {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-accent) !important;
+  text-decoration: none !important;
+}
+
+.academy-syllabus-link:hover {
+  text-decoration: underline !important;
+}
+
+/* Python Academy Overview Intro & Syllabus List */
+.academy-intro {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+  margin-bottom: 2rem;
+}
+
+.academy-intro p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--color-ink-2);
+}
+
+.academy-intro .quarto-figure,
+.academy-intro figure {
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+
+.academy-intro .course-logo {
+  width: 144px;
+  height: 96px;
+  border-radius: 10px;
+  object-fit: cover;
+  margin: 0;
+  border: 1px solid var(--color-rule);
+}
+
+@media (max-width: 575px) {
+  .academy-intro {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.academy-syllabus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.academy-syllabus-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 0.85rem 1.1rem;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.academy-syllabus-item:hover {
+  border-color: var(--color-accent);
+}
+
+.academy-syllabus-item > p {
+  margin: 0.15rem 0 0 !important;
+  flex-shrink: 0;
+}
+
+.academy-syllabus-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+
+.academy-syllabus-body p {
+  margin: 0 !important;
+}
+
+.academy-syllabus-title {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--color-ink) !important;
+  text-decoration: none !important;
+  margin-bottom: 0.15rem;
+}
+
+.academy-syllabus-title:hover {
+  color: var(--color-accent) !important;
+}
+
+/* --- Quiet Course Kicker & Module Meta (Python Academy Lessons) --- */
+
+.quarto-page-breadcrumbs,
+.quarto-title-breadcrumbs,
+.quarto-page-breadcrumbs .breadcrumb {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 0 0.5rem !important;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-muted);
+}
+
+.quarto-page-breadcrumbs .breadcrumb-item a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.quarto-page-breadcrumbs .breadcrumb-item a:hover {
+  text-decoration: underline;
+}
+
+.quarto-page-breadcrumbs .breadcrumb-item + .breadcrumb-item::before {
+  color: var(--color-muted);
+  content: "/";
+  padding-inline: 0.4rem;
+}
+
+body.academy-lesson-page #title-block-header.quarto-title-block.default .quarto-categories,
+body.academy-lesson-page #title-block-header.quarto-title-block.default .quarto-title-meta .quarto-categories,
+body.academy-lesson-page #title-block-header .quarto-categories,
+body.academy-lesson-page
+  #title-block-header
+  .quarto-title-meta
+  > div:not(.reading-time-meta),
+body.academy-lesson-page
+  #title-block-header
+  .reading-time-meta
+  .quarto-title-meta-heading {
+  display: none !important;
+}
+
+body.academy-lesson-page #title-block-header .quarto-title-meta {
+  align-items: center !important;
+  margin-top: 0.6rem !important;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-rule) 65%, transparent);
+}
+
+body.academy-lesson-page #title-block-header .reading-time-meta p {
+  font-size: 0.78rem;
+  color: var(--color-muted);
+  margin: 0;
+}
+
+body.academy-lesson-page #title-block-header .code-fold-all-btn {
+  margin-left: auto;
 }
 
 /* --- Scoped Floating Sidebar (Python Academy) --- */
 
 .sidebar.sidebar-navigation.floating {
-  border-right: 1px solid var(--color-rule);
+  border-right: none;
   background: transparent;
+  padding-right: 0.5rem;
 }
 
 .sidebar .sidebar-title {
+  font-size: 0.7rem;
   font-weight: 700;
-  color: var(--color-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-muted);
+  margin-bottom: 0.6rem;
+}
+
+.sidebar-navigation .sidebar-item-text {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  padding: 0.28rem 0.55rem;
+  border-left: 2px solid transparent;
+  display: block;
+  border-radius: 0 5px 5px 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .sidebar-navigation .sidebar-item-text.active {
+  border-left-color: var(--color-accent);
   color: var(--color-accent) !important;
-  font-weight: 700;
+  font-weight: 600;
+  background: rgba(122, 162, 247, 0.08);
+}
+
+/* --- Styled Bottom Prev/Next Module Navigation --- */
+
+nav.page-navigation {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-rule);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+nav.page-navigation .nav-page {
+  margin: 0;
+  padding: 0;
+}
+
+nav.page-navigation .nav-page a.pagination-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-ink) !important;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+nav.page-navigation .nav-page-next a.pagination-link {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+nav.page-navigation .nav-page a.pagination-link:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent) !important;
+  transform: translateY(-2px);
+}
+
+@media (max-width: 640px) {
+  nav.page-navigation {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- Teaching --- */
