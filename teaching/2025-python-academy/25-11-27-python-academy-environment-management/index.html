@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2025-11-27">
-<meta name="description" content="One pip install in the wrong place can break a pricing service. Virtual environments with venv and pip, then the same workflow with uv: lockfiles, Python versions, and wheels from one tool.">
+<meta name="description" content="One stray pip install can break a pricing service. Understand how venv and pip isolate packages on disk, then replace five tools with uv for lockfiles, uv run, inline-dependency scripts, CLI tools, and wheel builds.">
 
 <title>Python Env Management: From venv to uv – bwrob.dev</title>
 <style>
@@ -411,7 +411,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <h1 class="title">Python Env Management: From venv to uv</h1>
                   <div>
         <div class="description">
-          One pip install in the wrong place can break a pricing service. Virtual environments with venv and pip, then the same workflow with uv: lockfiles, Python versions, and wheels from one tool.
+          One stray pip install can break a pricing service. Understand how venv and pip isolate packages on disk, then replace five tools with uv for lockfiles, uv run, inline-dependency scripts, CLI tools, and wheel builds.
         </div>
       </div>
                           <div class="quarto-categories">
@@ -434,7 +434,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">December 11, 2026</p>
+        <p class="date-modified">December 22, 2026</p>
       </div>
     </div>
       
@@ -504,8 +504,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#creating-and-activating" id="toc-creating-and-activating" class="nav-link active" data-scroll-target="#creating-and-activating">Creating and Activating</a></li>
+  <li><a href="#classic-isolation-venv-and-pip" id="toc-classic-isolation-venv-and-pip" class="nav-link active" data-scroll-target="#classic-isolation-venv-and-pip">Classic Isolation: venv and pip</a></li>
   <li><a href="#the-modern-toolchain-uv" id="toc-the-modern-toolchain-uv" class="nav-link" data-scroll-target="#the-modern-toolchain-uv">The Modern Toolchain: uv</a></li>
+  <li><a href="#packaging-building-wheels" id="toc-packaging-building-wheels" class="nav-link" data-scroll-target="#packaging-building-wheels">Packaging: Building Wheels</a></li>
+  <li><a href="#quick-reference-venv-pip-vs.-uv" id="toc-quick-reference-venv-pip-vs.-uv" class="nav-link" data-scroll-target="#quick-reference-venv-pip-vs.-uv">Quick Reference: venv + pip vs.&nbsp;uv</a></li>
   </ul>
 </nav>
     </div>
@@ -523,28 +525,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Isolated Python environments as separate sandboxes</figcaption>
 </figure>
 </div>
-<p>You are about to deploy a pricing service that depends on <code>pandas==1.5.3</code>. You download a teammate’s utility script, run <code>pip install</code>, and suddenly your core pricing model throws an <code>ImportError</code>. What happened? Your global Python environment just silently overwrote your production dependencies.</p>
-<p>When you first install Python, you get one shared global environment. Sharing that global site-packages across unrelated projects is an invitation to silent version conflicts.</p>
-<p>Here is the classic workflow (<code>venv</code> + <code>pip</code>), why it breaks down as projects grow, and how <code>uv</code> replaces five separate tools with one binary.</p>
-<p>Three things go wrong when every project shares one global environment:</p>
+<p>You are about to deploy a pricing service pinned to <code>pandas==1.5.3</code>. You download a teammate’s utility script, run <code>pip install</code>, and suddenly your core pricing model throws an <code>ImportError</code>. What happened? Your global Python environment silently upgraded a shared dependency out from under you.</p>
+<p>Even in the first three modules of this course, we already pulled in <code>rich</code> and <code>perfplot</code>. Installing everything into one shared global <code>site-packages</code> directory breaks in three predictable ways:</p>
 <ol type="1">
-<li><strong>Version Nightmares:</strong> Project A needs <code>pandas</code> version 1.0, but Project B demands version 2.0. You can’t have both installed globally.</li>
-<li><strong>Breaking Your System:</strong> On Linux/macOS, your OS uses Python for its own internal tools. If you start messing with global packages, you might accidentally break your terminal or system utilities.</li>
-<li><strong>Permission Headaches:</strong> Installing globally often screams for <code>sudo</code>, which is usually a sign you’re doing something risky.</li>
+<li><strong>Version Collisions:</strong> Project A needs <code>pandas</code> 1.x while Project B requires 2.x. One global environment cannot hold both.</li>
+<li><strong>OS Tool Breakage:</strong> On Linux and macOS, system utilities often rely on the OS Python. Upgrading packages globally can break package managers or desktop tools.</li>
+<li><strong>Permission Traps:</strong> Global installs ask for <code>sudo</code>, which is usually your cue to stop and isolate the environment instead.</li>
 </ol>
-<p>Virtual environments are the answer. They let you create isolated sandboxes for every project. Each sandbox gets its own Python executable and its own set of libraries, so they never fight over versions.</p>
-<section id="creating-and-activating" class="level2">
-<h2 class="anchored" data-anchor-id="creating-and-activating">Creating and Activating</h2>
-<p>The standard way to make a sandbox is with <code>venv</code>.</p>
-<p>To create one named <code>.venv</code> (the industry standard name):</p>
+<p>Virtual environments fix this by giving each project its own sandbox—its own Python executable and <code>site-packages</code> folder. Below, we walk through the built-in <code>venv</code> and <code>pip</code> mechanics first so you know what lives on disk, then switch to <code>uv</code>, the binary that replaces <code>venv</code>, <code>pip</code>, <code>pip-tools</code>, <code>pyenv</code>, and <code>pipx</code>.</p>
+<section id="classic-isolation-venv-and-pip" class="level2">
+<h2 class="anchored" data-anchor-id="classic-isolation-venv-and-pip">Classic Isolation: venv and pip</h2>
+<p>Python includes <code>venv</code> in the standard library. Creating a <code>.venv</code> folder inside a project directory gives you a clean sandbox:</p>
 <div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
 <span data-ty="input" data-ty-prompt="$">python -m venv .venv</span>
 <span data-ty="input" data-ty-prompt="$">ls -a</span>
-<span data-ty="">.venv/</span>
+<span data-ty="">.  ..  .venv</span>
 </div>
-<p>You’ll see a new <code>.venv</code> folder pop up, but it stays inactive until you <strong>activate</strong> it.</p>
+<p>The sandbox is inactive until you point your shell’s <code>PATH</code> at it:</p>
 <p><strong>On macOS/Linux:</strong></p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40">
 <span data-ty="input" data-ty-prompt="$">source .venv/bin/activate</span>
 <span data-ty="input" data-ty-prompt="(.venv) $">which python</span>
 <span data-ty="">/home/user/project/.venv/bin/python</span>
@@ -555,231 +554,286 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span data-ty="input" data-ty-prompt="(.venv) PS>">(Get-Command python).Source</span>
 <span data-ty="">C:\Users\user\project\.venv\Scripts\python.exe</span>
 </div>
-<p>Once you see <code>(.venv)</code> in your prompt, you’re in the sandbox. Anything you install here stays here.</p>
-<section id="managing-packages-with-pip" class="level3">
-<h3 class="anchored" data-anchor-id="managing-packages-with-pip">Managing Packages with pip</h3>
-<p><code>pip</code> is your tool for grabbing libraries from the internet (PyPI).</p>
-<p>To install something:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
-<span data-ty="input" data-ty-prompt="(.venv) $">pip install requests</span>
-<span data-ty="">Collecting requests</span>
+<p>Once <code>(.venv)</code> shows up in your prompt, <code>pip</code> installs packages into <code>.venv</code> rather than the global interpreter:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40">
+<span data-ty="input" data-ty-prompt="(.venv) $">pip install polars</span>
+<span data-ty="">Collecting polars</span>
 <span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty=""><b>Successfully installed requests-2.32.3</b></span>
-</div>
-<p>To see what you’ve got:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="260">
+<span data-ty="">Installing collected packages: polars-runtime-32, polars</span>
+<span data-ty=""><b>Successfully installed polars-2.2.0 polars-runtime-32-2.2.0</b></span>
 <span data-ty="input" data-ty-prompt="(.venv) $">pip list</span>
-<span data-ty="">Package            Version</span>
-<span data-ty="">------------------ --------</span>
-<span data-ty="">charset-normalizer 3.4.2</span>
-<span data-ty="">idna               3.10</span>
-<span data-ty="">requests           2.32.3</span>
-<span data-ty="">urllib3            2.4.0</span>
+<span data-ty="">Package           Version</span>
+<span data-ty="">----------------- -------</span>
+<span data-ty="">pip               26.2.2</span>
+<span data-ty="">polars            2.2.0</span>
+<span data-ty="">polars-runtime-32 2.2.0</span>
 </div>
-</section>
-<section id="the-requirements-file" class="level3">
-<h3 class="anchored" data-anchor-id="the-requirements-file">The Requirements File</h3>
-<p>So you’ve built a cool app. How do you tell your friend exactly which libraries they need to run it? You hand them a <code>requirements.txt</code>.</p>
-<p>You can generate this list from your current environment automatically:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<p>To reproduce that environment on another machine, the classic workflow dumps every installed package with <code>pip freeze</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40">
 <span data-ty="input" data-ty-prompt="(.venv) $">pip freeze &gt; requirements.txt</span>
-<span data-ty="input" data-ty-prompt="(.venv) $">head -n 3 requirements.txt</span>
-<span data-ty="">charset-normalizer==3.4.2</span>
-<span data-ty="">idna==3.10</span>
-<span data-ty="">requests==2.32.3</span>
+<span data-ty="input" data-ty-prompt="(.venv) $">cat requirements.txt</span>
+<span data-ty="">polars==2.2.0</span>
+<span data-ty="">polars-runtime-32==2.2.0</span>
 </div>
-<p>This dumps every installed package and its exact version into a text file.</p>
-<p>When your friend grabs your code, they just run:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
-<span data-ty="input" data-ty-prompt="(.venv) $">pip install -r requirements.txt</span>
-<span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty=""><b>Successfully installed charset-normalizer-3.4.2 requests-2.32.3 ...</b></span>
-</div>
-<p>Now their environment matches your exact pinned package state.</p>
+<p>Another developer then installs from that file with <code>pip install -r requirements.txt</code>.</p>
+<section id="where-venv-and-pip-break-down" class="level3">
+<h3 class="anchored" data-anchor-id="where-venv-and-pip-break-down">Where venv and pip Break Down</h3>
+<p>For a quick prototype, <code>venv</code> + <code>pip</code> works. On a real team, three cracks show up fast:</p>
+<ol type="1">
+<li><strong>Direct and transitive dependencies get flattened together.</strong> <code>pip freeze</code> dumps <code>polars</code> next to its internal <code>polars-runtime-32</code> wheel—and once you add an HTTP client like <code>httpx</code>, half a dozen sub-packages (<code>anyio</code>, <code>certifi</code>, <code>h11</code>, <code>httpcore</code>, <code>idna</code>) land in the same flat file.</li>
+<li><strong>No cross-platform lockfile or hashes by default.</strong> A <code>requirements.txt</code> frozen on macOS or Linux can fail on Windows when platform-specific wheels differ, and it has no checksums unless you bolt on <code>pip-tools</code>.</li>
+<li><strong>Too much manual ceremony.</strong> You have to remember to activate <code>.venv</code> in every terminal tab, maintain separate files for dev tools (<code>pytest</code>, <code>ruff</code>), and install Python runtimes separately with <code>pyenv</code> or OS package managers.</li>
+</ol>
 </section>
 </section>
 <section id="the-modern-toolchain-uv" class="level2">
 <h2 class="anchored" data-anchor-id="the-modern-toolchain-uv">The Modern Toolchain: uv</h2>
-<p><code>venv</code> and <code>pip</code> come with Python, yet managing multi-package dependency resolution, cross-platform lockfiles, and Python runtime versions still creates constant developer friction.</p>
-<p><code>uv</code>, developed in Rust by Astral, replaces <code>pip</code>, <code>pip-tools</code>, <code>virtualenv</code>, <code>pyenv</code>, and <code>pipx</code> with one standalone binary that resolves dependencies 10 to 100 times faster.</p>
-<section id="initializing-a-project-with-uv" class="level3">
-<h3 class="anchored" data-anchor-id="initializing-a-project-with-uv">Initializing a Project with uv</h3>
-<p>Instead of manually creating folders, virtual environments, and requirement files, <code>uv</code> initializes standard project layouts in one step:</p>
+<p><a href="https://docs.astral.sh/uv/"><code>uv</code></a>, written in Rust by Astral, replaces <code>venv</code>, <code>pip</code>, <code>pip-tools</code>, <code>pyenv</code>, and <code>pipx</code> with one standalone binary. It resolves and installs dependencies 10 to 100 times faster than <code>pip</code>, and treats lockfiles, Python versions, and standalone scripts as first-class workflows.</p>
+<section id="initializing-a-project" class="level3">
+<h3 class="anchored" data-anchor-id="initializing-a-project">Initializing a Project</h3>
+<p><code>uv init</code> scaffolds a standard project layout backed by <code>pyproject.toml</code> (PEP 621):</p>
 <div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
-<span data-ty="input" data-ty-prompt="$">uv init my-project</span>
-<span data-ty="">Initialized project `my-project`</span>
-<span data-ty="input" data-ty-prompt="$">cd my-project</span>
-<span data-ty="input" data-ty-prompt="$">ls</span>
-<span data-ty="">README.md  main.py  pyproject.toml</span>
+<span data-ty="input" data-ty-prompt="$">uv init pricing-engine</span>
+<span data-ty="">Initialized project `pricing-engine` at `/home/user/pricing-engine`</span>
+<span data-ty="input" data-ty-prompt="$">cd pricing-engine</span>
+<span data-ty="input" data-ty-prompt="$">ls -a</span>
+<span data-ty="">.  ..  .git  .gitignore  .python-version  pyproject.toml  README.md  src</span>
 </div>
-<p>This generates a <code>pyproject.toml</code>, the standard file for project metadata (PEP 621). It takes over the job of the legacy <code>setup.py</code> and loose <code>requirements.txt</code> files.</p>
+<p>Inside <code>pyproject.toml</code>, your project metadata stays declarative and readable:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode numberSource toml number-lines code-with-copy"><code class="sourceCode toml"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">[project]</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-label="2"></a><span class="dt">name</span> <span class="op">=</span> <span class="st">"pricing-engine"</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-label="3"></a><span class="dt">version</span> <span class="op">=</span> <span class="st">"0.1.0"</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-label="4"></a><span class="dt">description</span> <span class="op">=</span> <span class="st">"Add your description here"</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-label="5"></a><span class="dt">readme</span> <span class="op">=</span> <span class="st">"README.md"</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-label="6"></a><span class="dt">authors</span> <span class="op">=</span> <span class="op">[</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-label="7"></a>    <span class="op">{ </span><span class="dt">name</span><span class="op"> =</span> <span class="st">"Your Name"</span><span class="op">, </span><span class="dt">email</span><span class="op"> =</span> <span class="st">"you@example.com"</span><span class="op"> }</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-label="8"></a><span class="op">]</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-label="9"></a><span class="dt">requires-python</span> <span class="op">=</span> <span class="st">"&gt;=3.13"</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-label="10"></a><span class="dt">dependencies</span> <span class="op">=</span> <span class="op">[]</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-label="11"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-label="12"></a><span class="kw">[project.scripts]</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-label="13"></a><span class="dt">pricing-engine</span> <span class="op">=</span> <span class="st">"pricing_engine:main"</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-label="14"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-label="15"></a><span class="kw">[build-system]</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-label="16"></a><span class="dt">requires</span> <span class="op">=</span> <span class="op">[</span><span class="st">"uv_build&gt;=0.13.12,&lt;0.14.0"</span><span class="op">]</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-label="17"></a><span class="dt">build-backend</span> <span class="op">=</span> <span class="st">"uv_build"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>By default, <code>uv init</code> scaffolds a packaged <code>src/pricing_engine/</code> layout wired to <code>uv_build</code> and a CLI entrypoint. Pass <code>--lib</code> for a library without <code>[project.scripts]</code> (it adds a PEP 561 <code>py.typed</code> marker instead), or <code>--no-package</code> for a flat <code>main.py</code> layout without <code>[build-system]</code>.</p>
 </section>
-<section id="managing-dependencies" class="level3">
-<h3 class="anchored" data-anchor-id="managing-dependencies">Managing Dependencies</h3>
-<p>With <code>uv</code>, you no longer manually run <code>pip install</code> and remember to update requirements files:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
-<span data-ty="input" data-ty-prompt="$">uv add requests</span>
+<section id="locking-dependencies-and-dev-groups" class="level3">
+<h3 class="anchored" data-anchor-id="locking-dependencies-and-dev-groups">Locking Dependencies and Dev Groups</h3>
+<p>With <code>uv</code>, you stop running <code>pip install</code> and forgetting to update a requirements file:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="180">
+<span data-ty="input" data-ty-prompt="$">uv add polars httpx</span>
 <span data-ty="">Using CPython 3.13.18</span>
 <span data-ty="">Creating virtual environment at: .venv</span>
-<span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty=""><b>Resolved 5 packages in 42ms</b></span>
-<span data-ty=""> + requests==2.32.3</span>
+<span data-ty="">Resolved 10 packages in 21ms</span>
+<span data-ty="">   Building pricing-engine @ file:///home/user/pricing-engine</span>
+<span data-ty="">      Built pricing-engine @ file:///home/user/pricing-engine</span>
+<span data-ty="">Prepared 1 package in 4ms</span>
+<span data-ty=""><b>Installed 9 packages in 42ms</b></span>
+<span data-ty=""> + anyio==4.16.0</span>
+<span data-ty=""> + certifi==2026.11.20</span>
+<span data-ty=""> + h11==0.16.0</span>
+<span data-ty=""> + httpcore==1.0.9</span>
+<span data-ty=""> + httpx==0.29.0</span>
+<span data-ty=""> + idna==3.22</span>
+<span data-ty=""> + polars==2.2.0</span>
+<span data-ty=""> + polars-runtime-32==2.2.0</span>
+<span data-ty=""> + pricing-engine==0.1.0 (from file:///home/user/pricing-engine)</span>
 </div>
-<p>In one operation, <code>uv</code>:</p>
-<ol type="1">
-<li>Resolves the optimal version of <code>requests</code>.</li>
-<li>Installs it (automatically creating a local <code>.venv</code> if one does not exist).</li>
-<li>Updates <code>pyproject.toml</code>.</li>
-<li>Updates <code>uv.lock</code>, which pins every transitive dependency with its hash, so production installs exactly what you tested.</li>
-</ol>
-</section>
-<section id="development-dependencies" class="level3">
-<h3 class="anchored" data-anchor-id="development-dependencies">Development Dependencies</h3>
-<p>When you need tools purely for testing or formatting that should not be bundled with your runtime:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<p>That command creates <code>.venv</code> if it does not exist, adds lower-bounded constraints (<code>"httpx&gt;=0.29.0"</code>, <code>"polars&gt;=2.2.0"</code>) to <code>pyproject.toml</code>, and writes exact cross-platform versions and SHA-256 hashes for every transitive dependency into <code>uv.lock</code>. Commit both <code>pyproject.toml</code> and <code>uv.lock</code> to git so every teammate and CI runner installs the exact same graph.</p>
+<p>Keep test and lint tools out of production containers with <code>--dev</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="180">
 <span data-ty="input" data-ty-prompt="$">uv add --dev pytest ruff</span>
-<span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty=""><b>Resolved 11 packages in 38ms</b></span>
-<span data-ty=""> + pytest==8.3.5</span>
-<span data-ty=""> + ruff==0.11.8</span>
+<span data-ty="">Resolved 17 packages in 31ms</span>
+<span data-ty="">   Building pricing-engine @ file:///home/user/pricing-engine</span>
+<span data-ty="">      Built pricing-engine @ file:///home/user/pricing-engine</span>
+<span data-ty="">Prepared 2 packages in 18ms</span>
+<span data-ty="">Uninstalled 1 package in 1ms</span>
+<span data-ty=""><b>Installed 7 packages in 26ms</b></span>
+<span data-ty=""> + iniconfig==2.3.1</span>
+<span data-ty=""> + packaging==26.4</span>
+<span data-ty=""> + pluggy==1.7.0</span>
+<span data-ty=""> ~ pricing-engine==0.1.0 (from file:///home/user/pricing-engine)</span>
+<span data-ty=""> + pygments==2.21.1</span>
+<span data-ty=""> + pytest==9.2.0</span>
+<span data-ty=""> + ruff==0.17.8</span>
 </div>
-<p><code>uv</code> records these under <code>[dependency-groups]</code> in <code>pyproject.toml</code>, excluding them from production deployment images.</p>
+<p><code>uv</code> records those under <code>[dependency-groups]</code> (PEP 735) in <code>pyproject.toml</code>, separate from your runtime <code>dependencies</code>.</p>
+</section>
+<section id="running-and-syncing-without-activating" class="level3">
+<h3 class="anchored" data-anchor-id="running-and-syncing-without-activating">Running and Syncing Without Activating</h3>
+<p>Forget <code>source .venv/bin/activate</code> in every new terminal tab. Run commands directly through <code>uv run</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">uv run pricing-engine</span>
+<span data-ty="">Hello from pricing-engine!</span>
+<span data-ty="input" data-ty-prompt="$">uv run pytest -q</span>
+<span data-ty="">.                                                                [100%]</span>
+<span data-ty=""><b>1 passed in 0.01s</b></span>
+</div>
+<p>Before executing your command, <code>uv run</code> checks <code>uv.lock</code> and syncs <code>.venv</code> if a teammate added a dependency since your last <code>git pull</code>.</p>
+<p>In a fresh CI runner or Docker build stage, lock the environment down with:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="180">
+<span data-ty="input" data-ty-prompt="$">uv sync --locked --no-dev</span>
+<span data-ty="">Using CPython 3.13.18</span>
+<span data-ty="">Creating virtual environment at: .venv</span>
+<span data-ty="">Resolved 17 packages in 1ms</span>
+<span data-ty=""><b>Installed 9 packages in 17ms</b></span>
+<span data-ty=""> + anyio==4.16.0</span>
+<span data-ty=""> + certifi==2026.11.20</span>
+<span data-ty=""> + h11==0.16.0</span>
+<span data-ty=""> + httpcore==1.0.9</span>
+<span data-ty=""> + httpx==0.29.0</span>
+<span data-ty=""> + idna==3.22</span>
+<span data-ty=""> + polars==2.2.0</span>
+<span data-ty=""> + polars-runtime-32==2.2.0</span>
+<span data-ty=""> + pricing-engine==0.1.0 (from file:///home/user/pricing-engine)</span>
+</div>
+<p><code>--locked</code> fails immediately if <code>uv.lock</code> is out of date with <code>pyproject.toml</code>, and <code>--no-dev</code> skips test and lint packages for a lean deployment image.</p>
+</section>
+<section id="single-file-scripts-with-inline-metadata" class="level3">
+<h3 class="anchored" data-anchor-id="single-file-scripts-with-inline-metadata">Single-File Scripts with Inline Metadata</h3>
+<p>Remember the opening failure mode—downloading a teammate’s one-off utility script and running <code>pip install</code>? Python’s inline script metadata standard (PEP 723) eliminates that problem for standalone <code>.py</code> files:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">uv init --script check_curve.py --python 3.13</span>
+<span data-ty="">Initialized script at `check_curve.py`</span>
+<span data-ty="input" data-ty-prompt="$">uv add --script check_curve.py httpx polars</span>
+<span data-ty="">Resolved 9 packages in 2ms</span>
+</div>
+<p>That writes a tiny TOML header directly into the top of <code>check_curve.py</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="co"># /// script</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-label="2"></a><span class="co"># requires-python = "&gt;=3.13"</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-label="3"></a><span class="co"># dependencies = [</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-label="4"></a><span class="co">#     "httpx&gt;=0.29.0",</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-label="5"></a><span class="co">#     "polars&gt;=2.2.0",</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-label="6"></a><span class="co"># ]</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-label="7"></a><span class="co"># ///</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Now anyone can run the script in its own cached, isolated environment without touching global Python or any project <code>.venv</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">uv run check_curve.py</span>
+<span data-ty="">Installed 8 packages in 21ms</span>
+<span data-ty="">Hello from check_curve.py!</span>
+</div>
+</section>
+<section id="ephemeral-and-global-cli-tools" class="level3">
+<h3 class="anchored" data-anchor-id="ephemeral-and-global-cli-tools">Ephemeral and Global CLI Tools</h3>
+<p>Need a linter or formatter right now without adding it to a project? <code>uvx</code> (short for <code>uv tool run</code>) executes CLI packages in a throwaway cached environment, replacing <code>pipx run</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">uvx ruff check .</span>
+<span data-ty="">All checks passed!</span>
+</div>
+<p>For tools you use in every repository, install them once onto your <code>PATH</code> inside their own isolated environments:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="240">
+<span data-ty="input" data-ty-prompt="$">uv tool install ruff</span>
+<span data-ty="">Resolved 1 package in 4ms</span>
+<span data-ty="">Installed 1 package in 4ms</span>
+<span data-ty=""> + ruff==0.17.8</span>
+<span data-ty="">Installed 1 executable: ruff</span>
+</div>
 </section>
 <section id="managing-python-versions" class="level3">
 <h3 class="anchored" data-anchor-id="managing-python-versions">Managing Python Versions</h3>
-<p>Beyond library packages, <code>uv</code> also handles interpreter installation directly without requiring system-level package managers or <code>pyenv</code>:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
-<span data-ty="input" data-ty-prompt="$">uv python install 3.11</span>
+<p><code>uv</code> also downloads and pins Python interpreters directly, so you do not need <code>pyenv</code> or root access to test across versions:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="260">
+<span data-ty="input" data-ty-prompt="$">uv python install 3.13</span>
 <span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty="">Installed Python 3.11.12 in 1.12s</span>
-<span data-ty="input" data-ty-prompt="$">uv venv --python 3.11</span>
-<span data-ty="">Using CPython 3.11.12</span>
-<span data-ty="">Creating virtual environment at: .venv</span>
+<span data-ty="">Installed Python 3.13.18 in 1.04s</span>
+<span data-ty=""> + cpython-3.13.18-linux-x86_64-gnu</span>
+<span data-ty="input" data-ty-prompt="$">uv python pin 3.13</span>
+<span data-ty="">Pinned `.python-version` to `3.13`</span>
 </div>
-<p>Or you can just pin your project to a specific version, and <code>uv</code> will respect that:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
-<span data-ty="input" data-ty-prompt="$">uv python pin 3.12</span>
-<span data-ty="">Pinned `.python-version` to `3.12`</span>
-</div>
+<p>Every subsequent <code>uv run</code>, <code>uv add</code>, or <code>uv sync</code> in that directory reads <code>.python-version</code> and selects the right interpreter automatically.</p>
 </section>
-<section id="packaging-sharing-your-code" class="level3">
-<h3 class="anchored" data-anchor-id="packaging-sharing-your-code">Packaging: Sharing Your Code</h3>
-<p>So you’ve got a project and you want to share it with your colleagues (or the world). How do you box it up? You build a <strong>Wheel</strong>.</p>
-<section id="whats-a-wheel" class="level4">
-<h4 class="anchored" data-anchor-id="whats-a-wheel">What’s a Wheel?</h4>
-<p>A “Wheel” (file extension <code>.whl</code>) is the standard way to distribute Python packages. It is a zip file that’s ready to go.</p>
-<p>In the old days, we often shared “source distributions” (<code>.tar.gz</code>). This meant the user’s computer had to compile any C-extensions or complex code when they installed it. This was slow and error-prone.</p>
-<p>Wheels are <strong>built distributions</strong>. They are pre-compiled and ready to unpack. When you <code>pip install pandas</code>, you’re almost always downloading a wheel. It’s faster, safer, and easier.</p>
 </section>
-<section id="the-old-guard-setuptools" class="level4">
-<h4 class="anchored" data-anchor-id="the-old-guard-setuptools">The Old Guard: Setuptools</h4>
-<p>Traditionally, building a package meant wrestling with a file called <code>setup.py</code> using a library called <code>setuptools</code>. This little Python script was where you’d declare everything about your package: its name, version, author, a brief description, and its dependencies. You’d define which modules to include, any data files, and even entry points for command-line tools.</p>
-<p>It was powerful, for sure, but also notoriously tricky to get right. Debugging <code>setup.py</code> was tedious: you’d write code to describe your package, manage included files, and handle dependencies. It worked, but slight changes in Python’s packaging standards would often mean revisiting this script.</p>
-<p>Here’s a super basic <code>setup.py</code> example for a package named <code>my_package</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="co"># setup.py</span></span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-2" class="code-annotation-target"><a href="#annotated-cell-1-2" aria-label="2"></a><span class="im">from</span> setuptools <span class="im">import</span> setup, find_packages</span>
-<span id="annotated-cell-1-3"><a href="#annotated-cell-1-3" aria-label="3"></a></span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-1-4" class="code-annotation-target"><a href="#annotated-cell-1-4" aria-label="4"></a>setup(</span>
-<span id="annotated-cell-1-5"><a href="#annotated-cell-1-5" aria-label="5"></a>    name<span class="op">=</span><span class="st">"my_package"</span>,</span>
-<span id="annotated-cell-1-6"><a href="#annotated-cell-1-6" aria-label="6"></a>    version<span class="op">=</span><span class="st">"0.1.0"</span>,</span>
-<span id="annotated-cell-1-7"><a href="#annotated-cell-1-7" aria-label="7"></a>    packages<span class="op">=</span>find_packages(),</span>
-<span id="annotated-cell-1-8"><a href="#annotated-cell-1-8" aria-label="8"></a>    install_requires<span class="op">=</span>[</span>
-<span id="annotated-cell-1-9"><a href="#annotated-cell-1-9" aria-label="9"></a>        <span class="st">"requests"</span>,</span>
-<span id="annotated-cell-1-10"><a href="#annotated-cell-1-10" aria-label="10"></a>        <span class="st">"numpy"</span>,</span>
-<span id="annotated-cell-1-11"><a href="#annotated-cell-1-11" aria-label="11"></a>    ],</span>
-<span id="annotated-cell-1-12"><a href="#annotated-cell-1-12" aria-label="12"></a>    author<span class="op">=</span><span class="st">"Your Name"</span>,</span>
-<span id="annotated-cell-1-13"><a href="#annotated-cell-1-13" aria-label="13"></a>    author_email<span class="op">=</span><span class="st">"your.email@example.com"</span>,</span>
-<span id="annotated-cell-1-14"><a href="#annotated-cell-1-14" aria-label="14"></a>    description<span class="op">=</span><span class="st">"A simple example package."</span>,</span>
-<span id="annotated-cell-1-15"><a href="#annotated-cell-1-15" aria-label="15"></a>    long_description<span class="op">=</span><span class="bu">open</span>(<span class="st">"README.md"</span>).read(),</span>
-<span id="annotated-cell-1-16"><a href="#annotated-cell-1-16" aria-label="16"></a>    long_description_content_type<span class="op">=</span><span class="st">"text/markdown"</span>,</span>
-<span id="annotated-cell-1-17"><a href="#annotated-cell-1-17" aria-label="17"></a>    url<span class="op">=</span><span class="st">"https://github.com/yourusername/my_package"</span>,</span>
-<span id="annotated-cell-1-18"><a href="#annotated-cell-1-18" aria-label="18"></a>    classifiers<span class="op">=</span>[</span>
-<span id="annotated-cell-1-19"><a href="#annotated-cell-1-19" aria-label="19"></a>        <span class="st">"Programming Language :: Python :: 3"</span>,</span>
-<span id="annotated-cell-1-20"><a href="#annotated-cell-1-20" aria-label="20"></a>        <span class="st">"License :: OSI Approved :: MIT License"</span>,</span>
-<span id="annotated-cell-1-21"><a href="#annotated-cell-1-21" aria-label="21"></a>        <span class="st">"Operating System :: OS Independent"</span>,</span>
-<span id="annotated-cell-1-22"><a href="#annotated-cell-1-22" aria-label="22"></a>    ],</span>
-<span id="annotated-cell-1-23"><a href="#annotated-cell-1-23" aria-label="23"></a>    python_requires<span class="op">=</span><span class="st">"&gt;=3.8"</span>,</span>
-<span id="annotated-cell-1-24"><a href="#annotated-cell-1-24" aria-label="24"></a>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<dl class="code-annotation-container-grid">
-<dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
-<dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="2" data-code-annotation="1">Import necessary setuptools utilities.</span>
-</dd>
-<dt data-target-cell="annotated-cell-1" data-target-annotation="2">2</dt>
-<dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="4" data-code-annotation="2">The setup function defines package metadata and requirements.</span>
-</dd>
-</dl>
-<p>And to build your package (both source and wheel distributions) using this file, you’d run:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
-<span data-ty="input" data-ty-prompt="$">python setup.py sdist bdist_wheel</span>
-<span data-ty="">running sdist</span>
-<span data-ty="">running bdist_wheel</span>
-<span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty="">creating 'dist/my_package-0.1.0-py3-none-any.whl'</span>
-</div>
-</section>
-<section id="the-new-way-uv-build" class="level4">
-<h4 class="anchored" data-anchor-id="the-new-way-uv-build">The New Way: uv Build</h4>
-<p>Since <code>uv</code> already knows everything about your project from <code>pyproject.toml</code>, building a package is laughably simple. You don’t need a <code>setup.py</code> anymore.</p>
-<p>Just run:</p>
-<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="300">
+<section id="packaging-building-wheels" class="level2">
+<h2 class="anchored" data-anchor-id="packaging-building-wheels">Packaging: Building Wheels</h2>
+<p>When a module grows useful enough to share across teams, you package it as a <strong>Wheel</strong> (<code>.whl</code>). Unlike legacy source distributions (<code>.tar.gz</code>), which can force the consumer to compile C or Rust extensions during install, a wheel is a pre-built archive ready to unpack straight into <code>site-packages</code>.</p>
+<p>Historically, building a wheel meant maintaining an executable <code>setup.py</code> script with <code>setuptools</code>—running arbitrary Python code to discover basic metadata and dependencies. Modern Python (PEP 517 / PEP 621) declares everything statically inside <code>pyproject.toml</code> alongside a <code>[build-system]</code> backend: <code>uv_build</code> for pure Python packages, or backends like <code>maturin</code> and <code>scikit-build-core</code> when wrapping Rust or C++ pricing kernels.</p>
+<p>Initialize a library layout and build both artifacts with <code>uv</code>:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="260">
+<span data-ty="input" data-ty-prompt="$">uv init --lib quant-curves</span>
+<span data-ty="">Initialized project `quant-curves` at `/home/user/quant-curves`</span>
+<span data-ty="input" data-ty-prompt="$">cd quant-curves</span>
 <span data-ty="input" data-ty-prompt="$">uv build</span>
 <span data-ty="">Building source distribution...</span>
 <span data-ty="">Building wheel from source distribution...</span>
-<span data-ty="progress" data-ty-progresspercent="100"></span>
-<span data-ty="">Successfully built <b>dist/my_package-0.1.0-py3-none-any.whl</b></span>
+<span data-ty="">Successfully built dist/quant_curves-0.1.0.tar.gz</span>
+<span data-ty="">Successfully built <b>dist/quant_curves-0.1.0-py3-none-any.whl</b></span>
 </div>
-<p>That’s it. <code>uv</code> will look at your <code>pyproject.toml</code>, gather your code, and spit out a shiny <code>.whl</code> file (and a <code>.tar.gz</code> source distribution just in case) into a <code>dist/</code> folder. You can then upload these to PyPI or share them directly.</p>
+<p><code>uv</code> writes both the <code>.whl</code> and the <code>.tar.gz</code> source distribution into <code>dist/</code>, ready for an internal package index or PyPI.</p>
 </section>
-</section>
-<section id="conclusion" class="level3">
-<h3 class="anchored" data-anchor-id="conclusion">Conclusion</h3>
+<section id="quick-reference-venv-pip-vs.-uv" class="level2">
+<h2 class="anchored" data-anchor-id="quick-reference-venv-pip-vs.-uv">Quick Reference: venv + pip vs.&nbsp;uv</h2>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 17%">
-<col style="width: 42%">
-<col style="width: 39%">
+<col style="width: 24%">
+<col style="width: 38%">
+<col style="width: 37%">
 </colgroup>
 <thead>
 <tr class="header">
-<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">Task</th>
 <th style="text-align: left;">Classic (venv + pip)</th>
 <th style="text-align: left;">Modern (uv)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;"><strong>Creation</strong></td>
+<td style="text-align: left;"><strong>Project init</strong></td>
 <td style="text-align: left;"><code>python -m venv .venv</code></td>
-<td style="text-align: left;"><code>uv init</code> / auto-created</td>
+<td style="text-align: left;"><code>uv init</code> (<code>--lib</code> for pkgs)</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;"><strong>Install</strong></td>
-<td style="text-align: left;"><code>pip install pkg</code></td>
+<td style="text-align: left;"><strong>Add deps</strong></td>
+<td style="text-align: left;"><code>pip install</code> + <code>pip freeze</code></td>
 <td style="text-align: left;"><code>uv add pkg</code></td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;"><strong>Save Deps</strong></td>
-<td style="text-align: left;"><code>pip freeze &gt; requirements.txt</code></td>
-<td style="text-align: left;">Automatic in <code>pyproject.toml</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><strong>Dev Deps</strong></td>
-<td style="text-align: left;">Manual separation</td>
+<td style="text-align: left;"><strong>Dev deps</strong></td>
+<td style="text-align: left;">Separate requirements file</td>
 <td style="text-align: left;"><code>uv add --dev pkg</code></td>
 </tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Run code</strong></td>
+<td style="text-align: left;"><code>source .venv/bin/activate</code></td>
+<td style="text-align: left;"><code>uv run &lt;cmd&gt;</code></td>
+</tr>
 <tr class="odd">
-<td style="text-align: left;"><strong>Speed</strong></td>
-<td style="text-align: left;">Standard</td>
-<td style="text-align: left;">Sub-second (Rust resolver)</td>
+<td style="text-align: left;"><strong>CI sync</strong></td>
+<td style="text-align: left;"><code>pip install -r requirements</code></td>
+<td style="text-align: left;"><code>uv sync --locked --no-dev</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>1-file script</strong></td>
+<td style="text-align: left;">Ad-hoc global or shared venv</td>
+<td style="text-align: left;"><code>uv add --script</code> + <code>uv run</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>CLI tools</strong></td>
+<td style="text-align: left;"><code>pipx run</code> / <code>pipx install</code></td>
+<td style="text-align: left;"><code>uvx</code> / <code>uv tool install</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Python version</strong></td>
+<td style="text-align: left;"><code>pyenv</code> / OS package manager</td>
+<td style="text-align: left;"><code>uv python install</code> / <code>pin</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Build wheel</strong></td>
+<td style="text-align: left;"><code>setup.py</code> / <code>python -m build</code></td>
+<td style="text-align: left;"><code>uv build</code></td>
 </tr>
 </tbody>
 </table>
-<p><code>venv</code> and <code>pip</code> aren’t going anywhere: they come bundled with Python, and plenty of deployment tooling still expects a <code>requirements.txt</code>. You don’t have to choose: <code>uv export --format requirements-txt</code> generates one from <code>uv.lock</code>, so you can use <code>uv</code> locally while the rest of the pipeline catches up.</p>
+<p>If a deployment pipeline still demands a <code>requirements.txt</code>, you can keep working in <code>uv</code> locally and export directly from the lockfile:</p>
+<div class="termy" data-termynal="" data-ty-macos="" data-ty-title="bash" data-ty-typedelay="40" data-ty-linedelay="280">
+<span data-ty="input" data-ty-prompt="$">uv export --format requirements.txt --no-hashes --no-dev \
+  --no-emit-project -o requirements.txt</span>
+<span data-ty="">Resolved 17 packages in 1ms</span>
+</div>
+<p>Now that we have an isolated project and a clean <code>src/</code> layout, what actually goes inside it? In the <a href="../25-12-04-python-academy-class-anatomy/">next module</a>, we start designing the financial domain objects themselves—building a typed option model layer by layer.</p>
 
 
-</section>
 </section>
 
 <a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->

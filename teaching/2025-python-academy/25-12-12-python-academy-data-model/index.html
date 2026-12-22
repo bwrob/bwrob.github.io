@@ -432,7 +432,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">December 11, 2026</p>
+        <p class="date-modified">December 22, 2026</p>
       </div>
     </div>
       
@@ -502,8 +502,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#the-goal-a-pythonic-portfolio" id="toc-the-goal-a-pythonic-portfolio" class="nav-link" data-scroll-target="#the-goal-a-pythonic-portfolio">The Goal: a Pythonic Portfolio</a></li>
+  <li><a href="#the-goal-a-pythonic-portfolio" id="toc-the-goal-a-pythonic-portfolio" class="nav-link active" data-scroll-target="#the-goal-a-pythonic-portfolio">The Goal: a Pythonic Portfolio</a></li>
   <li><a href="#the-initial-portfolio-class" id="toc-the-initial-portfolio-class" class="nav-link" data-scroll-target="#the-initial-portfolio-class">The Initial Portfolio Class</a></li>
   <li><a href="#emulating-a-collection" id="toc-emulating-a-collection" class="nav-link" data-scroll-target="#emulating-a-collection">Emulating a Collection</a></li>
   <li><a href="#membership-and-truthiness" id="toc-membership-and-truthiness" class="nav-link" data-scroll-target="#membership-and-truthiness">Membership and Truthiness</a></li>
@@ -527,12 +526,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Portfolio object plugged into Python built-ins like len and for</figcaption>
 </figure>
 </div>
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>Python’s built-in types just… work. <code>len()</code> for sizes, <code>[]</code> for lookups, <code>for</code> loops for iteration. It all feels consistent because it is.</p>
-<p>That consistency comes from the <strong>Python Data Model</strong>. By implementing a few “special methods” (you might know them as <em>dunder</em> methods, short for <strong>d</strong>ouble <strong>under</strong>score), you can make your own custom classes behave exactly like the built-ins.</p>
-<p>So what does <code>len()</code> actually call? And why can’t it call anything on <em>your</em> class? Let’s find out by building a <code>Portfolio</code> class that feels like a native part of the language.</p>
-</section>
+<p>Python’s built-in types feel consistent because they share a contract: <code>len()</code> asks for size, <code>[]</code> looks up items, and <code>for</code> drives iteration. That contract is the <strong>Python Data Model</strong>. Implement nine <em>dunder</em> (double underscore) methods, and your own classes work with the same syntax.</p>
+<p>So what does <code>len()</code> actually call? And why does it raise <code>TypeError</code> on the custom classes we built in the <a href="../25-12-04-python-academy-class-anatomy/">previous module</a>? Let’s find out by building a <code>Portfolio</code> class that behaves like a native collection.</p>
 <section id="the-goal-a-pythonic-portfolio" class="level2">
 <h2 class="anchored" data-anchor-id="the-goal-a-pythonic-portfolio">The Goal: a Pythonic Portfolio</h2>
 <p>We want a <code>Portfolio</code> class that stores a list of financial positions without a clunky interface like <code>portfolio.get_position_by_ticker("AAPL")</code>. We want the market-standard syntax:</p>
@@ -542,7 +537,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>for position in portfolio</code> to audit our holdings.</li>
 </ul>
 <p>Let’s start by defining a simple <code>Position</code> container. To keep our balance sheet clean, we’ll track the total USD value rather than quantity and price.</p>
-<div id="6b170c61" class="cell" data-execution_count="1">
+<div id="137d4b56" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
@@ -560,8 +555,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="the-initial-portfolio-class" class="level2">
 <h2 class="anchored" data-anchor-id="the-initial-portfolio-class">The Initial Portfolio Class</h2>
-<p>We start with a standard class definition. To index our strategy efficiently, we’ll store the positions in a dictionary keyed by their symbol. We name it <code>_contents</code> to signal it’s an internal implementation detail—a trade secret, if you will—encouraging users to access data through the public interface.</p>
-<div id="53edae3a" class="cell" data-execution_count="2">
+<p>We start with a standard class definition and store positions in a dictionary keyed by symbol. The leading underscore on <code>_contents</code> marks it as internal state (following Module 5), encouraging callers to go through the public interface:</p>
+<div id="63ce7eea" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">class</span> Portfolio:</span>
@@ -601,7 +596,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="emulating-a-collection" class="level2">
 <h2 class="anchored" data-anchor-id="emulating-a-collection">Emulating a Collection</h2>
 <p>Right now, if we try to gauge the size of our portfolio, it raises a <code>TypeError</code>.</p>
-<div id="4370e40a" class="cell" data-execution_count="3">
+<div id="78606d28" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="cf">try</span>:</span>
@@ -616,17 +611,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>To enable the <code>len()</code> function, we implement <code>__len__</code>.</p>
 <section id="length" class="level3">
 <h3 class="anchored" data-anchor-id="length">Length</h3>
-<div id="30b8bdea" class="cell" data-execution_count="4">
+<p>To add one method per cell without re-pasting the whole class, we subclass <code>Portfolio</code> onto itself below. The downloadable script at the end puts all nine methods in one flat class.</p>
+<div id="1dd93252" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="co"># Inheriting to add methods incrementally for this post</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-label="2"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
-<span id="cb6-3"><a href="#cb6-3" aria-label="3"></a>    <span class="kw">def</span> <span class="fu">__len__</span>(<span class="va">self</span>):</span>
-<span id="cb6-4"><a href="#cb6-4" aria-label="4"></a>        <span class="cf">return</span> <span class="bu">len</span>(<span class="va">self</span>._contents)</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
+<span id="cb6-2"><a href="#cb6-2" aria-label="2"></a>    <span class="kw">def</span> <span class="fu">__len__</span>(<span class="va">self</span>):</span>
+<span id="cb6-3"><a href="#cb6-3" aria-label="3"></a>        <span class="cf">return</span> <span class="bu">len</span>(<span class="va">self</span>._contents)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-label="4"></a></span>
 <span id="cb6-5"><a href="#cb6-5" aria-label="5"></a></span>
-<span id="cb6-6"><a href="#cb6-6" aria-label="6"></a></span>
-<span id="cb6-7"><a href="#cb6-7" aria-label="7"></a>p <span class="op">=</span> Portfolio(<span class="st">"Tech Fund"</span>, (<span class="st">"Alice"</span>, <span class="st">"Bob"</span>), [pos1, pos2])</span>
-<span id="cb6-8"><a href="#cb6-8" aria-label="8"></a><span class="bu">print</span>(<span class="ss">f"Portfolio size: </span><span class="sc">{</span><span class="bu">len</span>(p)<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb6-6"><a href="#cb6-6" aria-label="6"></a>p <span class="op">=</span> Portfolio(<span class="st">"Tech Fund"</span>, (<span class="st">"Alice"</span>, <span class="st">"Bob"</span>), [pos1, pos2])</span>
+<span id="cb6-7"><a href="#cb6-7" aria-label="7"></a><span class="bu">print</span>(<span class="ss">f"Portfolio size: </span><span class="sc">{</span><span class="bu">len</span>(p)<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Portfolio size: 2</code></pre>
@@ -637,7 +632,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="item-access" class="level3">
 <h3 class="anchored" data-anchor-id="item-access">Item Access</h3>
 <p>Instead of writing a custom <code>get_position()</code> helper, <code>__getitem__</code> allows instances to support Python’s standard square bracket indexing: <code>portfolio["AAPL"]</code>.</p>
-<div id="94ed75ca" class="cell" data-execution_count="5">
+<div id="4259a7f5" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -661,8 +656,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="enabling-iteration" class="level3">
 <h3 class="anchored" data-anchor-id="enabling-iteration">Enabling Iteration</h3>
-<p>Iterating through a collection is fundamental. Since we backed our portfolio with a dictionary, default iteration would just give us the keys (symbols). But when we loop through a portfolio, we usually want the assets themselves. We can dictate this behavior by implementing <code>__iter__</code>.</p>
-<div id="ac21cc05" class="cell" data-execution_count="6">
+<p>Back in Module 3, we saw that <code>for</code> loops drive the iterator protocol (<code>__iter__</code> and <code>__next__</code>). Because our portfolio wraps a dict, iterating over <code>_contents</code> directly would yield ticker strings instead of <code>Position</code> objects. Implementing <code>__iter__</code> gives us full control over traversal:</p>
+<div id="0a826ec7" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -689,7 +684,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="membership-and-truthiness">Membership and Truthiness</h2>
 <p>We can already check membership via <code>__iter__</code>, but that’s O(N). Since we have a dictionary underneath, <code>__contains__</code> gives us O(1) lookup.</p>
 <p>We also want to know if our portfolio is empty. By default, Python checks <code>len()</code>, but implementing <code>__bool__</code> allows us to be explicit about what constitutes a “truthy” portfolio.</p>
-<div id="413b92ad" class="cell" data-execution_count="7">
+<div id="b60db79a" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -725,7 +720,7 @@ Is empty_p truthy? False</code></pre>
 <h2 class="anchored" data-anchor-id="operator-overloading-combining-portfolios">Operator Overloading: Combining Portfolios</h2>
 <p>In Python, objects can be combined using operators. If we have two portfolios, it makes intuitive sense to “add” them together using <code>+</code>.</p>
 <p>We implement this via <code>__add__</code>. This is a consolidation rather than simple concatenation: we merge manager lists and sum overlapping asset positions.</p>
-<div id="c04b6606" class="cell" data-execution_count="8">
+<div id="3d27fa00" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -771,13 +766,13 @@ Merged AAPL: Position(symbol='AAPL', value_usd=23000.0)</code></pre>
 </section>
 <section id="string-representation-repr-vs.-str" class="level2">
 <h2 class="anchored" data-anchor-id="string-representation-repr-vs.-str">String Representation: repr vs.&nbsp;str</h2>
-<p>Finally, we need to decide how our portfolio presents itself to the world.</p>
+<p>Two dunder methods control how a portfolio prints:</p>
 <ul>
-<li><strong><code>__repr__</code> (The Private Ledger):</strong> Unambiguous, developer-focused. It should ideally allow you to recreate the object.</li>
-<li><strong><code>__str__</code> (The Public Face):</strong> Readable, user-focused. “What does this object represent to a human?”</li>
+<li><strong><code>__repr__</code> (for developers):</strong> Unambiguous and suited to logs and debuggers; ideally lets you reconstruct the object.</li>
+<li><strong><code>__str__</code> (for humans):</strong> Readable summary for terminal output and UIs.</li>
 </ul>
-<p>If <code>__str__</code> is not defined, Python falls back to <code>__repr__</code>. But we want a nice summary.</p>
-<div id="017214ae" class="cell" data-execution_count="9">
+<p>Without <code>__str__</code>, Python falls back to <code>__repr__</code>. Adding one serves both audiences:</p>
+<div id="3a9c7dce" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Portfolio):</span>
@@ -800,7 +795,7 @@ Repr: Portfolio(name='Tech Fund', managers=('Alice', 'Bob'), contents=[Position(
 <h2 class="anchored" data-anchor-id="architectural-takeaway">Architectural Takeaway</h2>
 <p>Count what we got for nine short methods. Because <code>Portfolio</code> is iterable, code we never wrote now works on it: <code>sorted(p, key=lambda pos: pos.value_usd)</code>, <code>max(p, key=...)</code>, <code>list(p)</code>, and <code>sum(pos.value_usd for pos in p)</code>. That’s the real payoff of the data model: you implement the protocol once, and the whole standard library comes along.</p>
 <p>One warning before you go dunder-crazy: only overload an operator when its meaning is obvious. <code>p1 + p2</code> merging portfolios reads naturally. <code>p1 * 2</code> meaning “double every position” or “duplicate the portfolio” is ambiguous, so write a named method instead.</p>
-<p>In the <a href="../25-12-18-python-academy-oop-basics/">next post</a>, we explore inheritance, composition, and protocols to model financial yield curves.</p>
+<p>In the <a href="../25-12-18-python-academy-oop-basics/">next module</a>, we step back from one class to design how multiple classes collaborate—comparing ABCs, mixins, composition, and <code>Protocol</code>s on a financial yield curve hierarchy.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">

@@ -461,7 +461,7 @@ window.Quarto = {
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">December 11, 2026</p>
+        <p class="date-modified">December 22, 2026</p>
       </div>
     </div>
       
@@ -535,9 +535,9 @@ window.Quarto = {
   <li><a href="#iterators-the-lazy-approach" id="toc-iterators-the-lazy-approach" class="nav-link" data-scroll-target="#iterators-the-lazy-approach">Iterators: the Lazy Approach</a></li>
   <li><a href="#generators-simplified-iterators" id="toc-generators-simplified-iterators" class="nav-link" data-scroll-target="#generators-simplified-iterators">Generators: Simplified Iterators</a></li>
   <li><a href="#memory-efficiency-in-action" id="toc-memory-efficiency-in-action" class="nav-link" data-scroll-target="#memory-efficiency-in-action">Memory Efficiency in Action</a></li>
-  <li><a href="#essential-iteration-tools-zip-sorted-enumerate" id="toc-essential-iteration-tools-zip-sorted-enumerate" class="nav-link" data-scroll-target="#essential-iteration-tools-zip-sorted-enumerate">Essential Iteration Tools: Zip, Sorted, enumerate</a></li>
+  <li><a href="#essential-iteration-tools-zip-sorted-enumerate" id="toc-essential-iteration-tools-zip-sorted-enumerate" class="nav-link" data-scroll-target="#essential-iteration-tools-zip-sorted-enumerate">Essential Iteration Tools: zip, sorted, enumerate</a></li>
   <li><a href="#production-recipes-itertools-in-quantitative-workflows" id="toc-production-recipes-itertools-in-quantitative-workflows" class="nav-link" data-scroll-target="#production-recipes-itertools-in-quantitative-workflows">Production Recipes: Itertools in Quantitative Workflows</a></li>
-  <li><a href="#conclusion" id="toc-conclusion" class="nav-link" data-scroll-target="#conclusion">Conclusion</a></li>
+  <li><a href="#when-to-stay-lazy-and-when-not-to" id="toc-when-to-stay-lazy-and-when-not-to" class="nav-link" data-scroll-target="#when-to-stay-lazy-and-when-not-to">When to Stay Lazy (And When Not To)</a></li>
   </ul>
 </nav>
     </div>
@@ -561,7 +561,7 @@ window.Quarto = {
 <section id="lists-vs.-tuples-the-eager-iterables" class="level2">
 <h2 class="anchored" data-anchor-id="lists-vs.-tuples-the-eager-iterables">Lists vs.&nbsp;Tuples: the Eager Iterables</h2>
 <p>Lists and tuples are eager sequences: Python allocates memory for every element the moment the container is constructed. When you create a list of a million numbers, Python allocates the entire contiguous block of pointer references immediately:</p>
-<div id="0b26c541" class="cell" data-execution_count="1">
+<div id="59a53e5e" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a>my_list <span class="op">=</span> [i <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1_000_000</span>)]</span>
@@ -587,7 +587,7 @@ window.Quarto = {
 <li><code>__next__()</code>: Returns the next item from the stream. When there are no more items, it raises a <code>StopIteration</code> exception.</li>
 </ul>
 <p>You can get an iterator from any iterable (like a list) using the <code>iter()</code> function.</p>
-<div id="a9466473" class="cell" data-execution_count="2">
+<div id="0f265711" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a>my_list <span class="op">=</span> [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]</span>
@@ -609,7 +609,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="generators-simplified-iterators">Generators: Simplified Iterators</h2>
 <p>Generators are a simpler way to create iterators. Instead of writing a class with <code>__iter__</code> and <code>__next__</code>, you write a function that uses <code>yield</code>.</p>
 <p>Here’s a simple generator that produces a sequence of numbers:</p>
-<div id="9fb0135f" class="cell" data-execution_count="3">
+<div id="4199b1c6" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="kw">def</span> number_generator(n):</span>
@@ -627,7 +627,7 @@ window.Quarto = {
 <h3 class="anchored" data-anchor-id="example-flattening-a-list-of-lists">Example: Flattening a List of Lists</h3>
 <p>Flattening a list of lists is a common task, and a generator handles large datasets without allocating a new flat list in memory.</p>
 <p>Imagine you have a list of trades, where each trade has a list of associated cashflows. You want to process all cashflows from all trades.</p>
-<div id="171e35d4" class="cell" data-execution_count="4">
+<div id="00a9e56d" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a>trades_cashflows <span class="op">=</span> [</span>
@@ -662,9 +662,8 @@ window.Quarto = {
 </section>
 <section id="memory-efficiency-in-action" class="level2">
 <h2 class="anchored" data-anchor-id="memory-efficiency-in-action">Memory Efficiency in Action</h2>
-<p>To make our memory analysis cleaner, we can define a decorator. This is a more Pythonic way to wrap functions with common boilerplate code, like starting and stopping <code>tracemalloc</code>.</p>
-<p>Let’s demonstrate the memory difference using a decorator with the standard library’s <code>tracemalloc</code> module. We’ll compare the memory usage of creating a list versus creating a generator.</p>
-<div id="bf2223e1" class="cell" data-execution_count="5">
+<p>Let’s use the decorator pattern from the <a href="../25-10-23-python-academy-functions-closures-decorators/">previous module</a> to wrap <code>tracemalloc</code> in <code>@profile_memory</code>, then compare building a million-element list against creating a generator:</p>
+<div id="7ef7bf7c" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="im">import</span> tracemalloc</span>
@@ -722,24 +721,24 @@ window.Quarto = {
 <div class="cell-output cell-output-stdout">
 <pre><code>Profiling memory for list creation...
 Function: create_list
-Current memory usage is 40.441263MB; Peak was 40.441303MB
+Current memory usage is 40.441231MB; Peak was 40.441271MB
 Profiling memory for generator creation...
 Function: create_generator
 Current memory usage is 0.000392MB; Peak was 0.000392MB
 Profiling memory for generator consumption...
 Function: consume_generator
-Current memory usage is 40.441240MB; Peak was 40.441240MB</code></pre>
+Current memory usage is 40.441272MB; Peak was 40.441272MB</code></pre>
 </div>
 </div>
 <p>Creating the generator barely allocates any memory. The cost only shows up when you consume it into a list.</p>
 </section>
 <section id="essential-iteration-tools-zip-sorted-enumerate" class="level2">
-<h2 class="anchored" data-anchor-id="essential-iteration-tools-zip-sorted-enumerate">Essential Iteration Tools: Zip, Sorted, enumerate</h2>
-<p>A few built-in functions that come up constantly:</p>
+<h2 class="anchored" data-anchor-id="essential-iteration-tools-zip-sorted-enumerate">Essential Iteration Tools: zip, sorted, enumerate</h2>
+<p>Three built-ins that cover most day-to-day loops without manual index bookkeeping:</p>
 <ul>
-<li><strong><code>enumerate(iterable, start=0)</code></strong>: When processing a series of cashflows, you might need to know the period number for each payment. <code>enumerate</code> is perfect for this.</li>
+<li><strong><code>enumerate(iterable, start=1)</code></strong> pairs each cashflow with its period number:</li>
 </ul>
-<div id="367d54e5" class="cell" data-execution_count="6">
+<div id="f4ad55e7" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a>cashflows <span class="op">=</span> [<span class="dv">100</span>, <span class="dv">100</span>, <span class="dv">100</span>, <span class="dv">1100</span>]  <span class="co"># Coupon payments and principal</span></span>
@@ -754,15 +753,15 @@ Period 4: Cashflow = 1100</code></pre>
 </div>
 </div>
 <ul>
-<li><strong><code>zip(*iterables)</code></strong>: Walks several streams side by side, one item from each per step. For example, you can pair trade dates with their corresponding notionals.</li>
+<li><strong><code>zip(*iterables, strict=True)</code></strong> walks several streams side by side. Pass <code>strict=True</code> in production code so mismatched lengths raise <code>ValueError</code> instead of silently truncating the longer stream:</li>
 </ul>
-<div id="d7b10a66" class="cell" data-execution_count="7">
+<div id="7ed001d9" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a>trade_dates <span class="op">=</span> [<span class="st">"2025-11-05"</span>, <span class="st">"2025-11-06"</span>, <span class="st">"2025-11-07"</span>]</span>
 <span id="cb11-2"><a href="#cb11-2" aria-label="2"></a>notionals <span class="op">=</span> [<span class="dv">1_000_000</span>, <span class="dv">2_500_000</span>, <span class="dv">500_000</span>]</span>
-<span id="cb11-3"><a href="#cb11-3" aria-label="3"></a><span class="cf">for</span> date, notional <span class="kw">in</span> <span class="bu">zip</span>(trade_dates, notionals):</span>
-<span id="cb11-4"><a href="#cb11-4" aria-label="4"></a>    <span class="bu">print</span>(<span class="ss">f"On </span><span class="sc">{</span>date<span class="sc">}</span><span class="ss">, we traded a notional of </span><span class="sc">{</span>notional<span class="sc">:,}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb11-3"><a href="#cb11-3" aria-label="3"></a><span class="cf">for</span> date_str, notional <span class="kw">in</span> <span class="bu">zip</span>(trade_dates, notionals, strict<span class="op">=</span><span class="va">True</span>):</span>
+<span id="cb11-4"><a href="#cb11-4" aria-label="4"></a>    <span class="bu">print</span>(<span class="ss">f"On </span><span class="sc">{</span>date_str<span class="sc">}</span><span class="ss">, we traded a notional of </span><span class="sc">{</span>notional<span class="sc">:,}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>On 2025-11-05, we traded a notional of 1,000,000
@@ -771,9 +770,9 @@ On 2025-11-07, we traded a notional of 500,000</code></pre>
 </div>
 </div>
 <ul>
-<li><strong><code>sorted(iterable, key=None, reverse=False)</code></strong>: Sorting is a common task. You might want to sort a list of trades by maturity date or notional.</li>
+<li><strong><code>sorted(iterable, key=None, reverse=False)</code></strong> orders arbitrary objects by a key function, like sorting trades by maturity date:</li>
 </ul>
-<div id="5f1ee81f" class="cell" data-execution_count="8">
+<div id="dcce6b9d" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-label="1"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
@@ -812,7 +811,7 @@ Trade(trade_id='T3', maturity=datetime.date(2027, 12, 31), notional=15000000)</c
 <li><p><strong><code>itertools.chain(*iterables)</code> and <code>itertools.chain.from_iterable(iterable)</code></strong>: Often you need to process items from several sequences in a row. <code>chain</code> lets you treat them as one continuous stream without merging them in memory. A great example is pricing a fixed-to-float swap leg, where initial coupon payments are fixed, and later ones are floating.</p>
 <p><code>chain.from_iterable</code> is a useful variant that takes one iterable of iterables.</p></li>
 </ul>
-<div id="53c0cc24" class="cell" data-execution_count="9">
+<div id="6e5cd3fd" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-label="1"></a><span class="im">import</span> itertools</span>
@@ -836,13 +835,13 @@ Trade(trade_id='T3', maturity=datetime.date(2027, 12, 31), notional=15000000)</c
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Full cashflow stream for the leg:
-50.00 50.00 50.00 50.00 45.38 46.30 50.15 47.88 54.03 52.13 </code></pre>
+50.00 50.00 50.00 50.00 50.23 45.89 45.33 49.78 48.28 54.96 </code></pre>
 </div>
 </div>
 <ul>
 <li><strong><code>itertools.accumulate(iterable[, func])</code></strong>: This is ideal for calculating cumulative sums or running products. A common use case is to calculate the cumulative P&amp;L of a trading strategy.</li>
 </ul>
-<div id="fc493c84" class="cell" data-execution_count="10">
+<div id="fdd01713" class="cell" data-execution_count="10">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-label="1"></a><span class="im">import</span> itertools</span>
@@ -857,7 +856,7 @@ Trade(trade_id='T3', maturity=datetime.date(2027, 12, 31), notional=15000000)</c
 </div>
 </div>
 <p><code>accumulate</code> can also model recurrence relations, like the amortization of a loan. Let’s calculate the outstanding balance of a fixed-payment annuity until it’s paid off.</p>
-<div id="3c2325da" class="cell" data-execution_count="11">
+<div id="1ed46c1a" class="cell" data-execution_count="11">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-label="1"></a><span class="im">import</span> itertools</span>
@@ -882,48 +881,44 @@ Trade(trade_id='T3', maturity=datetime.date(2027, 12, 31), notional=15000000)</c
 <span id="cb19-20"><a href="#cb19-20" aria-label="20"></a>    initial<span class="op">=</span>initial_notional,</span>
 <span id="cb19-21"><a href="#cb19-21" aria-label="21"></a>)</span>
 <span id="cb19-22"><a href="#cb19-22" aria-label="22"></a></span>
-<span id="cb19-23"><a href="#cb19-23" aria-label="23"></a><span class="co"># We can use takewhile to iterate until the loan is paid off (balance &gt; 0)</span></span>
-<span id="cb19-24"><a href="#cb19-24" aria-label="24"></a><span class="co"># The +1 is to see the final payment that brings the balance to &lt;= 0</span></span>
-<span id="cb19-25"><a href="#cb19-25" aria-label="25"></a>amortization_schedule <span class="op">=</span> itertools.takewhile(</span>
-<span id="cb19-26"><a href="#cb19-26" aria-label="26"></a>    <span class="kw">lambda</span> balance: balance <span class="op">&gt;</span> <span class="dv">0</span>, balances</span>
-<span id="cb19-27"><a href="#cb19-27" aria-label="27"></a>)</span>
-<span id="cb19-28"><a href="#cb19-28" aria-label="28"></a></span>
-<span id="cb19-29"><a href="#cb19-29" aria-label="29"></a><span class="cf">for</span> i, balance <span class="kw">in</span> <span class="bu">enumerate</span>(amortization_schedule):</span>
-<span id="cb19-30"><a href="#cb19-30" aria-label="30"></a>    <span class="bu">print</span>(<span class="ss">f"Month          </span><span class="sc">{</span>i <span class="op">+</span> <span class="dv">1</span><span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>balance<span class="sc">:,.2f}</span><span class="ss">"</span>)</span>
-<span id="cb19-31"><a href="#cb19-31" aria-label="31"></a></span>
-<span id="cb19-32"><a href="#cb19-32" aria-label="32"></a><span class="co"># Note: A proper amortization schedule would have a final smaller payment.</span></span>
-<span id="cb19-33"><a href="#cb19-33" aria-label="33"></a><span class="co"># This example is to demonstrate the power of itertools.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb19-23"><a href="#cb19-23" aria-label="23"></a><span class="co"># Stop once the balance hits zero or below</span></span>
+<span id="cb19-24"><a href="#cb19-24" aria-label="24"></a>amortization_schedule <span class="op">=</span> itertools.takewhile(</span>
+<span id="cb19-25"><a href="#cb19-25" aria-label="25"></a>    <span class="kw">lambda</span> balance: balance <span class="op">&gt;</span> <span class="dv">0</span>, balances</span>
+<span id="cb19-26"><a href="#cb19-26" aria-label="26"></a>)</span>
+<span id="cb19-27"><a href="#cb19-27" aria-label="27"></a></span>
+<span id="cb19-28"><a href="#cb19-28" aria-label="28"></a><span class="cf">for</span> month, balance <span class="kw">in</span> <span class="bu">enumerate</span>(amortization_schedule):</span>
+<span id="cb19-29"><a href="#cb19-29" aria-label="29"></a>    <span class="bu">print</span>(<span class="ss">f"Month </span><span class="sc">{</span>month<span class="sc">:2d}</span><span class="ss">: </span><span class="sc">{</span>balance<span class="sc">:,.2f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
-<pre><code>Month          1: 1,000.00
-Month          2: 960.00
-Month          3: 919.60
-Month          4: 878.80
-Month          5: 837.58
-Month          6: 795.96
-Month          7: 753.92
-Month          8: 711.46
-Month          9: 668.57
-Month          10: 625.26
-Month          11: 581.51
-Month          12: 537.33
-Month          13: 492.70
-Month          14: 447.63
-Month          15: 402.10
-Month          16: 356.12
-Month          17: 309.69
-Month          18: 262.78
-Month          19: 215.41
-Month          20: 167.56
-Month          21: 119.24
-Month          22: 70.43
-Month          23: 21.14</code></pre>
+<pre><code>Month  0: 1,000.00
+Month  1: 960.00
+Month  2: 919.60
+Month  3: 878.80
+Month  4: 837.58
+Month  5: 795.96
+Month  6: 753.92
+Month  7: 711.46
+Month  8: 668.57
+Month  9: 625.26
+Month 10: 581.51
+Month 11: 537.33
+Month 12: 492.70
+Month 13: 447.63
+Month 14: 402.10
+Month 15: 356.12
+Month 16: 309.69
+Month 17: 262.78
+Month 18: 215.41
+Month 19: 167.56
+Month 20: 119.24
+Month 21: 70.43
+Month 22: 21.14</code></pre>
 </div>
 </div>
 <ul>
 <li><strong><code>itertools.pairwise(iterable)</code></strong>: Yields overlapping pairs of consecutive items, <code>(a, b), (b, c), ...</code>. That matches accrual periods between dates, such as year fractions for a swap leg.</li>
 </ul>
-<div id="62ea83b5" class="cell" data-execution_count="12">
+<div id="22a3bf4f" class="cell" data-execution_count="12">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-label="1"></a><span class="im">import</span> itertools</span>
@@ -948,7 +943,7 @@ Period: 2025-07-15 to 2026-01-15, Year Fraction: 0.5038</code></pre>
 <ul>
 <li><strong><code>itertools.cycle(iterable)</code></strong>: Repeats a sequence indefinitely. This can be used to cycle through a set of risk scenarios or apply a repeating pattern of market data shocks.</li>
 </ul>
-<div id="313b1a17" class="cell" data-execution_count="13">
+<div id="bf79e024" class="cell" data-execution_count="13">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-label="1"></a><span class="im">import</span> itertools</span>
@@ -966,10 +961,10 @@ Running scenario: Rate Up</code></pre>
 </div>
 </div>
 </section>
-<section id="conclusion" class="level2">
-<h2 class="anchored" data-anchor-id="conclusion">Conclusion</h2>
-<p>Back to the 50 GB tick file: the fix is a one-character change, swapping <code>[parse_tick(line) for line in file]</code> for <code>(parse_tick(line) for line in file)</code>. A generator can be consumed only once, and functions like <code>len()</code> or slicing won’t work on it. When you need random access or multiple passes, materialize a list deliberately, and only of the slice you need.</p>
-<p>The iterator protocol (<code>__iter__</code> and <code>__next__</code>) we covered here is actually our first taste of Python’s data model, a topic we’ll dig into after covering <a href="../25-12-04-python-academy-class-anatomy/">class anatomy</a>.</p>
+<section id="when-to-stay-lazy-and-when-not-to" class="level2">
+<h2 class="anchored" data-anchor-id="when-to-stay-lazy-and-when-not-to">When to Stay Lazy (And When Not To)</h2>
+<p>Back to the 50 GB tick file: the fix is a one-character change, swapping <code>[parse_tick(line) for line in file]</code> for <code>(parse_tick(line) for line in file)</code>. A generator can be consumed once, and functions like <code>len()</code> or slicing won’t work on it. When you need random access or multiple passes, materialize a list deliberately—and only for the slice you need.</p>
+<p>We’ll come back to <code>__iter__</code> and <code>__next__</code> in Module 6 when we wire full container protocols onto custom classes. First, though, our scripts are starting to rely on third-party packages like <code>rich</code> and <code>perfplot</code>. Before we build multi-class pricing libraries, let’s lock down how we isolate environments, share standalone scripts, and package projects in the <a href="../25-11-27-python-academy-environment-management/">next module</a>.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">

@@ -432,7 +432,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Modified</div>
       <div class="quarto-title-meta-contents">
-        <p class="date-modified">December 11, 2026</p>
+        <p class="date-modified">December 22, 2026</p>
       </div>
     </div>
       
@@ -502,8 +502,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#starting-simple-the-empty-class" id="toc-starting-simple-the-empty-class" class="nav-link" data-scroll-target="#starting-simple-the-empty-class">Starting Simple: the Empty Class</a></li>
+  <li><a href="#starting-simple-the-empty-class" id="toc-starting-simple-the-empty-class" class="nav-link active" data-scroll-target="#starting-simple-the-empty-class">Starting Simple: the Empty Class</a></li>
   <li><a href="#enforcing-structure-the-initializer" id="toc-enforcing-structure-the-initializer" class="nav-link" data-scroll-target="#enforcing-structure-the-initializer">Enforcing Structure: the Initializer</a></li>
   <li><a href="#class-attributes-vs.-instance-attributes" id="toc-class-attributes-vs.-instance-attributes" class="nav-link" data-scroll-target="#class-attributes-vs.-instance-attributes">Class Attributes vs.&nbsp;Instance Attributes</a></li>
   <li><a href="#the-three-method-types-an-overview" id="toc-the-three-method-types-an-overview" class="nav-link" data-scroll-target="#the-three-method-types-an-overview">The Three Method Types: an Overview</a></li>
@@ -511,7 +510,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#access-control-private-vs.-protected" id="toc-access-control-private-vs.-protected" class="nav-link" data-scroll-target="#access-control-private-vs.-protected">Access Control: Private vs.&nbsp;Protected</a></li>
   <li><a href="#memory-optimization-slots" id="toc-memory-optimization-slots" class="nav-link" data-scroll-target="#memory-optimization-slots">Memory Optimization: Slots</a></li>
   <li><a href="#modern-python-data-classes" id="toc-modern-python-data-classes" class="nav-link" data-scroll-target="#modern-python-data-classes">Modern Python: Data Classes</a></li>
-  <li><a href="#conclusion" id="toc-conclusion" class="nav-link" data-scroll-target="#conclusion">Conclusion</a></li>
+  <li><a href="#choosing-the-right-class-shape" id="toc-choosing-the-right-class-shape" class="nav-link" data-scroll-target="#choosing-the-right-class-shape">Choosing the Right Class Shape</a></li>
   </ul>
 </nav>
     </div>
@@ -529,15 +528,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>Python class blueprint broken into its parts</figcaption>
 </figure>
 </div>
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>In the quant world, we’re always dealing with things that have both data and behavior. Think about an option: it has properties like a strike price and an expiry date, but it also <em>does</em> stuff, like calculating its own payoff or theoretical price. Object-Oriented Programming (OOP) is just a fancy way of saying we’re going to bundle all that related info and logic into one tidy package called a class.</p>
+<p>Our <code>uv</code> project layout from the <a href="../25-11-27-python-academy-environment-management/">previous module</a> is ready. Now we need domain models to put inside it. In finance, those models pair state with behavior: an option has a strike price and an expiry date, and it also computes its payoff or theoretical value. A class bundles that data and logic in one place.</p>
 <p>We’ll start from an empty shell and add one layer at a time until it becomes a typed option model with validated attributes. At each step, ask: what does this layer protect us from?</p>
-</section>
 <section id="starting-simple-the-empty-class" class="level2">
 <h2 class="anchored" data-anchor-id="starting-simple-the-empty-class">Starting Simple: the Empty Class</h2>
 <p>Python’s dynamic nature allows for flexibility that can be surprising if you are coming from statically typed languages like C++ or Java. The most minimal class definition in Python is simply an empty block.</p>
-<div id="4f1d0a9b" class="cell" data-execution_count="1">
+<div id="345aba13" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">class</span> Option:</span>
@@ -545,7 +541,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </details>
 </div>
 <p>This <code>Option</code> class might seem useless, but Python allows us to attach attributes to instances dynamically—a practice sometimes called “monkey patching” in broader contexts.</p>
-<div id="963a82cc" class="cell" data-execution_count="2">
+<div id="35d2e4d2" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="co"># Create an instance</span></span>
@@ -568,7 +564,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="enforcing-structure-the-initializer">Enforcing Structure: the Initializer</h2>
 <p>To fix this, we use the <code>__init__</code> method. It acts as your “initializer” (sometimes called a constructor). It runs the second an object is created, making sure every instance starts off with the right data in the right place.</p>
 <p>Here’s how we can define a <code>EuropeanOption</code> class with a proper setup.</p>
-<div id="eb1d7043" class="cell" data-execution_count="3">
+<div id="1ce18e1d" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -585,11 +581,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <section id="how-self-works" class="level3">
 <h3 class="anchored" data-anchor-id="how-self-works">How self Works</h3>
-<p>If you’ve looked at Python code before, you’ve seen <code>self</code> everywhere. It is simply an explicit reference to the specific instance currently executing the method:</p>
+<p><code>self</code> is the explicit reference to the instance currently running the method:</p>
 <ul>
-<li><strong>What it is:</strong> <code>self</code> represents the “me” of the object. It’s how the object talks to its own data and methods.</li>
-<li><strong>The Magic:</strong> When you call a method like <code>my_option.payoff()</code>, Python secretly passes <code>my_option</code> as the first argument. So, <code>my_option.payoff()</code> is really just <code>EuropeanOption.payoff(my_option)</code> under the hood.</li>
-<li><strong>Scope:</strong> When you attach a variable to <code>self</code> (like <code>self.strike</code>), it becomes an “instance attribute.” That means it belongs to that specific object and sticks around as long as the object exists. If you just define a variable in a method <em>without</em> <code>self</code>, it’s just a temporary local variable that disappears once the method is done.</li>
+<li><strong>What it is:</strong> <code>self</code> points to the object itself, giving methods access to that instance’s data and sibling methods.</li>
+<li><strong>How Python passes it:</strong> When you call <code>my_option.payoff(110)</code>, Python translates that to <code>EuropeanOption.payoff(my_option, 110)</code> under the hood.</li>
+<li><strong>Scope:</strong> Assigning to <code>self.strike</code> stores an instance attribute that lives as long as the object does. A plain variable without <code>self</code> is local to the method and vanishes when the method returns.</li>
 </ul>
 <p>By adding type hints (<code>: float</code>, <code>: str</code>), we document what kind of data we expect for other developers and our future selves.</p>
 </section>
@@ -598,7 +594,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="class-attributes-vs.-instance-attributes">Class Attributes vs.&nbsp;Instance Attributes</h2>
 <p>The attributes <code>strike</code>, <code>expiry</code>, and <code>option_type</code> are <strong>instance attributes</strong>. They belong to a specific instance: mutating one option’s strike does not affect another’s.</p>
 <p>Sometimes, however, we need to share data across <em>all</em> instances of a class. These are <strong>class attributes</strong>, defined directly in the class body.</p>
-<div id="18d5d9fa" class="cell" data-execution_count="4">
+<div id="1a918f71" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -667,7 +663,7 @@ Option 2 contract size: 100</code></pre>
 <section id="instance-methods" class="level3">
 <h3 class="anchored" data-anchor-id="instance-methods">Instance Methods</h3>
 <p><strong>Instance methods</strong> are the default — functions defined inside a class that operate on a specific instance via <code>self</code>.</p>
-<div id="b563bf05" class="cell" data-execution_count="5">
+<div id="786a6aa9" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -693,12 +689,13 @@ Option 2 contract size: 100</code></pre>
 Spot 90, Call Payoff: 0.0</code></pre>
 </div>
 </div>
+<p>Notice the <code>@</code> decorator syntax returning from Module 2—<code>@classmethod</code>, <code>@staticmethod</code>, <code>@property</code>, and <code>@dataclass</code> all transform a method or class at definition time.</p>
 </section>
 <section id="class-methods" class="level3">
 <h3 class="anchored" data-anchor-id="class-methods">Class Methods</h3>
 <p>Sometimes we need a method that operates on the class itself rather than a specific instance. These are <strong>class methods</strong>, receiving the class (<code>cls</code>) as their first argument instead of <code>self</code>. They are marked with the <code>@classmethod</code> decorator.</p>
 <p>A common use case for class methods is creating <strong>factory methods</strong>—alternative ways to instantiate the class.</p>
-<div id="e567b51b" class="cell" data-execution_count="6">
+<div id="5be05068" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -753,26 +750,36 @@ Default option type after change: Put</code></pre>
 <h3 class="anchored" data-anchor-id="static-methods">Static Methods</h3>
 <p>A <strong>static method</strong> behaves like a regular function but lives within the class’s namespace. It doesn’t receive <code>self</code> or <code>cls</code> automatically. We use the <code>@staticmethod</code> decorator for utility functions that are logically related to the class but don’t need access to the class or instance state.</p>
 <p>For an option class, a static method might implement a pricing formula component that is purely mathematical.</p>
-<div id="012a6882" class="cell" data-execution_count="7">
+<div id="7bb12db8" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a><span class="im">import</span> math</span>
 <span id="cb11-2"><a href="#cb11-2" aria-label="2"></a></span>
 <span id="cb11-3"><a href="#cb11-3" aria-label="3"></a></span>
 <span id="cb11-4"><a href="#cb11-4" aria-label="4"></a><span class="kw">class</span> EuropeanOption:</span>
-<span id="cb11-5"><a href="#cb11-5" aria-label="5"></a>    <span class="co"># ... (previous methods) ...</span></span>
-<span id="cb11-6"><a href="#cb11-6" aria-label="6"></a></span>
-<span id="cb11-7"><a href="#cb11-7" aria-label="7"></a>    <span class="at">@staticmethod</span></span>
-<span id="cb11-8"><a href="#cb11-8" aria-label="8"></a>    <span class="kw">def</span> d1(S, K, T, r, sigma):</span>
-<span id="cb11-9"><a href="#cb11-9" aria-label="9"></a>        <span class="co">"""Calculates d1 term for Black-Scholes."""</span></span>
-<span id="cb11-10"><a href="#cb11-10" aria-label="10"></a>        <span class="cf">return</span> (math.log(S <span class="op">/</span> K) <span class="op">+</span> (r <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> sigma<span class="op">**</span><span class="dv">2</span>) <span class="op">*</span> T) <span class="op">/</span> (</span>
-<span id="cb11-11"><a href="#cb11-11" aria-label="11"></a>            sigma <span class="op">*</span> math.sqrt(T)</span>
-<span id="cb11-12"><a href="#cb11-12" aria-label="12"></a>        )</span>
-<span id="cb11-13"><a href="#cb11-13" aria-label="13"></a></span>
-<span id="cb11-14"><a href="#cb11-14" aria-label="14"></a></span>
-<span id="cb11-15"><a href="#cb11-15" aria-label="15"></a><span class="co"># We can call it without an instance</span></span>
-<span id="cb11-16"><a href="#cb11-16" aria-label="16"></a>d1_val <span class="op">=</span> EuropeanOption.d1(S<span class="op">=</span><span class="dv">100</span>, K<span class="op">=</span><span class="dv">100</span>, T<span class="op">=</span><span class="dv">1</span>, r<span class="op">=</span><span class="fl">0.05</span>, sigma<span class="op">=</span><span class="fl">0.2</span>)</span>
-<span id="cb11-17"><a href="#cb11-17" aria-label="17"></a><span class="bu">print</span>(<span class="ss">f"d1 value: </span><span class="sc">{</span>d1_val<span class="sc">:.4f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb11-5"><a href="#cb11-5" aria-label="5"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, strike: <span class="bu">float</span>, option_type: <span class="bu">str</span>):</span>
+<span id="cb11-6"><a href="#cb11-6" aria-label="6"></a>        <span class="va">self</span>.strike <span class="op">=</span> strike</span>
+<span id="cb11-7"><a href="#cb11-7" aria-label="7"></a>        <span class="va">self</span>.option_type <span class="op">=</span> option_type</span>
+<span id="cb11-8"><a href="#cb11-8" aria-label="8"></a></span>
+<span id="cb11-9"><a href="#cb11-9" aria-label="9"></a>    <span class="at">@staticmethod</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-label="10"></a>    <span class="kw">def</span> d1(</span>
+<span id="cb11-11"><a href="#cb11-11" aria-label="11"></a>        spot: <span class="bu">float</span>,</span>
+<span id="cb11-12"><a href="#cb11-12" aria-label="12"></a>        strike: <span class="bu">float</span>,</span>
+<span id="cb11-13"><a href="#cb11-13" aria-label="13"></a>        time_to_expiry: <span class="bu">float</span>,</span>
+<span id="cb11-14"><a href="#cb11-14" aria-label="14"></a>        rate: <span class="bu">float</span>,</span>
+<span id="cb11-15"><a href="#cb11-15" aria-label="15"></a>        vol: <span class="bu">float</span>,</span>
+<span id="cb11-16"><a href="#cb11-16" aria-label="16"></a>    ) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb11-17"><a href="#cb11-17" aria-label="17"></a>        <span class="co">"""Calculate the d1 term for Black-Scholes."""</span></span>
+<span id="cb11-18"><a href="#cb11-18" aria-label="18"></a>        <span class="cf">return</span> (</span>
+<span id="cb11-19"><a href="#cb11-19" aria-label="19"></a>            math.log(spot <span class="op">/</span> strike) <span class="op">+</span> (rate <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> vol<span class="op">**</span><span class="dv">2</span>) <span class="op">*</span> time_to_expiry</span>
+<span id="cb11-20"><a href="#cb11-20" aria-label="20"></a>        ) <span class="op">/</span> (vol <span class="op">*</span> math.sqrt(time_to_expiry))</span>
+<span id="cb11-21"><a href="#cb11-21" aria-label="21"></a></span>
+<span id="cb11-22"><a href="#cb11-22" aria-label="22"></a></span>
+<span id="cb11-23"><a href="#cb11-23" aria-label="23"></a><span class="co"># Callable directly on the class without an instance</span></span>
+<span id="cb11-24"><a href="#cb11-24" aria-label="24"></a>d1_val <span class="op">=</span> EuropeanOption.d1(</span>
+<span id="cb11-25"><a href="#cb11-25" aria-label="25"></a>    spot<span class="op">=</span><span class="dv">100</span>, strike<span class="op">=</span><span class="dv">100</span>, time_to_expiry<span class="op">=</span><span class="dv">1</span>, rate<span class="op">=</span><span class="fl">0.05</span>, vol<span class="op">=</span><span class="fl">0.2</span></span>
+<span id="cb11-26"><a href="#cb11-26" aria-label="26"></a>)</span>
+<span id="cb11-27"><a href="#cb11-27" aria-label="27"></a><span class="bu">print</span>(<span class="ss">f"d1 value: </span><span class="sc">{</span>d1_val<span class="sc">:.4f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>d1 value: 0.3500</code></pre>
@@ -786,7 +793,7 @@ Default option type after change: Put</code></pre>
 <p>If you were writing Java, you might write defensive boilerplate on day one: <code>getStrike()</code> and <code>setStrike()</code>. But in Python, we favor clean, direct attribute access: <code>option.strike</code>.</p>
 <p>What happens when your team has thousands of lines accessing <code>option.strike</code>, and sudden corrupt upstream data forces you to validate inputs? Do you rewrite every caller to invoke a getter function?</p>
 <p>This is where <code>@property</code> earns its keep. It allows an attribute to be backed by getter and setter validation functions without changing the public interface syntax:</p>
-<div id="996991ae" class="cell" data-execution_count="8">
+<div id="af4ca3a4" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -823,7 +830,7 @@ Error caught: Strike price cannot be negative.</code></pre>
 <section id="access-control-private-vs.-protected" class="level2">
 <h2 class="anchored" data-anchor-id="access-control-private-vs.-protected">Access Control: Private vs.&nbsp;Protected</h2>
 <p>Python does not enforce strict <code>private</code> or <code>protected</code> keywords. Instead, it relies on naming conventions:</p>
-<div id="bf705480" class="cell" data-execution_count="9">
+<div id="5cd50821" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-9"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-9-1"><a href="#annotated-cell-9-1" aria-label="1"></a><span class="kw">class</span> EuropeanOption:</span>
@@ -873,7 +880,7 @@ BS</code></pre>
 <h2 class="anchored" data-anchor-id="memory-optimization-slots">Memory Optimization: Slots</h2>
 <p>Standard Python objects store their attributes in a dictionary (<code>__dict__</code>), which allows for the dynamic behavior we saw earlier. However, dictionaries come with memory overhead.</p>
 <p>If you are running a Monte Carlo simulation with millions of paths, this overhead can become a bottleneck. <code>__slots__</code> tells Python to reserve space for <em>only</em> a specific set of attributes, removing the dynamic dictionary and saving memory.</p>
-<div id="18b371a0" class="cell" data-execution_count="10">
+<div id="69df9e12" class="cell" data-execution_count="10">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-label="1"></a><span class="im">import</span> sys</span>
@@ -919,7 +926,7 @@ Slotted Option Size:  ~48 bytes</code></pre>
 <section id="modern-python-data-classes" class="level2">
 <h2 class="anchored" data-anchor-id="modern-python-data-classes">Modern Python: Data Classes</h2>
 <p>Since Python 3.7, there is an even easier way to create classes that primarily store data. The <code>@dataclass</code> decorator automatically generates <code>__init__</code>, <code>__repr__</code>, <code>__eq__</code>, and other special methods for you, reducing boilerplate.</p>
-<div id="27bd8982" class="cell" data-execution_count="11">
+<div id="7b09a72a" class="cell" data-execution_count="11">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-label="1"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
@@ -942,19 +949,10 @@ Slotted Option Size:  ~48 bytes</code></pre>
 </div>
 <p>Data classes are perfect for data transfer objects (DTOs) or when you simply need a structured container for information without complex initialization logic. They play very well with modern type checkers and IDEs. And since Python 3.10, <code>@dataclass(slots=True)</code> gives you the <code>__slots__</code> memory savings from the previous section without writing them by hand.</p>
 </section>
-<section id="conclusion" class="level2">
-<h2 class="anchored" data-anchor-id="conclusion">Conclusion</h2>
-<p>We’ve gone from a chaotic, empty class to a structured, efficient unit that’s ready for some serious quant work. Here’s the quick checklist:</p>
-<ul>
-<li><strong><code>__init__</code></strong> is your safety net—use it to make sure your objects start off right.</li>
-<li><strong>Instance vs.&nbsp;Class Attributes:</strong> Know when data belongs to one object and when it’s shared by everyone.</li>
-<li><strong>Method Types:</strong> Use Instance methods for most things, Class methods for “factory” setups, and Static methods for pure utility.</li>
-<li><strong><code>@property</code></strong> is your best friend for adding validation without making your code ugly.</li>
-<li><strong>Access Control:</strong> Use <code>_</code> to signal “internal use only” and <code>__</code> when you really want to avoid naming collisions.</li>
-<li><strong><code>__slots__</code></strong> is a great “break in case of emergency” tool for saving memory in massive simulations.</li>
-<li><strong>Data Classes</strong> are the modern, low-boilerplate way to build classes that just store info.</li>
-</ul>
-<p>With these building blocks in place, the <a href="../25-12-12-python-academy-data-model/">next lesson</a> covers Python’s data model — the dunder methods that make custom classes behave like native types.</p>
+<section id="choosing-the-right-class-shape" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-the-right-class-shape">Choosing the Right Class Shape</h2>
+<p>Default to <code>@dataclass(slots=True)</code> for pure data records like trades, quotes, or market ticks: you get <code>__init__</code>, <code>__repr__</code>, <code>__eq__</code>, and slotted memory savings with almost no boilerplate. Use a custom <code>__init__</code> and <code>@property</code> when invariants—like rejecting negative strikes or volatilities—must hold on every assignment. Keep one leading underscore (<code>_</code>) as your default convention for internal state, and save <code>__</code> for rare cases where subclass attribute collisions happen in practice.</p>
+<p>A validated <code>EuropeanOption</code> or <code>Position</code> is a solid building block. In the <a href="../25-12-12-python-academy-data-model/">next module</a>, we group positions into a <code>Portfolio</code> and wire it into Python’s data model—the dunder methods that make custom classes work with <code>len()</code>, <code>[]</code>, <code>for</code>, <code>in</code>, and <code>+</code>.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
