@@ -1,0 +1,689 @@
+---
+categories: [Dev Env]
+date: "2026-12-22"
+date-modified: "2026-12-22"
+description: "A practical Git reference for branch cleanup, authentication, commit recovery, configuration, and everyday repository maintenance."
+draft: false
+format-links: [html]
+image: cover.webp
+title: "Git Cheatsheet: Everyday Commands I Keep Googling"
+toc-depth: 2
+---
+
+![A branching Git graph beside a dark terminal](cover.webp){width="98%"
+fig-align="center" .nolightbox}
+
+Run these Bash snippets from the repository root. Swap in your branch names, paths and
+commit hashes. I use `origin` for the remote and `main` for the default branch.
+
+## Configuration
+
+Use `--global` for your account or `--local` for this repository.
+
+### Open Git Config
+
+```bash
+git config --global --edit
+```
+
+```bash
+git config --local --edit
+```
+
+Open once in VS Code or Neovim.
+
+```bash
+GIT_EDITOR="code --wait" git config --global --edit
+```
+
+```bash
+GIT_EDITOR=nvim git config --global --edit
+```
+
+Make VS Code the default Git editor.
+
+```bash
+git config --global core.editor "code --wait"
+```
+
+Find where a setting came from.
+
+```bash
+git config --list --show-origin
+```
+
+### Useful Defaults
+
+```bash
+git config --global push.autoSetupRemote true
+git config --global pull.ff only
+git config --global fetch.prune true
+```
+
+- `push.autoSetupRemote` sets up tracking on the first push (Git 2.37+).
+- `pull.ff only` refuses to pull when histories diverge.
+- `fetch.prune` removes stale remote-tracking references.
+
+See all options in the [Git config reference](https://git-scm.com/docs/git-config).
+
+## Branches and Remotes
+
+Check your current branch with `git branch --show-current` before modifying it.
+
+### Switch to a Remote Branch
+
+```bash
+git fetch && git switch feature
+```
+
+If `feature` exists only on one remote and you have no local branch by that name,
+Git creates it and sets up tracking. You can also pick a remote explicitly.
+
+```bash
+git switch --track origin/feature
+```
+
+Prefer `origin` when several remotes have the same branch name.
+
+```bash
+git config --global checkout.defaultRemote origin
+```
+
+### Delete All Local Branches Except Main
+
+Preview the names first.
+
+```bash
+git branch --format='%(refname:lstrip=2)' | grep -vx main
+```
+
+On GNU/Linux, switch to `main` and delete branches that pass Git's merge check.
+
+```bash
+git switch main &&
+  git branch --format='%(refname:lstrip=2)' | grep -vx main |
+  xargs -r -d '\n' git branch -d --
+```
+
+`-d` checks each branch against its upstream, or against `main` if it has no
+upstream. `-D` skips that check. Git keeps branches in use by other worktrees.
+
+### Rename a Branch
+
+```bash
+git branch -m old-name new-name
+```
+
+Push the new name. Check open pull requests before deleting the old remote branch.
+
+```bash
+git push -u origin new-name
+```
+
+```bash
+git push origin --delete old-name
+```
+
+### Merge Main into Your Branch
+
+Start on your feature branch with a clean working tree.
+
+```bash
+git fetch origin && git merge origin/main
+```
+
+Or replay your commits on top of the latest main.
+
+```bash
+git fetch origin && git rebase origin/main
+```
+
+Prefer merging on shared branches since rebasing rewrites commit history.
+
+### Get a File from Another Branch
+
+```bash
+git checkout other-branch -- ./file
+```
+
+That overwrites and stages the file. To update only the working copy, use `restore`.
+
+```bash
+git restore --source=other-branch -- ./file
+```
+
+### Reset a Local Branch to the Remote
+
+**This discards tracked edits and removes local-only commits from the current branch.**
+Check the upstream with `git status -sb` first.
+
+```bash
+git fetch && git reset --hard '@{upstream}'
+```
+
+## Authentication
+
+Check the remote protocol with `git remote -v`.
+
+### HTTPS with a Personal Access Token
+
+Create a [GitHub token](https://github.com/settings/tokens) or
+[GitLab token](https://gitlab.com/-/user_settings/personal_access_tokens).
+Enter your username, then paste the token at the password prompt.
+
+```bash
+git clone https://github.com/owner/repo.git
+```
+
+```bash
+git clone https://gitlab.com/owner/repo.git
+```
+
+For private repos, give a fine-grained GitHub token **Contents** read access
+to clone or read/write access to push. GitLab uses `read_repository` or
+`write_repository`, respectively.
+
+Cache credentials in memory for an hour on Linux.
+
+```bash
+git config --global credential.helper 'cache --timeout=3600'
+```
+
+### Update an Expired HTTPS Token
+
+Clear matching credentials for the host. Substitute `github.com` or your own
+GitLab hostname as needed.
+
+```bash
+printf 'protocol=https\nhost=gitlab.com\n\n' | git credential reject
+```
+
+Fetch from a private repo and paste the new token when Git asks for a password.
+
+```bash
+git fetch origin
+```
+
+Check which credential helpers Git uses.
+
+```bash
+git config --get-all credential.helper
+```
+
+### SSH Keys
+
+Generate a key if you need one.
+
+```bash
+ssh-keygen -t ed25519 -C "you@example.com"
+```
+
+Copy the public key to [GitHub](https://github.com/settings/keys) or
+[GitLab](https://gitlab.com/-/user_settings/ssh_keys). Adjust the path if you
+chose a different filename.
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+Test the connection.
+
+```bash
+ssh -T git@github.com
+```
+
+```bash
+ssh -T git@gitlab.com
+```
+
+Clone over SSH.
+
+```bash
+git clone git@github.com:owner/repo.git
+```
+
+```bash
+git clone git@gitlab.com:owner/repo.git
+```
+
+Switch an existing checkout to SSH using its SSH clone URL.
+
+```bash
+git remote set-url origin git@github.com:owner/repo.git
+```
+
+### GitHub CLI
+
+For HTTPS, choose browser login or paste a classic token at the prompt. Accept the offer
+to authenticate Git. [GitHub CLI](https://cli.github.com/manual/gh_auth_login) requires
+`repo`, `read:org` and `gist` for classic tokens.
+
+```bash
+gh auth login --git-protocol https
+```
+
+For SSH, follow the prompts to upload your public key.
+
+```bash
+gh auth login --git-protocol ssh
+```
+
+### GitLab CLI
+
+Choose browser or token login and accept the HTTPS credential helper setup.
+[GitLab CLI](https://docs.gitlab.com/cli/authentication/) needs `api` and
+`write_repository` for personal access tokens.
+
+```bash
+glab auth login --hostname gitlab.com --git-protocol https
+```
+
+For SSH, register your key first. Substitute your own hostname for self-hosted GitLab.
+
+```bash
+glab auth login --hostname gitlab.com --git-protocol ssh
+```
+
+## Commits and Recovery
+
+Use `git status` before rewriting local history.
+
+### Amend, Undo, or Revert Commits
+
+Rename the last unpushed commit without including staged changes.
+
+```bash
+git commit --amend --only -m "Better commit message"
+```
+
+Undo the last unpushed commit, keeping changes staged.
+
+```bash
+git reset --soft HEAD~1
+```
+
+Or keep changes unstaged.
+
+```bash
+git reset HEAD~1
+```
+
+Undo a pushed commit with a new commit.
+
+```bash
+git revert abc1234 && git push
+```
+
+### Move a Commit Made on the Wrong Branch
+
+Move the last unpushed commit to a new branch. Start with a clean working tree.
+
+```bash
+git branch feature && git reset --hard HEAD~1 && git switch feature
+```
+
+### Recover a Lost Commit or Branch
+
+Find the hash where `HEAD` pointed before the reset or branch switch.
+
+```bash
+git reflog
+```
+
+Create a branch at the hash you found.
+
+```bash
+git switch -c recovered abc1234
+```
+
+### Cherry-Pick a Commit
+
+```bash
+git cherry-pick abc1234
+```
+
+### Squash or Edit Recent Commits
+
+```bash
+git rebase -i HEAD~3
+```
+
+In the editor, change `pick` to `squash` to combine a commit with the preceding
+one, `reword` to change its message, or `edit` to change its contents.
+
+After resolving conflicts and staging the fixes, continue the rebase.
+
+```bash
+git rebase --continue
+```
+
+Or cancel it.
+
+```bash
+git rebase --abort
+```
+
+### Trigger CI with an Empty Commit
+
+```bash
+git commit --allow-empty --only -m "ci: trigger build" && git push
+```
+
+## Tags
+
+List tags or inspect one release.
+
+```bash
+git tag --list
+```
+
+```bash
+git show v1.0.0
+```
+
+**Create** a lightweight tag at HEAD.
+
+```bash
+git tag v1.0.0
+```
+
+For an annotated tag, supply a message. Add a commit hash to tag an older release.
+
+```bash
+git tag -a v1.0.0 -m "Release 1.0.0"
+```
+
+```bash
+git tag -a v1.0.0 abc1234 -m "Release 1.0.0"
+```
+
+**Edit** the message and keep the original commit.
+
+```bash
+git tag -fa v1.0.0 'v1.0.0^{commit}' -m "Updated release notes"
+```
+
+**Push** one tag or all local tags.
+
+```bash
+git push origin tag v1.0.0
+```
+
+```bash
+git push origin --tags
+```
+
+**Replace** a published tag. Other clones may still have the old version.
+
+```bash
+git push --force origin tag v1.0.0
+```
+
+**Delete** the local tag.
+
+```bash
+git tag -d v1.0.0
+```
+
+Delete the remote tag.
+
+```bash
+git push origin --delete refs/tags/v1.0.0
+```
+
+## Worktrees
+
+Each worktree has its own files and staging area. All share the same history.
+
+### Create a Worktree
+
+Check out an existing branch in a sibling directory. Git normally allows one
+worktree per branch.
+
+```bash
+git worktree add ../feature feature
+```
+
+Start a new branch from the latest remote `main`.
+
+```bash
+git fetch origin &&
+  git worktree add --no-track -b hotfix ../hotfix origin/main
+```
+
+### List and Use Worktrees
+
+```bash
+git worktree list
+```
+
+```bash
+cd ../feature && git status
+```
+
+### Remove a Worktree
+
+From the original checkout, remove the directory and keep the branch.
+
+```bash
+git worktree remove ../feature
+```
+
+Optionally delete the merged branch.
+
+```bash
+git branch -d feature
+```
+
+If you deleted the directory yourself, clear stale registrations.
+
+```bash
+git worktree prune --expire now
+```
+
+### Remove All Worktrees Except the Original
+
+Run from the original checkout (GNU/Linux).
+
+```bash
+git worktree list --porcelain -z | sed -zn 's/^worktree //p' |
+  tail -z -n +2 | xargs -0 -r -n 1 git worktree remove
+```
+
+Git lists the original checkout first. The pipeline skips it and handles paths
+with spaces. Worktrees with uncommitted changes or locks require manual cleanup.
+
+## Submodules
+
+A submodule is a separate Git repository pinned to a specific commit in the
+parent repository.
+
+### Clone or Initialize Submodules
+
+```bash
+git clone --recurse-submodules https://github.com/owner/repo.git
+```
+
+Already cloned or just pulled? Check out the recorded commits, including nested
+submodules.
+
+```bash
+git submodule update --init --recursive
+```
+
+### Add a Submodule
+
+```bash
+git submodule add https://github.com/owner/library.git libs/library
+```
+
+Review the staged changes, then commit the URL and pinned revision.
+
+```bash
+git commit -m "Add library submodule"
+```
+
+### Update a Submodule
+
+List checked-out revisions. A leading `+` means the checkout differs from the pin.
+
+```bash
+git submodule status --recursive
+```
+
+Advance one submodule to the tip of its configured remote branch.
+
+```bash
+git submodule update --remote libs/library
+```
+
+After testing, record the new revision in the parent repo.
+
+```bash
+git add libs/library && git commit -m "Update library submodule"
+```
+
+### Remove a Submodule
+
+```bash
+git rm libs/library && git commit -m "Remove library submodule"
+```
+
+## Everyday Shortcuts
+
+Check staged and unstaged changes with `git status --short`.
+
+### Compare Your Branch with Main
+
+Three dots compare the latest common ancestor of `main` and `HEAD` with `HEAD`.
+
+```bash
+git diff main...HEAD
+```
+
+Show just the file stats.
+
+```bash
+git diff --stat main...HEAD
+```
+
+For a side-by-side diff, install [icdiff](https://github.com/jeffkaufman/icdiff).
+
+```bash
+git icdiff main...HEAD
+```
+
+### Unstage Changes
+
+Keep your edits and unstage one file.
+
+```bash
+git restore --staged ./file
+```
+
+Or unstage everything from the repo root.
+
+```bash
+git restore --staged .
+```
+
+### Remove Untracked Files
+
+Preview untracked files and directories. Git skips ignored files by default.
+
+```bash
+git clean --dry-run -d
+```
+
+Check the list first. Git can't restore files it never tracked.
+
+```bash
+git clean -fd
+```
+
+### Save and Apply a Patch
+
+Export staged and unstaged changes to tracked files, including binary files.
+
+```bash
+git diff --binary HEAD > ../changes.patch
+```
+
+In the destination checkout, check the patch before applying it.
+
+```bash
+git apply --check ../changes.patch && git apply ../changes.patch
+```
+
+### Stash Changes
+
+Stash tracked changes and untracked files.
+
+```bash
+git stash push -u -m "Work in progress"
+```
+
+Or stash one tracked file.
+
+```bash
+git stash push -- ./file
+```
+
+List stashes.
+
+```bash
+git stash list
+```
+
+Restore the latest stash and drop it on success. Use `apply` to keep it.
+
+```bash
+git stash pop
+```
+
+#### Add Changes to an Existing Stash
+
+Apply the latest stash over your edits, then save the combined changes.
+If `apply` fails, stop and check `git status`. Resolve conflicts before stashing.
+
+```bash
+git stash apply --index && git stash push -u -m "Updated stash"
+```
+
+Inspect the new stash, including untracked files.
+
+```bash
+git stash show -p -u 'stash@{0}'
+```
+
+Check `git stash list`. Drop `stash@{1}` only if it's the original and the new
+stash contains all your changes.
+
+```bash
+git stash drop 'stash@{1}'
+```
+
+### Stop Tracking a File
+
+```bash
+git rm --cached ./file
+```
+
+Git keeps the file on disk. Add it to `.gitignore` and commit the change.
+
+### Debug Gitignore Rules
+
+```bash
+git check-ignore -v ./file
+```
+
+For tracked files, add `--no-index` to see which rule would ignore them.
+
+### Search Commit History for Code Changes
+
+```bash
+git log -p -S 'function_name'
+```
+
+`-S` finds commits that change the number of occurrences of a string.
+Add `--all` to search across branches.
