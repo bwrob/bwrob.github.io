@@ -36,10 +36,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 2. Active navbar route state + external indicator on dropdown items
   document.querySelectorAll(".navbar-nav .nav-link").forEach(function (link) {
+    if (link.classList.contains("dropdown-toggle")) return;
     const href = link.getAttribute("href");
-    if (!href || href.startsWith("http")) return;
+    if (!href || href === "#") return;
     try {
-      const target = new URL(href, window.location.href).pathname;
+      const parsed = new URL(href, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      const target = parsed.pathname;
       const isHome =
         target === "/" ||
         (target.endsWith("/index.html") &&
