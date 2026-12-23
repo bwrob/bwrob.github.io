@@ -31,20 +31,18 @@ sources. It is a standalone static application built by `uv run poe build-jobs-p
 1. **`ADAPTERS <= BOARDS`**: Every key in `ADAPTERS` (`adapters.py`) **must** exist in
    `BOARDS` (`render.py`) with an `https://` public careers URL. Missing keys crash
    `render.py` and fail `tests/test_quant_jobs.py`.
-2. **Intentional `BOARDS - ADAPTERS` entries**: Sites that block plain automated
-   requests behind bot protection stay in `BOARDS` without an adapter so they display
-   transparently as `Unavailable` in the Fetch status tab.
-3. **Agencies & Consultancies (`INTERMEDIARIES`)**: Recruitment agencies and
-   consultancies must be listed in `INTERMEDIARIES` (`render.py`) so the UI classifies
-   their listings under `"Agencies and consultancies"` instead of `"Direct employers"`.
-   Include agencies surfaced indirectly via `JustJoin.it`.
-4. **Aggregator Deduplication**: When adding a direct employer adapter, verify whether
-   `_justjoin_tracked()` / `JUSTJOIN_ALIASES` in `adapters.py` already matches its
-   slug so `JustJoin.it` does not duplicate its postings.
-5. **CI-Only Blocks (`CI_BLOCKED`)**: If a board serves normal visitors and local runs
-   cleanly but blocks GitHub Actions runner IPs, keep its adapter and add its name to
-   `CI_BLOCKED` in `refresh.py` so CI suppresses staleness alerts while still alerting
-   on listing count drops.
+2. **Intentional `BOARDS - ADAPTERS` entries**: Sites behind bot protection stay in
+   `BOARDS` without an adapter. They display as `Unavailable` in the Fetch status tab.
+3. **Agencies & Consultancies (`INTERMEDIARIES`)**: List recruitment agencies and
+   consultancies in `INTERMEDIARIES` (`render.py`). The UI then groups them under
+   `"Agencies and consultancies"` instead of `"Direct employers"` (including agencies
+   surfaced via `JustJoin.it`).
+4. **Aggregator Deduplication**: When adding a direct employer adapter, check
+   `_justjoin_tracked()` and `JUSTJOIN_ALIASES` in `adapters.py`. Ensure `JustJoin.it`
+   does not duplicate postings for that employer.
+5. **CI-Only Blocks (`CI_BLOCKED`)**: If a board works locally but blocks CI IPs, keep
+   its adapter and add it to `CI_BLOCKED` in `refresh.py`. CI mutes staleness alerts
+   while still alerting on listing drops.
 
 ## 2. Onboarding a New Employer Board
 
@@ -55,13 +53,13 @@ Follow this two-step sequence when adding an employer board to the tracker.
 Before writing custom HTML parsing, check whether the employer uses a supported ATS in
 `scripts/quant_jobs/adapters.py`:
 
-- **Greenhouse**: `_greenhouse("Employer", f"{GREENHOUSE}/<board>/jobs")` (ensure any
-  custom `absolute_url` hostname is permitted in `_greenhouse`).
+- **Greenhouse**: `_greenhouse("Employer", f"{GREENHOUSE}/<board>/jobs")` (ensure
+  `_greenhouse` allows any custom `absolute_url` hostname).
 - **Lever (EU)**: `_lever("Employer", "<board>")`.
 - **Workday**: `_workday("Employer", "https://<tenant>.wd3.myworkdayjobs.com", ...)`
-  — uses `curl` subprocess (`_workday_request`) and cluster-level pacing
-  (`_workday_pace`) because Workday rejects Python `urllib` TLS fingerprints and
-  rate-limits shared `wd1`/`wd3`/`wd5` clusters.
+  uses `curl` (`_workday_request`) and cluster pacing (`_workday_pace`). Workday
+  rejects Python `urllib` TLS fingerprints and rate-limits shared `wd1`/`wd3`/`wd5`
+  clusters.
 - **Oracle Cloud HCM**: `_oracle("Employer", "https://<host>.oraclecloud.com", "CX_1")`.
 - **iCIMS**: `_icims("Employer", "https://careers-<tenant>.icims.com")`.
 - **TalentBrew**: `_talentbrew(...)` (used by ING, Citi).
@@ -78,8 +76,9 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
    `uv run --with playwright==1.65.2`) only for standard JS-rendered career pages.
 2. **HTTP & Pacing**:
    - Use `_get()` / `_post_json()` for HTTP calls. `_get()` retries `429/502/503/504`
-     with jittered backoff (`RETRY_DELAYS`), honors `Retry-After` up to 120s, retries
-     timeouts at most `NETWORK_RETRIES` (2) times, and fails immediately on `403`/`404`.
+     with jittered backoff (`RETRY_DELAYS`) and honors `Retry-After` up to 120s. It
+     retries timeouts at most `NETWORK_RETRIES` (2) times and fails immediately on
+     `403`/`404`.
    - If multiple boards share a rate-limited host, register the host in `HOST_GAPS`.
 3. **Thread Pools Must Use `ContextPool`**:
    - Never use `ThreadPoolExecutor` directly inside an adapter. Always use
@@ -87,18 +86,18 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
      `ContextVar` deadline propagates to worker threads.
 4. **Polish Location Normalization**:
    - Pass location strings through `_polish_cities(raw)` to normalize Polish city names
-     (e.g., `Warsaw` -> `Warszawa`, `Cracow` -> `Kraków`) and filter out non-Polish
-     offices.
+     (for example `Warsaw` -> `Warszawa`, `Cracow` -> `Kraków`) and filter out
+     non-Polish offices.
 5. **Fail Loudly on Broken Markup**:
    - If an HTML container, preload payload, or pagination counter vanishes because the
      site changed layout, raise `ValueError("Employer listings markup missing")` rather
      than returning `[]`. Returning `[]` silently wipes open jobs and looks like mass
-     closures; raising `ValueError` marks the source `stale: True` and preserves the
+     closures. Raising `ValueError` marks the source `stale: True` and preserves the
      last good snapshot!
 6. **Two-Stage Description Classification**:
    - Stream candidate `Job` records into
      `_classify_postings(postings, _read_html_description)`. Title-matched roles skip
-     description fetches; ambiguous engineering/risk/research titles check
+     description fetches. Ambiguous engineering, risk, or research titles check
      `verdicts.json` first and only fetch unread descriptions.
 
 ## 3. Classification Heuristics & Verdict Cache
@@ -123,11 +122,11 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
 
 - **`verdicts.json` invalidation**: `refresh._verdicts_version()` hashes the bytes of
   `scripts/quant_jobs/heuristics.py`. **Only edits to `heuristics.py` clear cached
-  description verdicts** on the next refresh; scraper/pacing edits in `adapters.py`
+  description verdicts** on the next refresh. Scraper and pacing edits in `adapters.py`
   preserve the warm cache.
 
-- **Unreadable descriptions**: When a description fetch fails transiently (e.g. `429`),
-  `_classify_postings` sets `job["unchecked"] = True` and does **not** cache a
+- **Unreadable descriptions**: When a description fetch fails transiently (for example
+  `429`), `_classify_postings` sets `job["unchecked"] = True` and does **not** cache a
   rejection. `refresh._resolve_unchecked` carries forward the listing's previous
   category if known, or defers brand-new listings to the next run.
 
@@ -138,13 +137,14 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
   ```
 
   Writes unfiltered results to `/tmp/jobs-unfiltered.json` with rejected roles tagged
-  `Unmatched` or `Excluded`. Inspect this file locally; **never** commit or deploy it.
+  `Unmatched` or `Excluded`. Inspect this file locally and **never** commit or deploy
+  it.
 
 ## 4. Theme Coupling & Verification
 
 - `dashboards/jobs_panel/build.sh` extracts `palette.css` from `css/theme-light.scss`
   and `css/theme-dark.scss` using `sed -n '/^:root {$/,/^}$/p'`, and `index.html` reads
-  Quarto's `localStorage.getItem("quarto-color-scheme")`. Never alter the `:root {`
+  Quarto's `localStorage.getItem("quarto-color-scheme")`. Never change the `:root {`
   line formatting or remove shared `--color-*` variables in the SCSS files.
 
 - Add offline unit tests in `tests/test_quant_jobs.py` (the autouse `no_sleep` fixture

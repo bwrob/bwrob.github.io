@@ -6,7 +6,6 @@ description: >
   authoring commit messages, or creating pull requests, even without prompt triggers.
   Triggers: commit, branch, pull request, PR, push, conventional commit.
 name: workflow-git
-version: 1.0.0
 ---
 
 # Git Workflow & Pull Request Standards (`workflow-git`)
@@ -39,14 +38,17 @@ Each commit message must follow the Conventional Commits specification:
 [optional footer, e.g. Closes #123]
 ```
 
-### Commit Types
+### Commit Types & Common Scopes
 
-- **`feat`**: A new user-facing feature or library capability.
-- **`fix`**: A bug fix.
-- **`docs`**: Documentation changes only.
-- **`refactor`**: Code changes that neither fix bugs nor add features.
+- **`feat`**: A new post, dashboard feature, or site capability.
+- **`fix`**: A bug fix (scraper, rendering, theme, or script).
+- **`docs`**: Content edits, prose polish, or documentation updates.
+- **`style`**: Formatting, layout, or visual CSS/SCSS adjustments.
+- **`refactor`**: Internal code restructuring without behavior changes.
 - **`test`**: Adding or updating test cases.
-- **`chore`**: Maintenance, build system, or dependency updates.
+- **`chore`**: Tooling, dependency, CI, or agent configuration updates.
+- **Common scopes**: `posts`, `teaching`, `jobs`, `harness`, `site`, `pages`,
+  `resume`, `ci`, `tooling`.
 
 ### Rules for Commit Messages
 
@@ -59,10 +61,10 @@ Each commit message must follow the Conventional Commits specification:
 3. **State the Reason**: The subject line must state the reason for the change, not only
    the mechanical edit:
 
-   | Write (Why the change exists)                        | Not (Which lines moved)                              |
-   | :--------------------------------------------------- | :--------------------------------------------------- |
-   | `fix(sessions): prevent duplicate events on resume`  | `fix(sessions): check interrupt_id before appending` |
-   | `feat(cli): support JSON output for machine parsing` | `feat(cli): add --json flag to main`                 |
+   | Write (Why the change exists)                              | Not (Which lines moved)                               |
+   | :--------------------------------------------------------- | :---------------------------------------------------- |
+   | `fix(jobs): prevent duplicate listings on same-day rerun`  | `fix(jobs): check _job_key before appending`          |
+   | `style(posts): hide code line numbers on reference pages`  | `style(posts): set code-line-numbers false in 3 qmds` |
 
    *Self-check*: Read the subject back and ask whether it explains *why* someone made
    the change. If it only names the edited symbol, rewrite it.
@@ -73,11 +75,11 @@ When AI coding assistants help generate code or commit diffs, credit them in the
 footer using standard Git `Co-authored-by` trailers:
 
 ```git
-feat(auth): add token refresh endpoint
+feat(posts): publish git cheatsheet
 
-Implement automatic token rotation on expiry with sliding window validation.
+Add copy-ready reference post with line numbers disabled and 900x600 WebP cover.
 
-Co-authored-by: Claude <noreply@anthropic.com>
+Co-authored-by: <Assistant Name> <noreply@example.com>
 ```
 
 ## 3. Explicit File Staging (No Blanket Staging)

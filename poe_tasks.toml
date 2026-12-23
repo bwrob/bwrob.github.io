@@ -29,7 +29,7 @@
     cmd  = "rumdl fmt --check"
     help = "Verify Markdown and Quarto formatting without modifying files"
 
-[tasks.check_md]
+[tasks.check-md]
     cmd  = "rumdl check"
     help = "Run rumdl Markdown and Quarto linter"
 
@@ -42,12 +42,12 @@
     help = "Format YAML files with prettier via prek"
 
 [tasks.check-css]
-    cmd  = "prek run prettier-css --all-files"
-    help = "Check CSS and SCSS formatting with prettier via prek"
+    cmd  = "prek run prettier-css-check --all-files --stage manual"
+    help = "Verify CSS and SCSS formatting with prettier without modifying files"
 
 [tasks.check-yaml]
-    cmd  = "prek run prettier-yaml --all-files"
-    help = "Check YAML formatting with prettier via prek"
+    cmd  = "prek run prettier-yaml-check --all-files --stage manual"
+    help = "Verify YAML formatting with prettier without modifying files"
 
 [tasks.typos]
     cmd  = "typos"
@@ -77,14 +77,14 @@
     shell = "[ -d .styles/ai-tells ] && [ -d .styles/write-good ] || vale sync"
 
 [tasks._vale_check]
-    cmd = "vale --minAlertLevel=warning posts teaching resume"
+    cmd = "vale --minAlertLevel=warning posts teaching resume hobbies"
 
 [tasks.vale]
     help     = "Lint English prose with Vale; fails on error-level alerts"
     sequence = [ "_vale_ensure", "_vale_check" ]
 
 [tasks._vale_all]
-    cmd = "vale posts teaching resume"
+    cmd = "vale posts teaching resume hobbies"
 
 [tasks.vale-review]
     help     = "Show every Vale alert, including passive-voice suggestions, for editing"
@@ -93,10 +93,6 @@
 [tasks._check_image_formats]
     cmd  = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'"
     help = "Verify all post and asset images are WebP format"
-
-[tasks._prek]
-    cmd  = "prek run --all-files"
-    help = "Run prek git hooks on all files"
 
 [tasks.fix]
     default_item_type = "cmd"
@@ -120,7 +116,7 @@
         "lint",
         "format-check-toml",
         "format-check-md",
-        "check_md",
+        "check-md",
         "check-css",
         "check-yaml",
         "typos",
@@ -128,20 +124,17 @@
         "type-check",
         "zizmor",
         "check-skills",
+        "lint-ste",
         "test",
     ]
 
     # --------------------------------------------------------------------------
-    # Site Preview & Publishing
+    # Site Preview
     # --------------------------------------------------------------------------
 
 [tasks._hap_preview]
     cmd  = "hap run quarto preview ./index.qmd --port 3333"
     help = "Run quarto preview on port 3333 via hap"
-
-[tasks._hap_publish]
-    cmd  = "hap run quarto publish --no-prompt --no-browser gh-pages"
-    help = "Publish index to gh-pages via hap and quarto"
 
 [tasks._report_host]
     cmd  = "echo 'http://localhost:3333/'"
@@ -151,9 +144,9 @@
     help     = "Preview quarto site locally and report local host URL"
     sequence = [ "_hap_preview", "_report_host" ]
 
-[tasks.publish]
-    help     = "Run prek checks and publish to gh-pages"
-    sequence = [ "_prek", "_hap_publish" ]
+[tasks.render]
+    cmd  = "quarto render"
+    help = "Render the full Quarto site using the locked uv Python environment"
 
     # --------------------------------------------------------------------------
     # Maintenance & Cleanup
@@ -184,6 +177,6 @@
         "_clean-pycache",
     ]
 
-[tasks.clean_tree]
-    cmd  = "git worktree list | grep -v quarto-main | awk '{print $1}' | xargs git worktree remove"
-    help = "Clean up active git worktrees (except quarto-main)"
+[tasks.clean-tree]
+    cmd  = "sh -c \"git worktree list | awk 'NR > 1 {print \\$1}' | xargs -r git worktree remove\""
+    help = "Remove secondary git worktrees while preserving the main checkout"

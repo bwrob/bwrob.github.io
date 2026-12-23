@@ -3,7 +3,7 @@ description: >-
   Scaffold a new draft blog post stub with frontmatter, current date, draft status,
   basic paragraph structure, and a Tokyo Night placeholder cover image.
   Use this skill whenever the user asks to create, scaffold, or start a new blog post.
-  Bespoke cover image generation is deferred until the post is finalized and undrafted.
+  Defer bespoke cover image generation until you finalize and undraft the post.
 name: create-post-stub
 ---
 
@@ -28,8 +28,8 @@ flowchart LR
 
 > [!IMPORTANT]
 > **Do not generate custom cover art during stub creation.** The stub uses the bundled
-> placeholder cover image. Custom AI image generation must be deferred until the post
-> content is complete and the post is undrafted.
+> placeholder cover image. Defer custom AI image generation until you finish the post
+> content and undraft the post.
 
 ## Blog Conventions & Taxonomy
 
@@ -38,7 +38,7 @@ Adhere to the following conventions when structuring post directories and metada
 ### Folder & File Rules
 
 - **Directory Pattern**: `posts/<YY-MM-DD>-<slug>/` (two-digit year, month, day prefix).
-- **Slug**: Lowercase alphanumeric with hyphens (e.g. `fast-ipc-pyarrow`).
+- **Slug**: Lowercase alphanumeric with hyphens (for example `fast-ipc-pyarrow`).
 - **Co-located Cover**: `posts/<YY-MM-DD>-<slug>/cover.webp` (must **always** live
   directly inside the post folder).
 - **Post Entrypoint**: `posts/<YY-MM-DD>-<slug>/index.qmd`.
@@ -66,11 +66,11 @@ Follow these steps to scaffold and initialize a new post stub:
 
 ### Primary Method: Automated Scaffolding Script
 
-Run the bundled scaffolding script to generate the folder, placeholder image, and
-initialized `index.qmd` in a single command:
+Run the Poe scaffolding task to generate the folder, placeholder image, and initialized
+`index.qmd` in a single command:
 
 ```bash
-uv run python .agents/skills/create-post-stub/scripts/scaffold.py \
+uv run poe scaffold-post \
   --slug "<slug>" \
   --title "<Post Title>" \
   --category "<Category>" \
@@ -81,8 +81,9 @@ uv run python .agents/skills/create-post-stub/scripts/scaffold.py \
 
 - **Target Directory**: `--target-dir "teaching/2025-python-academy"` (defaults to
   `posts`).
-- **Draft Promotion (`_drafts/`)**: `--from-drafts "<draft.qmd>"` seeds the
-  draft implementation directly into the post walkthrough code block.
+- **Draft Promotion (`_drafts/`)**: `uv run poe scaffold-post --from-drafts "<slug>"`
+  promotes a staged `_drafts/xx-xx-xx-<slug>/` folder and stamps `date` and
+  `date-modified`. Passing a standalone file path seeds its code into the stub.
 - **Bilingual Edition**: `--bilingual` scaffolds both `index.qmd` (English) and
   `index-pl.qmd` (Polish) with `.lang-switcher` buttons.
 - **Single Category Only**: Pass `--category` once (articles must carry exactly one
@@ -112,70 +113,25 @@ cp .agents/skills/create-post-stub/resources/placeholder-cover.webp "$POST_DIR/c
 #### 3. Render the Post from the Template
 
 Copy and substitute variables from
-`.agents/skills/create-post-stub/resources/post-template.qmd`:
-
-````yaml
----
-title: "Your Post Title"
-description: "A short, engaging description of the post topic."
-date: "YYYY-MM-DD"
-date-modified: "YYYY-MM-DD"
-draft: true
-categories: [Dev Env]
-image: cover.webp
-format-links: [html]
-toc-depth: 2
----
-
-![<Post title> cover](cover.webp){width="98%" fig-align="center" .nolightbox}
-
-Opening hook paragraph introducing the problem, tool, or pattern. Explain why this
-matters to developers and what the post demonstrates.
-
-## Overview & Motivation
-
-Provide background context. Why does this challenge arise? What alternatives exist?
-Outline the architecture, tool, or design choice being explored.
-
-## Implementation & Walkthrough
-
-Step-by-step technical breakdown. Include concrete commands, configuration snippets,
-or Python code:
-
-```python
-def main() -> None:
-    """Demonstrate the core pattern."""
-    pass
-````
-
-Explain the code mechanics, key arguments, and non-obvious nuances.
-
-## Key Takeaways
-
-- Core summary point 1.
-- Core summary point 2.
-- Relevant documentation or GitHub links.
-
-````text
-
----
+[resources/post-template.qmd](./resources/post-template.qmd) (`{{TITLE}}`,
+`{{DESCRIPTION}}`, `{{DATE}}`, `{{CATEGORY}}`, `{{HOOK_PARAGRAPH}}`). Ensure
+`description` has at least 12 words and no backticks so `tests/test_posts.py` passes.
 
 ## Verification
 
 After scaffolding, verify the stub:
 
 1. **Verify Placeholder Cover**:
+
    ```bash
    file posts/<YY-MM-DD>-<slug>/cover.webp
-   ````
+   ```
 
-   Confirm it exists and is a 900×600 WebP.
+   Verify that it exists and is a 900×600 WebP.
 
-2. **Verify Frontmatter**: Check `posts/<YY-MM-DD>-<slug>/index.qmd` to ensure
-   `draft: true`, `image: cover.webp`, and the alt-text cover embed
-   `![<Post title> cover](cover.webp){width="98%" fig-align="center" .nolightbox}` are
-   present (`rumdl` MD045 requires alt text; `css/styles.css` hides `<figcaption>` on
-   cover images).
+2. **Verify Frontmatter**: Inspect `posts/<YY-MM-DD>-<slug>/index.qmd` for
+   `draft: true`, `image: cover.webp`, and the `.nolightbox` cover embed.
+   `rumdl` MD045 requires alt text, and `css/styles.css` hides `<figcaption>` on covers.
 
 ## Finalization Handoff (When Ready to Publish)
 

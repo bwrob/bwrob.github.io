@@ -9,7 +9,6 @@ description: >
   or individual test runs.
 disable-model-invocation: true
 name: workflow-setup
-version: 1.0.0
 ---
 
 # Project Setup & Bootstrap (`workflow-setup`)
@@ -25,7 +24,7 @@ a local development environment for this Python project.
 
 Before you set up the environment, check that required system tools are available:
 
-1. **Python 3.12+**:
+1. **Python 3.13+**:
 
    ```bash
    python3 --version

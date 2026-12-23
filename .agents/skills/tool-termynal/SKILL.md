@@ -15,19 +15,18 @@ This repository includes a local Quarto filter extension at
 marked static code blocks into animated Termynal widgets on HTML pages while
 leaving PDF exports as normal code blocks.
 
-Assets (`termynal.css`, `termynal.js`) are injected only on pages that contain
+The filter injects assets (`termynal.css`, `termynal.js`) only on pages that contain
 a Termynal block. Animations start when scrolled into view
 (`IntersectionObserver`) and respect `prefers-reduced-motion: reduce`.
 
 ## 1. Authoring Syntax
 
-Two equivalent authoring styles are supported:
+The filter supports two equivalent authoring styles:
 
 ### Option A: Quarto Code-Block Class (Recommended)
 
 Add the `.termynal` class to a fenced code block (plays nicely with `rumdl`
-MD031 blank-line rules and is automatically skipped by `.vale.ini`
-`BlockIgnores`):
+MD031 blank-line rules, and Vale skips fenced code blocks automatically):
 
 ````markdown
 ```{.console .termynal title="bash"}
@@ -38,7 +37,7 @@ All checks passed!
 ```
 ````
 
-Custom prompts (e.g., Python REPL) and timing overrides use standard Quarto
+Custom prompts (for example Python REPL) and timing overrides use standard Quarto
 attributes:
 
 ````markdown
@@ -66,19 +65,19 @@ $ python
 
 > [!NOTE]
 > Leave a blank line between `<!-- termynal -->` and the fenced block so
-> `rumdl` MD031 stays happy; Pandoc parses both as adjacent blocks.
+> `rumdl` MD031 stays happy. Pandoc parses both as adjacent blocks.
 
 ## 2. Line Syntax Mapping
 
-| Syntax        | Parsed Type     | Animation Behavior                                           |
-| :------------ | :-------------- | :----------------------------------------------------------- |
-| `$ <cmd>`     | `input`         | Types characters with animated cursor and `$` prompt.        |
-| `>>> <cmd>`   | `input`         | Types command when `>>>` is listed in `prompt`.              |
-| `<cmd> \`     | `input` (multi) | Continues input command across lines ending with `\`.        |
-| `# <comment>` | `comment`       | Displays instant comment styled with `--termynal-comment`.   |
-| `---> 100%`   | `progress`      | Animates a progress bar up to the specified percentage.      |
-| `<b>text</b>` | `output`        | Output preserving safe tags (`b`, `i`, `code`); `<` escaped. |
-| `plain text`  | `output`        | Plain output revealed after `line-delay`.                    |
+| Syntax        | Parsed Type     | Animation Behavior                                               |
+| :------------ | :-------------- | :--------------------------------------------------------------- |
+| `$ <cmd>`     | `input`         | Types characters with animated cursor and `$` prompt.            |
+| `>>> <cmd>`   | `input`         | Types command when `prompt` lists `>>>`.                         |
+| `<cmd> \`     | `input` (multi) | Continues input command across lines ending with `\`.            |
+| `# <comment>` | `comment`       | Displays instant comment styled with `--termynal-comment`.       |
+| `---> 100%`   | `progress`      | Animates a progress bar up to the specified percentage.          |
+| `<b>text</b>` | `output`        | Output keeping safe tags (`b`, `i`, `code`) while escaping `<`.  |
+| `plain text`  | `output`        | Plain output revealed after `line-delay`.                        |
 
 ## 3. Supported Options
 
@@ -103,18 +102,16 @@ $ python
 
 ## 5. Guidelines & Lint Pitfalls
 
-1. **Keep fence headers and lines `<= 79` columns (`rumdl` `MD013`)**: Both
-   the opening `{.console .termynal ...}` line and inner lines are checked by
-   `rumdl`. Target `<= 75` columns for terminal content (wrap long commands with
-   trailing `\`), and drop optional timing attributes or shorten `title` (e.g.,
-   `pwsh`) when combining `buttons="windows"` and multi-prompt attributes.
+1. **Keep fence headers and lines `<= 79` columns (`rumdl` `MD013`)**: `rumdl`
+   checks both the opening `{.console .termynal ...}` line and inner lines.
+   Target `<= 75` columns for terminal content (wrap long commands with `\`).
+   Drop optional timing attributes or shorten `title` (for example `pwsh`) when
+   combining `buttons="windows"` and multi-prompt attributes.
 2. **Spaces only, no hard tabs (`rumdl` `MD010`)**: Never put literal tabs
    inside `.termynal` blocks, even when mimicking `\t`-indented CLI output.
-3. **Never pre-escape HTML entities**: `termynal.lua` escapes `<`, `>`, and
-   `&` automatically in output lines while preserving safe inline tags (`<b>`,
-   `<code>`, etc.). Writing `&lt;ROOT&gt;` or `-&gt;` causes double-escaping
-   (`&amp;lt;ROOT&amp;gt;`). Write raw `<ROOT>`, `<class 'dict'>`, `->`, and
-   `>>>`.
+3. **Never pre-escape HTML entities**: `termynal.lua` escapes `<`, `>`, and `&` while
+   keeping `<b>`, `<i>`, and `<code>`. Writing `&lt;ROOT&gt;` double-escapes it. Write
+   raw `<ROOT>`, `<class 'dict'>`, `->`, and `>>>`.
 4. **No Quarto `# <1>` code annotations**: `termynal.lua` replaces the Pandoc
    `CodeBlock` with raw HTML `<div>`, so Quarto code annotations will not
    attach.
@@ -123,9 +120,9 @@ $ python
    positives.
 6. **Use Termynal selectively**: Use it for interactive CLI workflows, REPL
    sessions, command-plus-output demos, and check/test runs. Keep plain code
-   blocks for executable `{python}` chunks, static config/source files
-   (`~/.tmux.conf`, YAML, `AGENTS.md`), and dense copy-paste catalogs (use one
-   hero Termynal showcase instead of many stacked boxes). Never use executable
+   blocks for executable `{python}` chunks and static config files
+   (`~/.tmux.conf`, YAML, `AGENTS.md`). For dense copy-paste catalogs, use one
+   hero Termynal showcase instead of many stacked boxes. Never use executable
    `{bash}` for static shell setup commands.
 7. **Use `#` for comments**, not `//`.
 8. **Interactive controls**: Readers can click **`fast →`** to skip to the end
@@ -142,7 +139,7 @@ or slides without embedding GIFs inside blog posts), use
 - Render the target post into `_site/` first if it is not already rendered:
   `uv run quarto render posts/<post-dir>/index.qmd`
 - `ffmpeg` on `PATH` (used for 2-pass `palettegen`/`paletteuse` GIF encoding).
-- Playwright is loaded ephemerally via `uv run --with playwright==1.65.2` (not
+- Load Playwright ephemerally via `uv run --with playwright==1.65.2` (not
   pinned in the base project environment).
 
 ### Usage
@@ -167,6 +164,6 @@ uv run --with playwright==1.65.2 python \
 
 - Save repo GIFs under `assets/gif/` (never under `posts/`, `teaching/`, or
   `assets/images/`, which enforce WebP-only via `poe code-quality` and `prek`).
-- The script serves `_site/` over localhost, hides interactive `fast →` /
-  `restart ↻` buttons without shifting layout, deduplicates unchanged frames to
-  preserve exact typing/line timings, and encodes a looping palette-optimized GIF.
+- The script serves `_site/` over localhost and hides `fast →` / `restart ↻`
+  buttons without shifting layout. It deduplicates unchanged frames to preserve
+  typing timings and encodes a looping palette-optimized GIF.

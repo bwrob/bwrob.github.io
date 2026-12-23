@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import re
 import tomllib
 from pathlib import Path
@@ -28,6 +29,17 @@ CANONICAL_POST_CATEGORIES = frozenset(
 )
 COVER_DIMENSIONS = (900, 600)
 MAX_COVER_SIZE_BYTES = 200 * 1024
+PLACEHOLDER_COVER_SHA256 = hashlib.sha256(
+    (
+        REPO_ROOT
+        / ".agents"
+        / "skills"
+        / "create-post-stub"
+        / "resources"
+        / "placeholder-cover.webp"
+    ).read_bytes()
+).hexdigest()
+EXTERNAL_SITE_ROOT_PREFIXES = ("/quant-jobs-watch/", "/index.xml")
 
 FENCED_BLOCK_RE = re.compile(
     r"^\s*(?:`{3,}|~{3,}).*?^\s*(?:`{3,}|~{3,})[^\n]*$",
@@ -131,6 +143,12 @@ def test_article_cover_image_and_alt_text(article_path: Path) -> None:
     image_name = str(meta["image"])
     cover_path = article_path.parent / image_name
     assert cover_path.is_file(), f"{rel}: missing co-located cover image '{image_name}'"
+    if not meta.get("draft"):
+        cover_sha = hashlib.sha256(cover_path.read_bytes()).hexdigest()
+        assert cover_sha != PLACEHOLDER_COVER_SHA256, (
+            f"{rel}: published article still uses placeholder-cover.webp; "
+            "generate bespoke cover art with the generate-post-image skill"
+        )
     assert cover_path.stat().st_size <= MAX_COVER_SIZE_BYTES, (
         f"{rel}: cover image exceeds {MAX_COVER_SIZE_BYTES // 1024} KB; "
         "optimize with `uv run poe optimize-image --cover`"
@@ -173,14 +191,24 @@ def test_qmd_internal_relative_links_resolve(qmd_path: Path) -> None:
 
     for match in MARKDOWN_LINK_RE.finditer(prose):
         raw = match.group(1).strip("<>")
-        if raw.startswith(("http://", "https://", "mailto:", "#", "/")):
+        if raw.startswith(("http://", "https://", "mailto:", "#")):
             continue
         target_part = unquote(raw.split("#", 1)[0].split("?", 1)[0])
-        if not target_part:
+        if not target_part or target_part == "/":
             continue
-        resolved = (qmd_path.parent / target_part).resolve()
+        if target_part.startswith(EXTERNAL_SITE_ROOT_PREFIXES):
+            continue
+        if target_part.startswith("/"):
+            rel_site = target_part.lstrip("/")
+            resolved = (REPO_ROOT / rel_site).resolve()
+            if not resolved.exists() and rel_site.endswith(".html"):
+                resolved = (REPO_ROOT / rel_site.removesuffix(".html")).with_suffix(
+                    ".qmd"
+                )
+        else:
+            resolved = (qmd_path.parent / target_part).resolve()
         assert resolved.exists(), (
-            f"{rel}: broken relative link '{raw}' -> {resolved} does not exist"
+            f"{rel}: broken internal link '{raw}' -> {resolved} does not exist"
         )
 
 
@@ -233,7 +261,13 @@ def _english_prose_paths() -> list[Path]:
     """Return English articles and pages whose prose follows the editorial rules."""
     posts = sorted((REPO_ROOT / "posts").glob("*/index.qmd"))
     academy = sorted((REPO_ROOT / "teaching" / "2025-python-academy").rglob("*.qmd"))
-    return [*posts, *academy, REPO_ROOT / "resume" / "index.qmd"]
+    return [
+        *posts,
+        *academy,
+        REPO_ROOT / "teaching" / "index.qmd",
+        REPO_ROOT / "resume" / "index.qmd",
+        REPO_ROOT / "hobbies" / "index.qmd",
+    ]
 
 
 def _strip_math(text: str) -> str:
@@ -278,6 +312,15 @@ def test_english_prose_avoids_banned_vocabulary(page_path: Path) -> None:
     assert not hits, (
         f"{rel}: banned vocabulary {hits}. Rewrite it, or if it is the correct domain "
         f"term, allow it for this file in {PROSE_RULES_PATH.relative_to(REPO_ROOT)}"
+    )
+
+
+def test_prose_rules_allowlist_entries_exist() -> None:
+    """Every path under [allow] in tests/prose_rules.toml exists on disk."""
+    _, _, allow = _load_prose_rules()
+    missing = sorted(rel for rel in allow if not (REPO_ROOT / rel).is_file())
+    assert not missing, (
+        f"Stale [allow] entries in {PROSE_RULES_PATH.relative_to(REPO_ROOT)}: {missing}"
     )
 
 
@@ -408,3 +451,41 @@ def test_plotly_chunks_disable_bundled_mathjax(qmd_path: Path) -> None:
             "include_mathjax=False)) so Plotly does not inject MathJax 3.2.2 over "
             "Quarto's MathJax 4"
         )
+
+
+def test_python_academy_modules_stay_in_sync() -> None:
+    """Python Academy folders match _quarto.yml, teaching pages, and post-meta.html."""
+    academy_root = REPO_ROOT / "teaching" / "2025-python-academy"
+    disk_slugs = sorted(
+        path.name
+        for path in academy_root.iterdir()
+        if path.is_dir() and (path / "index.qmd").is_file()
+    )
+
+    quarto_cfg = yaml.safe_load((REPO_ROOT / "_quarto.yml").read_text(encoding="utf-8"))
+    sidebars = quarto_cfg["website"]["sidebar"]
+    academy_sidebar = next(sb for sb in sidebars if sb.get("id") == "python-academy")
+    sidebar_slugs = sorted(
+        Path(item["file"]).parent.name
+        for item in academy_sidebar["contents"]
+        if item["file"].count("/") == 3
+    )
+    assert sidebar_slugs == disk_slugs, (
+        "_quarto.yml python-academy sidebar drifted from teaching/2025-python-academy/"
+    )
+
+    post_meta = (REPO_ROOT / "js" / "post-meta.html").read_text(encoding="utf-8")
+    js_block = re.search(r"const moduleSlugs = \[(.*?)\];", post_meta, re.DOTALL)
+    assert js_block is not None, "js/post-meta.html is missing moduleSlugs array"
+    js_slugs = sorted(re.findall(r'"([^"]+)"', js_block.group(1)))
+    assert js_slugs == disk_slugs, (
+        "js/post-meta.html moduleSlugs drifted from teaching/2025-python-academy/"
+    )
+
+    for page_rel in (
+        "teaching/index.qmd",
+        "teaching/2025-python-academy/index.qmd",
+    ):
+        page_text = (REPO_ROOT / page_rel).read_text(encoding="utf-8")
+        missing = [slug for slug in disk_slugs if slug not in page_text]
+        assert not missing, f"{page_rel} is missing Python Academy module(s): {missing}"

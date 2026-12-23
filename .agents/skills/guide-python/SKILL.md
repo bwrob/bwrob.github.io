@@ -6,7 +6,6 @@ description: >-
   Applies to source, tests, scripts, and hooks, even without prompt triggers.
   Triggers: python style, pep 695, protocols, dataclasses, typing, refactor.
 name: guide-python
-version: 1.1.0
 ---
 
 # Modern Python 3.12+ Engineering Conventions (`guide-python`)
@@ -229,9 +228,16 @@ def dispatch(action: Action) -> None:
 
 - **No `Any`**: Replace `Any` with `object` (if unconstrained), a generic type
   parameter `T`, or a precise union.
+- **JSON Wire Schemas**: Use `TypedDict` for JSON payloads read or written at
+  boundaries (for example `scripts/quant_jobs/models.py` and
+  `scripts/build_post_nav.py`).
 - **Explicit Returns**: Always declare return types, including `-> None`.
 - **Narrow Types Early**: Use `assert`, `isinstance`, or `match` guards to narrow
   `object` or broad unions at system boundaries.
+- **Pyrefly Suppressions**: `pyrefly.toml` enforces `preset = "strict"` and
+  `infer-with-first-use = false`. Scope unavoidable ignores to exact error codes
+  (`# pyrefly: ignore[error-code]`). Remove stale ignores with
+  `uv run pyrefly check --remove-unused-ignores`.
 
 ## 8. Docstrings & Markdown Rendering
 
@@ -256,3 +262,13 @@ def dispatch(action: Action) -> None:
 - **No Width-Sensitive Formatting**: Avoid `Console.width`-sensitive
   formatting in CI assertions.
   Byte-compare only outputs produced with a pinned console config.
+
+## 10. Repository CLI & Testing Conventions
+
+- **Typer CLIs**: Write all utility CLIs with `typer.Typer(add_completion=False)`
+  and `typing.Annotated` parameters (never `argparse`).
+- **Explicit UTF-8 Encoding**: `pyproject.toml` sets
+  `PYTHONWARNDEFAULTENCODING = "1"` and `filterwarnings = ["error"]`. Always pass
+  `encoding="utf-8"` to `open()`, `Path.read_text()`, and `Path.write_text()`.
+- **CLI Help Assertions in CI**: CI forces Rich ANSI colors that can split option
+  names. Strip ANSI escape sequences before substring checks on `CliRunner` output.

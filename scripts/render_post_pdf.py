@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 
 app = typer.Typer(
     add_completion=False,
@@ -67,12 +68,25 @@ def find_post_entrypoint(target: str | Path, repo_root: Path) -> Path:
     raise FileNotFoundError(msg)
 
 
+def _uses_code_line_numbers(post_qmd: Path) -> bool:
+    """Return False only when frontmatter explicitly sets code-line-numbers: false."""
+    text = post_qmd.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        return True
+    parts = text.split("---", 2)
+    if len(parts) < 3:  # noqa: PLR2004
+        return True
+    loaded = yaml.safe_load(parts[1])
+    return not (isinstance(loaded, dict) and loaded.get("code-line-numbers") is False)
+
+
 def _build_quarto_cmd(
     quarto_bin: str,
     rel_qmd: Path,
     *,
     toc: bool,
     toc_depth: int | None,
+    code_line_numbers: bool = True,
 ) -> list[str]:
     """Construct quarto render command line."""
     cmd = [
@@ -81,9 +95,9 @@ def _build_quarto_cmd(
         str(rel_qmd),
         "--to",
         "typst",
-        "-M",
-        "code-line-numbers:true",
     ]
+    if code_line_numbers:
+        cmd.extend(["-M", "code-line-numbers:true"])
     if toc or toc_depth is not None:
         cmd.extend(["-M", "toc:true"])
         if toc_depth is not None:
@@ -141,7 +155,13 @@ def render_post_to_pdf(  # noqa: PLR0913
     rel_qmd = post_qmd.relative_to(repo_root)
     print(f"📄 Rendering {rel_qmd} to PDF (typst)...")
 
-    cmd = _build_quarto_cmd(quarto_bin, rel_qmd, toc=toc, toc_depth=toc_depth)
+    cmd = _build_quarto_cmd(
+        quarto_bin,
+        rel_qmd,
+        toc=toc,
+        toc_depth=toc_depth,
+        code_line_numbers=_uses_code_line_numbers(post_qmd),
+    )
     env = os.environ.copy()
     venv_python = repo_root / ".venv" / "bin" / "python"
     if venv_python.is_file():

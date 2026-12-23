@@ -7,7 +7,6 @@ description: >
   Use when asked to review code, conduct pre-PR audits, check typing precision,
   or audit scripts and tests.
 name: workflow-code-review
-version: 1.1.0
 ---
 
 # Pre-Flight Code Review (`workflow-code-review`)
@@ -29,7 +28,7 @@ It establishes the quality gates that all code changes must satisfy before merge
    Allocate review scrutiny proportionally to the risk surface of the diff:
    - **Low risk** (docs, comments, isolated test additions): Check for accuracy and
      hollow assertions.
-   - **Medium risk** (standard module logic, internal refactors): Complete full 6-Point
+   - **Medium risk** (standard module logic, internal refactors): Complete full 5-Point
      Matrix check.
    - **High risk** (public API signatures, concurrency/async state, serialization,
      security/subprocess boundaries, dependency changes): Trace failure modes,
@@ -67,8 +66,9 @@ Review changes across five dimensions:
   syntax instead of legacy `TypeVar` or `TypeAlias`?
 - [ ] **Standard Collections**: Are collection protocols imported from
   `collections.abc` (`Sequence`, `Mapping`, `Iterable`), never from `typing`?
-- [ ] **Immutable Data Models**: Are data entities modeled as frozen, slotted
-  dataclasses (`@dataclass(frozen=True, slots=True)`)?
+- [ ] **Immutable Data Models**: Are domain entities modeled as frozen, slotted
+  dataclasses (`@dataclass(frozen=True, slots=True)`) or `TypedDict` for JSON wire
+  schemas?
 - [ ] **Typer CLIs**: Do CLI scripts use `typer.Typer()` with `typing.Annotated`
   rather than `argparse`?
 - [ ] **Pyrefly Strict**: Does static type checking pass without bare suppressions
@@ -82,7 +82,7 @@ Review changes across five dimensions:
   succeed without execution errors?
 - [ ] **Prose & Image Rules**: Do `vale` and WebP-only checks pass?
 
-### 4. Testing & Quality Assurance (`tool-pytest`)
+### 4. Testing & Quality Assurance (`tests/`)
 
 - [ ] **Targeted Tests**: Are new tests placed in the canonical
   `tests/test_<module>.py` file?

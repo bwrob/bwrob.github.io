@@ -19,22 +19,28 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     `prettier` via `prek`). Re-read files modified by `poe fix` or `prek` before
     making further edits.
   - `poe code-quality`: Non-mutating verification gate (WebP check, `ruff`, `taplo`,
-    `rumdl`, `typos`, `vale`, `pyrefly`, `zizmor`, `check-skills`, and `pytest`).
-    Mirrors CI.
+    `rumdl`, `prettier` `--check`, `typos`, `vale`, `pyrefly`, `zizmor`,
+    `check-skills`, `lint-ste`, and `pytest`). Mirrors CI.
   - `poe vale` / `poe vale-review`: Vale prose lint (fails on errors) / every alert,
     including passive-voice suggestions, for editing. `poe vale-sync` updates the
     style packages pinned in `.vale.ini`.
   - `poe typos` / `poe typos-fix`: Spell-checks English prose and code (`typos.toml`).
   - `poe audit`: Runs `uv audit` against locked dependencies in `uv.lock`.
   - `poe zizmor`: Audits `.github/workflows/` for GitHub Actions security issues.
-  - `poe check-skills`: Validates `.agents/skills/` frontmatter and relative links.
+  - `poe check-skills` / `poe lint-ste`: Validates `.agents/skills/` frontmatter,
+    relative links, and ASD-STE100 controlled-language compliance.
+  - `poe scaffold-post`: Scaffolds a new draft stub or promotes a staged folder from
+    `_drafts/` (`--from-drafts <slug>`).
   - `poe clean`: Purges stale linter, bytecode, and test caches (preserves `_freeze/`).
   - `poe optimize-image`: Converts/resizes images to WebP (`--cover` for 900×600).
   - `poe preview`: Launches local Quarto preview on port 3333 via `hap`.
-  - `poe publish`: Runs `prek` hooks and publishes to GitHub Pages (`gh-pages`).
+  - `poe render`: Renders the full Quarto site with `QUARTO_PYTHON=.venv/bin/python`.
   - `poe render-pdf`: Renders blog posts or curricula to PDF in `assets/pdf/`.
   - `poe render-changed`: Renders every `.qmd` changed vs `origin/quarto-main`
     (`--dry-run` lists them). Also runs as a `pre-push` hook.
+- **Publishing**: Pushing to `quarto-main` triggers `.github/workflows/deploy.yml`,
+  which restores `_freeze/` and `quant-jobs-watch/` from `gh-pages` before publishing.
+  Never run `quarto publish gh-pages` locally without preserving those directories.
 - **Git Hooks**: Managed by [`prek`](https://prek.j178.dev/) (`prek.toml`) with
   concurrent priority stages and `pre-push` gates for `pyrefly` and `zizmor`. Run
   `uv run prek run --all-files` to verify hooks locally.
@@ -54,11 +60,10 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     `scripts/`, `tests/`, and skill scripts).
   - **`typos`**: Spell checker (`typos.toml`; ignores Polish posts/courses and has
     scoped per-file overrides).
-  - **`vale`**: Prose linter (`.vale.ini`) for English `posts/`, `teaching/`, and
-    `resume/`: `proselint` and `write-good` packages (pinned, synced into
-    `.vale/styles/`, gitignored) plus the house style in `.vale/styles/Bwrob/`.
-    Polish pages are skipped. Spelling stays with `typos`; banned AI vocabulary stays
-    in `tests/prose_rules.toml`.
+  - **`vale`**: Prose linter (`.vale.ini`) for English `posts/`, `teaching/`,
+    `resume/`, and `hobbies/`: `ai-tells` and `write-good` packages (synced into
+    `.styles/`, gitignored). Polish pages are skipped. Spelling stays with `typos`;
+    banned AI vocabulary stays in `tests/prose_rules.toml`.
   - **`zizmor`**: GitHub Actions security auditor (`.zizmor.yml`).
 - **Verification & CI Hygiene**:
   - Before finalizing changes, run `uv run poe code-quality` and
@@ -80,14 +85,16 @@ engineering, data systems, and quantitative computing blog built with Quarto.
 - **Automatic Skill Activation by Domain**: Activate the matching skill automatically
   when working in these domains, even without explicit prompt triggers:
   - **Python scripts, companion modules & tests (`scripts/`, `assets/python/`,
-    `tests/`)**: `guide-python` (and `tool-typer` for CLIs).
+    `tests/`)**: `guide-python`.
+  - **Site theme, layout, navigation & landing pages (`css/`, `js/`, `_quarto.yml`,
+    `scripts/build_post_nav.py`, `index.qmd`, `resume/`, `teaching/index.qmd`,
+    `hobbies/`, `404.qmd`)**: `site-ui`.
   - **Agent skills (`.agents/skills/`)**: `workflow-skill-creator` and `guide-ste100`.
   - **Git branches, commits & PRs**: `workflow-git`.
   - **Pre-PR & code audits**: `workflow-code-review`.
   - **Quarto posts & teaching pages (`posts/`, `teaching/`)**: `quarto-authoring`.
   - **Quant Jobs Watch (`dashboards/jobs_panel/`, `scripts/quant_jobs/`)**:
     `quant-jobs-adapter` (or `quant-jobs-triage` for CI failures).
-  - **Tool configuration & syntax**: consult `.agents/skills/tool-*/SKILL.md`.
   - **Manual only**: Never self-activate skills marked `disable-model-invocation: true`
     (`workflow-setup`); run them only on explicit user request.
 
@@ -115,8 +122,12 @@ All technical blog posts reside in `posts/`, and course curricula reside in
   `_freeze/` is gitignored on `quarto-main` and persisted exclusively on `gh-pages`
   (restored and re-published by `deploy.yml`). Never delete `_freeze/`, and keep
   `QUARTO_PYTHON=.venv/bin/python`.
-- **Drafts Drawer**: Staged drafts, benchmarks, and prototype notes live in
-  `_drafts/`. When ready, promote them using `create-post-stub --from-drafts`.
+- **Drafts Drawer**: Staged drafts (`xx-xx-xx-<slug>/` with `index.qmd` and
+  `cover.webp`) live in `_drafts/`. Promote them with
+  `uv run poe scaffold-post --from-drafts <slug>`.
+- **Reference & Cheatsheet Posts**: `_quarto.yml` enables `code-line-numbers: true`
+  globally; disable it (`code-line-numbers: false` in frontmatter) on copy-heavy
+  reference and cheatsheet pages.
 
 ### Required Frontmatter
 
@@ -218,14 +229,14 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    heuristics with `poe review-jobs`, and refreshing locally.
 10. **Controlled Technical English**: `guide-ste100` eliminates ambiguity in prompt
     instructions, skill docs, and procedural guides using ASD-STE100 rules.
-11. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
+11. **Site Theme, Layout & Navigation**: `site-ui` documents the `:root` SCSS palette
+    coupling (shared with Quant Jobs Watch), `js/portal-ui.html`, `js/post-meta.html`,
+    `scripts/build_post_nav.py`, landing pages, and Python Academy 4-place module sync.
+12. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
     modular `poe_tasks.toml` files from relevant subfolders.
-12. **Engineering & Workflow Guides**: `guide-python`, `workflow-git`,
+13. **Engineering & Workflow Guides**: `guide-python`, `workflow-git`,
     `workflow-code-review`, `workflow-skill-creator`, and `workflow-setup`
     (manual-only environment bootstrap).
-13. **Tool Guides (`tool-*`)**: Reference runbooks for `tool-prek`, `tool-prettier`,
-    `tool-pyrefly`, `tool-pytest`, `tool-ruff`, `tool-rumdl`, `tool-taplo`,
-    `tool-typer`, `tool-typos`, `tool-typst`, `tool-uv`, and `tool-zizmor`.
 
 ## 5. Quant Jobs Watch
 

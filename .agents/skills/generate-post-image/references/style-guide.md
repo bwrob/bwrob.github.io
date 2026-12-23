@@ -10,11 +10,11 @@ Aesthetic and visual style guidelines for blog post graphics and cover art on
 - **Substantive Abstraction**: Prefer architectural diagrams, modular geometries,
   coordinate fields, and system flows over literal or decorative artwork.
 - **Prominent Framing (80–85% Canvas Fill)**: The central subject (window, diagram,
-  node topology, or architecture) should occupy roughly 80–85% of the canvas with a
-  balanced margin. Avoid vast, empty voids or tiny floating subjects.
-- **Purposeful Micro-Structure**: Populate panels and containers with stylized
-  micro-details (such as syntax-colored code bars, prompt chips, metric grids, routing
-  paths, or bus lines) rather than leaving shapes flat and vacant.
+  node topology, or architecture) must occupy roughly 80–85% of the canvas. Keep a
+  balanced margin and avoid vast empty voids or tiny floating subjects.
+- **Purposeful Micro-Structure**: Populate panels with stylized micro-details (syntax
+  bars, prompt chips, metric grids, routing paths, or bus lines). Do not leave shapes
+  flat and vacant.
 
 ## 2. Anti-Patterns & Negative Constraints
 
@@ -68,7 +68,7 @@ Choose a composition style that best conveys the post's core technical subject:
   depth for floating dark-mode UI panels (`#16161e` to `#1a1b26`).
 - **Flexible Accents**: Choose accent colors that match the subject matter:
   - *Cool / Analytical*: Ice cyan, periwinkle, soft blue, slate gray.
-  - *Vibrant / Active*: Electric amber, emerald green, violet, coral.
+  - *Warm / Active*: Electric amber, emerald green, violet, coral.
 - **Surfaces & Lighting**:
   - Crisp hairline borders and subtle edge highlights.
   - Soft, ambient drop shadows providing depth without clutter.
@@ -110,7 +110,7 @@ crisp hairline borders, emerald green accent highlights. Wordless, no
 text, no words, no title, no letters, no neon glow.
 ```
 
-**Technology Motif (e.g. Polars / Vector Processing):**
+**Technology Motif (for example Polars / Vector Processing):**
 
 ```text
 Sleek isometric technical illustration of columnar data blocks in deep

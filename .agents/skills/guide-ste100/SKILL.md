@@ -1,12 +1,11 @@
 ---
 description: >-
   Use when an agent must parse text without human review.
-  Mandatory whenever writing or editing agent skills in .agents/skills/ or Python docstrings, even without prompt triggers.
-  Serves as a clarity suggestion, not an enforced rule, in user documentation.
+  Mandatory whenever writing or editing agent skills in .agents/skills/, even without prompt triggers.
+  Serves as a clarity suggestion, not an enforced rule, in docstrings and user documentation.
   Triggers: disambiguate, STE100 rewrite, apply Simplified Technical English, plain-language rewrite, controlled-language rewrite, rewrite so an agent cannot misread the text.
   Not for creative or marketing copy.
 name: guide-ste100
-version: 0.5.0
 ---
 
 # Simplified Technical English (`guide-ste100`)
@@ -32,9 +31,9 @@ text.
 
 > [!IMPORTANT]
 > **Enforcement Scope**: ASD-STE100 is strictly enforced for **agent skills**
-> (`.agents/skills/`) and **Python docstrings**. It is not enforced as a rule in
-> user-facing documentation (`docs/`), where it serves only as a suggestion for clear
-> phrasing.
+> (`.agents/skills/`) via `uv run poe lint-ste`. It is not enforced as a rule in
+> Python docstrings or user-facing documentation, where it serves only as a suggestion
+> for clear phrasing.
 
 ## Automated Verification & Fixing
 

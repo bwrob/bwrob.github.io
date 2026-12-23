@@ -44,7 +44,13 @@ def select_renderable(changed: list[str], repo_root: Path) -> list[Path]:
     pages: set[Path] = set()
     for raw in changed:
         rel = Path(raw)
-        if not rel.parts or rel.parts[0] not in CONTENT_ROOTS:
+        if not rel.parts:
+            continue
+        if len(rel.parts) == 1 and _is_site_page(rel):
+            if (repo_root / rel).is_file():
+                pages.add(rel)
+            continue
+        if rel.parts[0] not in CONTENT_ROOTS:
             continue
         if _is_site_page(rel):
             if (repo_root / rel).is_file():
@@ -67,7 +73,12 @@ def _git_lines(args: list[str], repo_root: Path) -> list[str]:
         msg = "git binary not found in PATH."
         raise RuntimeError(msg)
     result = subprocess.run(  # noqa: S603
-        [git_bin, *args], cwd=repo_root, capture_output=True, text=True, check=False
+        [git_bin, *args],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
     if result.returncode != 0:
         msg = f"git {' '.join(args)} failed: {result.stderr.strip()}"
@@ -104,6 +115,7 @@ def render_page(page: Path, repo_root: Path) -> bool:
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     if result.returncode != 0:

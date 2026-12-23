@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -94,3 +95,32 @@ def test_validate_skill_reports_missing_skill_md(tmp_path: Path) -> None:
     assert check_skills.validate_skill(empty_dir) == [
         "Missing required SKILL.md in empty-skill"
     ]
+
+
+def test_every_skill_on_disk_is_documented_in_agents_md() -> None:
+    """AGENTS.md files and .agents/skills/ stay bidirectionally synchronized."""
+    repo_root = Path(__file__).resolve().parents[1]
+    skills_dir = repo_root / ".agents" / "skills"
+    agents_md = (repo_root / "AGENTS.md").read_text(encoding="utf-8")
+    jobs_agents_md = (repo_root / "dashboards" / "jobs_panel" / "AGENTS.md").read_text(
+        encoding="utf-8"
+    )
+
+    disk_skills = {
+        d.name
+        for d in skills_dir.iterdir()
+        if d.is_dir() and not d.name.startswith(".")
+    }
+    undocumented = sorted(name for name in disk_skills if f"`{name}`" not in agents_md)
+    assert not undocumented, (
+        f"Skills in .agents/skills/ missing from AGENTS.md: {undocumented}"
+    )
+
+    prefixed_refs = set(
+        re.findall(
+            r"`((?:tool|workflow|guide|quant-jobs)-[a-z0-9-]+)`",
+            f"{agents_md}\n{jobs_agents_md}",
+        )
+    )
+    stale_refs = sorted(prefixed_refs - disk_skills)
+    assert not stale_refs, f"AGENTS.md references non-existent skill(s): {stale_refs}"

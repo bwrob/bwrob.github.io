@@ -35,11 +35,11 @@ CANONICAL_CATEGORIES = [
 ]
 
 DEFAULT_HOOK = (
-    "Opening hook paragraph introducing the problem, tool, or pattern. "
+    "Opening hook paragraph introducing the problem, tool, or pattern.\n"
     "Explain why this matters to developers and what the post demonstrates."
 )
 DEFAULT_CONTEXT = (
-    "Provide background context. Why does this challenge arise? "
+    "Provide background context. Why does this challenge arise?\n"
     "What alternatives exist? Outline the architecture or design choice."
 )
 DEFAULT_EXPLANATION = (
@@ -86,22 +86,59 @@ def validate_category(category: str) -> str:
     return cleaned
 
 
+def _resolve_draft_source(repo_root: Path, from_drafts: str) -> Path | None:
+    """Resolve a draft directory or file under _drafts/ (or a direct path)."""
+    drafts_root = repo_root / "_drafts"
+    candidates = [
+        drafts_root / from_drafts,
+        drafts_root / f"xx-xx-xx-{from_drafts}",
+        repo_root / from_drafts,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    if drafts_root.is_dir():
+        matches = sorted(drafts_root.rglob(from_drafts))
+        if matches:
+            return matches[0]
+    return None
+
+
+def promote_draft_dir(draft_dir: Path, target_post_dir: Path, iso_date: str) -> None:
+    """Copy a staged _drafts/xx-xx-xx-<slug>/ folder and stamp its publication date."""
+    target_post_dir.mkdir(parents=True, exist_ok=True)
+    for item in draft_dir.iterdir():
+        dest = target_post_dir / item.name
+        if item.is_dir():
+            shutil.copytree(item, dest, dirs_exist_ok=True)
+        else:
+            shutil.copy2(item, dest)
+
+    for qmd in target_post_dir.glob("*.qmd"):
+        text = qmd.read_text(encoding="utf-8")
+        text = re.sub(
+            r'^date:\s*"?[^"\n]+"?$',
+            f'date: "{iso_date}"',
+            text,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        text = re.sub(
+            r'^date-modified:\s*"?[^"\n]+"?$',
+            f'date-modified: "{iso_date}"',
+            text,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        qmd.write_text(text, encoding="utf-8")
+
+
 def load_seed_code(repo_root: Path, from_drafts: str | None) -> str | None:
-    """Read seed code from _drafts or _not_posted if specified."""
+    """Read seed code from a file in _drafts/ if specified."""
     if not from_drafts:
         return None
-    candidate = repo_root / "_drafts" / from_drafts
-    if not candidate.exists():
-        candidate = repo_root / "_not_posted" / from_drafts
-    if not candidate.exists():
-        candidate = repo_root / from_drafts
-    if not candidate.exists():
-        matches = list((repo_root / "_drafts").rglob(from_drafts)) or list(
-            (repo_root / "_not_posted").rglob(from_drafts)
-        )
-        if matches and matches[0].is_file():
-            candidate = matches[0]
-    if candidate.exists() and candidate.is_file():
+    candidate = _resolve_draft_source(repo_root, from_drafts)
+    if candidate is not None and candidate.is_file():
         code = candidate.read_text(encoding="utf-8").strip()
         print(f"📦 Seeded prototype from: {candidate.relative_to(repo_root)}")
         return code
@@ -159,30 +196,54 @@ def render_content(template: str, ctx: PostContext) -> str:
     return content
 
 
+def _display_path(path: Path, repo_root: Path) -> Path:
+    """Return path relative to repo_root when inside the repo, else path itself."""
+    return path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+
+
+def _resolve_slug(slug: str | None, draft_source: Path | None) -> str:
+    """Resolve post slug from CLI flag or a staged _drafts/ directory name."""
+    resolved = slug
+    if resolved is None and draft_source is not None and draft_source.is_dir():
+        resolved = re.sub(
+            r"^(?:xx|\d{2})-(?:xx|\d{2})-(?:xx|\d{2})-",
+            "",
+            draft_source.name,
+        )
+    if not resolved:
+        msg = "Missing required option '--slug' (or pass '--from-drafts <draft-dir>')."
+        raise typer.BadParameter(msg)
+    validate_slug(resolved)
+    return resolved
+
+
 @app.command()
 def main(  # noqa: PLR0913
     *,
     slug: Annotated[
-        str,
+        str | None,
         typer.Option(
             "--slug",
-            help="Kebab-case post slug identifier (e.g., 'fast-ipc-pyarrow').",
+            help="Kebab-case post slug (optional when promoting a _drafts/ folder).",
         ),
-    ],
+    ] = None,
     title: Annotated[
-        str,
+        str | None,
         typer.Option(
             "--title",
-            help="Post title (e.g., 'Fast IPC with PyArrow').",
+            help="Post title (optional when promoting a _drafts/ folder).",
         ),
-    ],
+    ] = None,
     description: Annotated[
         str,
         typer.Option(
             "--description",
-            help="Brief 1-2 sentence description of the post.",
+            help="Brief 1-2 sentence description of the post (at least 12 words).",
         ),
-    ] = "A short, engaging description of the post topic.",
+    ] = (
+        "Draft technical walkthrough explaining the problem, trade-offs, and runnable "
+        "implementation details for developers."
+    ),
     category: Annotated[
         str,
         typer.Option(
@@ -215,8 +276,7 @@ def main(  # noqa: PLR0913
         str | None,
         typer.Option(
             "--from-drafts",
-            "--from-not-posted",
-            help="Seed implementation code from a draft in _drafts/.",
+            help="Promote a staged folder or seed code from _drafts/.",
         ),
     ] = None,
     bilingual: Annotated[
@@ -235,17 +295,19 @@ def main(  # noqa: PLR0913
     ] = False,
 ) -> None:
     """Scaffold a new blog post directory and template files."""
-    validate_slug(slug)
+    script_dir = Path(__file__).resolve().parent
+    skill_dir = script_dir.parent
+    repo_root = skill_dir.parents[2]
+
+    draft_source = (
+        _resolve_draft_source(repo_root, from_drafts) if from_drafts else None
+    )
+    resolved_slug = _resolve_slug(slug, draft_source)
     validated_category = validate_category(category)
 
     post_date = resolve_post_date(date)
     iso_date = post_date.strftime("%Y-%m-%d")
-    folder_prefix = post_date.strftime("%y-%m-%d")
-    folder_name = f"{folder_prefix}-{slug}"
-
-    script_dir = Path(__file__).resolve().parent
-    skill_dir = script_dir.parent
-    repo_root = skill_dir.parents[2]
+    folder_name = f"{post_date.strftime('%y-%m-%d')}-{resolved_slug}"
     target_post_dir = repo_root / target_dir / folder_name
 
     if target_post_dir.exists() and not force:
@@ -256,55 +318,46 @@ def main(  # noqa: PLR0913
         print(err_msg, file=sys.stderr)
         raise typer.Exit(code=1)
 
+    rel_post_dir = _display_path(target_post_dir, repo_root)
+    if draft_source is not None and draft_source.is_dir():
+        promote_draft_dir(draft_source, target_post_dir, iso_date)
+        src_disp = _display_path(draft_source, repo_root)
+        print(f"✅ Promoted staged draft '{src_disp}' to '{rel_post_dir}' ({iso_date})")
+        return
+
+    if not title:
+        msg = "Missing required option '--title' when scaffolding a new post stub."
+        raise typer.BadParameter(msg)
+
     placeholder_cover = skill_dir / "resources" / "placeholder-cover.webp"
     template_file = skill_dir / "resources" / "post-template.qmd"
-
-    if not placeholder_cover.exists():
-        print(
-            f"Error: Placeholder cover not found at {placeholder_cover}",
-            file=sys.stderr,
-        )
-        raise typer.Exit(code=1)
-    if not template_file.exists():
-        print(f"Error: Template file not found at {template_file}", file=sys.stderr)
-        raise typer.Exit(code=1)
+    for asset in (placeholder_cover, template_file):
+        if not asset.exists():
+            print(f"Error: Required asset not found at {asset}", file=sys.stderr)
+            raise typer.Exit(code=1)
 
     target_post_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(placeholder_cover, target_post_dir / "cover.webp")
 
     template_text = template_file.read_text(encoding="utf-8")
     seed_code = load_seed_code(repo_root, from_drafts)
-
-    ctx_en = PostContext(
-        title=title,
-        description=description,
-        iso_date=iso_date,
-        category=validated_category,
-        hook=hook,
-        seed_code=seed_code,
-        is_pl=False,
-        is_bilingual=bilingual,
-    )
-    (target_post_dir / "index.qmd").write_text(
-        render_content(template_text, ctx_en), encoding="utf-8"
-    )
-
-    if bilingual:
-        ctx_pl = PostContext(
+    for is_pl, filename in ((False, "index.qmd"), (True, "index-pl.qmd")):
+        if is_pl and not bilingual:
+            continue
+        ctx = PostContext(
             title=title,
             description=description,
             iso_date=iso_date,
             category=validated_category,
             hook=hook,
             seed_code=seed_code,
-            is_pl=True,
-            is_bilingual=True,
+            is_pl=is_pl,
+            is_bilingual=bilingual,
         )
-        (target_post_dir / "index-pl.qmd").write_text(
-            render_content(template_text, ctx_pl), encoding="utf-8"
+        (target_post_dir / filename).write_text(
+            render_content(template_text, ctx), encoding="utf-8"
         )
 
-    rel_post_dir = target_post_dir.relative_to(repo_root)
     print(f"✅ Successfully scaffolded post stub in '{rel_post_dir}':")
     print(f"   - Index file:  {rel_post_dir / 'index.qmd'}")
     if bilingual:

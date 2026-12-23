@@ -12,6 +12,7 @@ This skill guides the editorial audit of blog posts on [bwrob.dev](https://bwrob
 It ensures posts maintain the blog's distinctive voice: conversational, practical,
 sharp, authentic, and pedagogically sound.
 
+<!-- ste-lint-disable -->
 ## 1. Tone & Voice Principles
 
 - **Conversational, Not a Textbook**: Write like a senior engineer sharing war stories
@@ -104,24 +105,24 @@ flowchart TD
    principle.
    *"Now the mystery is solved: slicing created a view, but the arithmetic forced a
    full copy. Here is how we avoid it."*
+<!-- ste-lint-enable -->
 
 ## 4. Accuracy: Prose Must Match the Code and the Tools
 
 Most errors found in past reviews were not about style. The prose said one thing and
 the code next to it did another. Check each of these:
 
-- **Names**: every function, class, attribute, and decorator named in prose exists in
-  the code with that exact name (`functools.cache`, not `lru_cache`; `value_usd`, not
-  `value`).
+- **Names**: every symbol named in prose matches the code name (`functools.cache` vs
+  `lru_cache`, `value_usd` vs `value`).
 - **Counts and lists**: "replaces five tools" lists five tools. "Six helpers" shows
   six.
 - **Behavior claims**: "raises `ValueError` on empty input" is true for the code as
   written. Run the edge case if unsure.
 - **Headings**: a heading promises only what its section shows ("Rolling Metrics &
   Asof Joins" needs an asof join).
-- **Group-wise operations**: on a long frame sorted by group (ticker, then date),
-  every `shift`, `rolling_*`, or cumulative expression needs `.over(group)` or a
-  `group_by`. Without it, windows silently cross group boundaries.
+- **Group-wise operations**: on a long frame sorted by group, every `shift`,
+  `rolling_*`, or cumulative expression needs `.over(group)` or `group_by`. Without it,
+  windows silently cross group boundaries.
 - **Executed output**: after rendering, read the printed output and charts. The text
   around them must describe what they actually show.
 
@@ -132,7 +133,7 @@ theme set through an environment variable that the tool never reads.
 
 ## 5. Editorial Review Checklist
 
-When reviewing a draft (e.g. `posts/<post-slug>/index.qmd`), evaluate these key
+When reviewing a draft (for example `posts/<post-slug>/index.qmd`), evaluate these key
 dimensions:
 
 ### A. Tone & Engagement
@@ -142,15 +143,17 @@ dimensions:
 - [ ] Are passive-voice constructions replaced with active, direct language? Run
       `uv run poe vale-review` to list them with line numbers.
 
+<!-- ste-lint-disable -->
 ### B. AI Speech & Idiosyncrasy Audit
 
-- [ ] Are all banned AI vocabulary words (*delve, tapestry, leverage, seamless, etc.*)
-      removed? `tests/prose_rules.toml` holds the enforced list; `uv run poe
+- [ ] Are all banned AI vocabulary words (*delve, tapestry, leverage, seamless*)
+      deleted? `tests/prose_rules.toml` holds the enforced list, and `uv run poe
       code-quality` fails on any hit.
-- [ ] Are "rule-of-three" adjective lists broken up or removed?
+- [ ] Are "rule-of-three" adjective lists broken up or deleted?
 - [ ] Are throat-clearing intro sentences and hollow closing summary sandwiches
       eliminated?
 - [ ] Does the article honestly address technical trade-offs, quirks, or edge cases?
+<!-- ste-lint-enable -->
 
 ### C. Pedagogical Structure (For Teaching / Technical Deep-Dives)
 
@@ -164,33 +167,28 @@ dimensions:
 - [ ] `description` is 1–2 sentences on why the post matters (at least 12 words, no
       backticks), not a topic label.
 - [ ] Every claim passes the accuracy checks in section 4.
-- [ ] Frontmatter `categories` has **exactly one** tag (never multiple), belonging to
-      the canonical list (`Dev Env`, `Python Recipes`, `Design Patterns`,
-      `Data Science`, `Performance`, `Financial Markets`, `Pythonic Distractions`,
-      `Career`, or `Python Academy` for Python Academy lessons).
+- [ ] Frontmatter `categories` has **exactly one** tag from the canonical taxonomy in
+      `AGENTS.md` (or `Python Academy` for Python Academy lessons).
 - [ ] Post title is crisp and descriptive.
-- [ ] Cover image embed includes descriptive alt text (`rumdl` MD045 requires alt text;
-      `css/styles.css` hides `<figcaption>` on `cover.*` images):
+- [ ] Cover image embed includes descriptive alt text and `.nolightbox`. `rumdl` MD045
+      requires alt text, and `css/styles.css` hides `<figcaption>` on `cover.*` images:
       `![Descriptive cover alt text](cover.webp){width="98%" fig-align="center" .nolightbox}`.
 - [ ] Links have descriptive text (no bare `[here]` or `[link]`, complying with MD059).
 - [ ] In bash/shell blocks, `# <1>` annotations never trail a line-continuation `\`.
-- [ ] If bilingual (`index-pl.qmd` exists), verify matching frontmatter,
+- [ ] If bilingual (`index-pl.qmd` exists), check matching frontmatter,
       `.lang-switcher` pills, and synchronized technical content.
 - [ ] Document lines respect the 88-column limit (run `uv run rumdl fmt <file>`).
 
 ## 6. Subagent Delegation
 
-To conduct an isolated audit without modifying the post draft directly, invoke the
-**`editorial-reviewer`** subagent:
+To conduct an isolated read-only audit without changing the post draft directly,
+invoke a read-only `research` subagent with a focused editorial prompt:
 
-```python
-# Task given to editorial-reviewer subagent:
-"""
+```text
 Review 'posts/<post-slug>/index.qmd'. Evaluate:
 1. Tone & AI Speech: Flag any AI clichés, throat-clearing intros, or canned summary
    sandwiches. Rewrite them conversationally.
 2. Pedagogy: For teaching posts, does it follow the Socratic flow of guided inquiry?
 3. Clarity: Are code snippets minimal, annotated, and runnable?
 Return actionable feedback and line-by-line rewrite suggestions.
-"""
 ```

@@ -41,19 +41,17 @@ Table entries give per-file control when needed:
 ### Resolution and Precedence Rules
 
 - **Load order & duplicates**: Files load in the order listed in `include`. If two
-  files define the same task name, the first definition wins and later duplicates are
-  ignored.
+  files define the same task name, the first definition wins and Poe ignores later
+  duplicates.
 - **Recursive includes**: By default (`recursive = true`), Poe follows `include`
   entries declared inside an included file depth-first. Set `recursive = false` on
-  an `[[tool.poe.include]]` table to disable recursion for that file. Cyclic
-  includes emit a warning and are skipped.
+  an `[[tool.poe.include]]` table to disable recursion for that file. Poe warns on
+  cyclic includes and skips them.
 - **Included file scope**: Included files support `tasks`, `groups`, `env`,
-  `envfile`, and nested `include` (under `[tool.poe.*]` or directly at the top level
-  such as `[tasks.<name>]`).
-- **Project-only options**: Global runner settings—`executor`, `default_task_type`,
-  `default_array_task_type`, `default_array_item_task_type`, `shell_interpreter`,
-  `verbosity`, and `include_script`—belong in `pyproject.toml` under `[tool.poe]`,
-  not in included files.
+  `envfile`, and nested `include`. Declare them under `[tool.poe.*]` or directly at
+  the top level such as `[tasks.<name>]`.
+- **Project-only options**: Keep global runner settings (`executor`, `verbosity`,
+  `shell_interpreter`, `include_script`) in `pyproject.toml` under `[tool.poe]`.
 - **Working directory (`cwd`)**: By default, tasks in an included file execute from
   the project root (`pyproject.toml` directory). Set `cwd` on `[[tool.poe.include]]`
   only when every task in that file intentionally expects a subdirectory working
@@ -73,15 +71,15 @@ Co-locate subsystem tasks in `<subdir>/poe_tasks.toml` and register every file i
 | `tests/poe_tasks.toml`                 | Offline test suite                                  |
 
 - Keep cross-cutting quality pipelines (`fix`, `code-quality`) and repo-level site
-  commands (`preview`, `publish`, `clean`) in root `poe_tasks.toml`.
+  commands (`preview`, `clean`) in root `poe_tasks.toml`.
 - Keep global `[tool.poe.env]` variables (such as `QUARTO_PYTHON=.venv/bin/python`)
   and `executor = { type = "uv" }` in `pyproject.toml`.
 - Omit `cwd` on includes unless a subsystem specifically requires running from its
-  own directory, so repo-relative paths and cross-file `sequence` tasks (`code-quality`
-  calling `check-skills` and `test`) behave uniformly.
-- For tasks that need extra ephemeral packages via `uv run --with ...` (such as
-  `refresh-jobs` with `playwright`), set `executor = { type = "simple" }` on that
-  task so the `uv` project executor does not wrap `uv run` twice.
+  own directory. Repo-relative paths and cross-file `sequence` tasks (`code-quality`
+  calling `check-skills` and `test`) then behave uniformly.
+- For tasks that need extra packages via `uv run --with ...` (such as `review-jobs`
+  with `playwright`), set `executor = { type = "simple" }` on that task. This stops
+  the `uv` project executor from wrapping `uv run` twice.
 
 ## Verification
 
@@ -91,7 +89,7 @@ Co-locate subsystem tasks in `<subdir>/poe_tasks.toml` and register every file i
    uv run poe --help
    ```
 
-2. Dry-run a task to confirm command expansion:
+2. Dry-run a task to check command expansion:
 
    ```bash
    uv run poe -d <task>

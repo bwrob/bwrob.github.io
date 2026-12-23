@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -102,6 +104,8 @@ def test_generate_logos_cli_help_and_output(tmp_path: Path) -> None:
 
 def test_select_renderable_maps_changes_to_published_pages(tmp_path: Path) -> None:
     """Changed pages render; co-located data re-renders its folder; drafts skip."""
+    (tmp_path / "index.qmd").write_text("---\n---\n", encoding="utf-8")
+    (tmp_path / "404.qmd").write_text("---\n---\n", encoding="utf-8")
     post = tmp_path / "posts" / "26-01-01-demo"
     post.mkdir(parents=True)
     (post / "index.qmd").write_text("---\n---\n", encoding="utf-8")
@@ -115,6 +119,8 @@ def test_select_renderable_maps_changes_to_published_pages(tmp_path: Path) -> No
 
     selected = render_changed.select_renderable(
         [
+            "index.qmd",
+            "404.qmd",
             "posts/26-01-01-demo/data.json",
             "teaching/course/lesson/index.qmd",
             "_drafts/draft.qmd",
@@ -125,6 +131,8 @@ def test_select_renderable_maps_changes_to_published_pages(tmp_path: Path) -> No
     )
 
     assert selected == [
+        Path("404.qmd"),
+        Path("index.qmd"),
         Path("posts/26-01-01-demo/index-pl.qmd"),
         Path("posts/26-01-01-demo/index.qmd"),
         Path("teaching/course/lesson/index.qmd"),
@@ -217,3 +225,103 @@ def test_build_post_nav_extracts_ordered_entries(tmp_path: Path) -> None:
             "kind": "academy",
         },
     ]
+
+
+def test_render_post_pdf_respects_code_line_numbers_false(tmp_path: Path) -> None:
+    """Cheatsheets setting code-line-numbers: false are not overridden by -M."""
+    cheatsheet = tmp_path / "cheatsheet.qmd"
+    cheatsheet.write_text(
+        "---\ntitle: Sheet\ncode-line-numbers: false\n---\n",
+        encoding="utf-8",
+    )
+    normal = tmp_path / "normal.qmd"
+    normal.write_text("---\ntitle: Normal\n---\n", encoding="utf-8")
+
+    assert render_post_pdf._uses_code_line_numbers(cheatsheet) is False
+    assert render_post_pdf._uses_code_line_numbers(normal) is True
+
+    sheet_cmd = render_post_pdf._build_quarto_cmd(
+        "quarto",
+        Path("cheatsheet.qmd"),
+        toc=False,
+        toc_depth=None,
+        code_line_numbers=False,
+    )
+    normal_cmd = render_post_pdf._build_quarto_cmd(
+        "quarto",
+        Path("normal.qmd"),
+        toc=False,
+        toc_depth=None,
+        code_line_numbers=True,
+    )
+    assert "code-line-numbers:true" not in sheet_cmd
+    assert "code-line-numbers:true" in normal_cmd
+
+
+def test_scaffold_creates_88col_stub_and_promotes_staged_draft(tmp_path: Path) -> None:
+    """scaffold.py emits <=88-col stubs and promotes _drafts/xx-xx-xx-<slug>/ dirs."""
+    scaffold_path = (
+        REPO_ROOT
+        / ".agents"
+        / "skills"
+        / "create-post-stub"
+        / "scripts"
+        / "scaffold.py"
+    )
+    spec = importlib.util.spec_from_file_location("scaffold_cli", scaffold_path)
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["scaffold_cli"] = mod
+    spec.loader.exec_module(mod)
+
+    target_rel = tmp_path / "stub_out"
+    res = runner.invoke(
+        mod.app,
+        [
+            "--slug",
+            "demo-stub",
+            "--title",
+            "Demo Stub Post",
+            "--category",
+            "Dev Env",
+            "--date",
+            "2026-12-23",
+            "--target-dir",
+            str(target_rel),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    stub_qmd = target_rel / "26-12-23-demo-stub" / "index.qmd"
+    assert stub_qmd.is_file()
+    stub_body = stub_qmd.read_text(encoding="utf-8").split("---", 2)[2]
+    for line in stub_body.splitlines():
+        if not line.startswith("!["):
+            assert len(line) <= 88, f"Stub line exceeds 88 cols: {line!r}"
+
+    staged_dir = tmp_path / "xx-xx-xx-staged-topic"
+    staged_dir.mkdir(parents=True)
+    (staged_dir / "index.qmd").write_text(
+        '---\ntitle: "Staged"\ndate: "2026-01-01"\ndate-modified: "2026-01-01"\n---\n',
+        encoding="utf-8",
+    )
+    (staged_dir / "cover.webp").write_bytes(b"WEBP")
+
+    promo_target = tmp_path / "promoted_out"
+    promo_res = runner.invoke(
+        mod.app,
+        [
+            "--from-drafts",
+            str(staged_dir),
+            "--date",
+            "2026-12-23",
+            "--target-dir",
+            str(promo_target),
+        ],
+    )
+    assert promo_res.exit_code == 0, promo_res.output
+    promoted_qmd = promo_target / "26-12-23-staged-topic" / "index.qmd"
+    assert promoted_qmd.is_file()
+    promoted_text = promoted_qmd.read_text(encoding="utf-8")
+    assert 'date: "2026-12-23"' in promoted_text
+    assert 'date-modified: "2026-12-23"' in promoted_text

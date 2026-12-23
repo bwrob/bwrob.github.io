@@ -6,7 +6,6 @@ description: >-
   Mandatory whenever creating, editing, refactoring, or modularizing agent skills in .agents/skills/, even without prompt triggers.
   Triggers: create skill, new skill, add skill, author skill, modular skill, skill template.
 name: workflow-skill-creator
-version: 1.0.0
 ---
 
 # Agent Skill Creator (`workflow-skill-creator`)
@@ -21,14 +20,13 @@ It reads the full content only when activated.
 
 ## 1. Skill Prefix Taxonomy & Grouping
 
-New engineering, tooling, and workflow skills use one of these standardized
-prefix groups (existing blog and Quant Jobs skills such as `create-post-stub`,
-`quarto-authoring`, `quant-jobs-adapter`, and `poe` keep their established
-names):
+New engineering, tooling, and workflow skills use one of these prefix groups.
+Existing blog and Quant Jobs skills (`create-post-stub`, `quarto-authoring`,
+`quant-jobs-adapter`, `poe`) keep their established names:
 
 | Prefix           | Domain & Scope                                                                                                            | Examples                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **`tool-*`**     | **Tool Mechanics & Syntax**<br/>Runbooks and syntax guides for external tools, compilers, linters, or libraries.          | `tool-uv`, `tool-ruff`, `tool-pytest`, `tool-rumdl`, `tool-termynal`.               |
+| **`tool-*`**     | **Tool Mechanics & Syntax**<br/>Runbooks for niche or custom repository tools and extensions.                             | `tool-termynal`.                                                                    |
 | **`workflow-*`** | **Lifecycle & Multi-Step Procedures**<br/>Operational processes, version control, code review, and setup checklists.      | `workflow-git`, `workflow-code-review`, `workflow-setup`, `workflow-skill-creator`. |
 | **`guide-*`**    | **Engineering Conventions & Style**<br/>Invariants, coding paradigms, architecture patterns, and technical writing rules. | `guide-python`, `guide-ste100`.                                                     |
 | **`domain-*`**   | **Optional: Project Domain Workflows**<br/>Business rules, domain models, and project-specific runbooks.                  | `domain-billing`, `domain-auth`.                                                    |
@@ -125,8 +123,8 @@ Follow these steps to create a new skill:
 
 ### Step 1: Select Prefix Group and Tier
 
-1. Select one of the valid prefixes: `sdd-`, `tool-`, `workflow-`, `guide-`, or
-   `domain-`.
+1. Select one of the valid prefixes: `tool-`, `workflow-`, `guide-`, or `domain-`.
+   Blog and site skills may also use a direct domain name such as `site-ui`.
 
 2. Select Tier A (single `SKILL.md`) or Tier B (structured directory).
 

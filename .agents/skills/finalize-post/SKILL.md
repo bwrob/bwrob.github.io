@@ -35,13 +35,17 @@ Execute the following steps in sequence when preparing a draft for publication:
 
 Read `posts/<post-slug>/index.qmd`:
 
-- Ensure all placeholder tokens (`{{...}}`) have been replaced with real content.
-- Confirm the article follows the blog's structure: Hook $\rightarrow$ Motivation
+- Check that real content replaces all placeholder tokens (`{{...}}`).
+- Check that the article follows the blog's structure: Hook $\rightarrow$ Motivation
   $\rightarrow$ Walkthrough $\rightarrow$ Key Takeaways.
-- Verify code blocks have proper language identifiers (e.g. ````Python`) and run
-  cleanly (within the 79-column code-block limit enforced by `rumdl`).
-- If the post provides a standalone companion script in `assets/python/`, ensure it is
-  linked from a `::: {.callout-note}` in the post and passes `uv run pyrefly check`.
+- Check that code blocks have proper language identifiers (for example `python` or
+  `bash`) and stay within the 79-column code-block limit enforced by `rumdl`.
+- For cheatsheets or command-reference posts, set `code-line-numbers: false` in
+  frontmatter so readers can scan and copy commands cleanly.
+- Run an editorial pass with the `editorial-review` skill and inspect
+  `uv run poe vale-review`.
+- If the post provides a standalone companion script in `assets/python/`, link it from
+  a `::: {.callout-note}` in the post and run `uv run pyrefly check`.
 
 ### 2. Undraft and Update Timestamp
 
@@ -57,10 +61,11 @@ In `posts/<post-slug>/index.qmd` frontmatter (and `index-pl.qmd` if bilingual):
 
 ### 3. Run Quality & Formatting Checks
 
-Execute the repository quality suite to format Markdown (`rumdl`), format/lint Python
-(`ruff`), and verify types (`pyrefly`):
+Execute the repository auto-fixer and quality suite to format Markdown (`rumdl`),
+format/lint Python (`ruff`), lint prose (`vale`), and check types (`pyrefly`):
 
 ```bash
+uv run poe fix
 uv run poe code-quality
 ```
 
@@ -74,18 +79,17 @@ uv run rumdl fmt "posts/<post-slug>/index-pl.qmd"
 
 ### 4. Replace Placeholder Cover Art
 
-Check if `posts/<post-slug>/cover.webp` is still the placeholder or if bespoke art is
-needed:
+Check if `posts/<post-slug>/cover.webp` is still the placeholder or needs bespoke art:
 
 - If the cover is still the placeholder (or needs an update), invoke the
   **`generate-post-image`** skill.
-- Follow the visual art direction in `references/style-guide.md` to produce an optimized
-  900×600 WebP at `posts/<post-slug>/cover.webp`.
+- Follow the visual art direction in
+  [../generate-post-image/references/style-guide.md](../generate-post-image/references/style-guide.md)
+  to produce an optimized 900×600 WebP at `posts/<post-slug>/cover.webp`.
 
-### 5. Verify Quarto Rendering
+### 5. Check Quarto Rendering
 
-Test rendering the post locally to confirm there are no Quarto syntax errors or broken
-references:
+Test rendering the post locally to check for Quarto syntax errors or broken references:
 
 ```bash
 uv run quarto render "posts/<post-slug>/index.qmd"
@@ -93,7 +97,7 @@ uv run quarto render "posts/<post-slug>/index.qmd"
 uv run poe render-changed
 ```
 
-If a downloadable PDF version in `assets/pdf/` is needed, render it via Quarto Typst:
+To export a downloadable PDF version in `assets/pdf/`, render it via Quarto Typst:
 
 ```bash
 uv run poe render-pdf "posts/<post-slug>"
@@ -110,12 +114,12 @@ formatting.
 
 ## Publication Handoff
 
-When all verification steps succeed, the post can be committed to git using the
-repository's conventional commit format:
+When all checks succeed, commit the post to `quarto-main` using the repository's
+conventional commit format. Pushing to `quarto-main` triggers
+`.github/workflows/deploy.yml`, which restores `_freeze/` and `/quant-jobs-watch/`
+and publishes to `gh-pages`:
 
 ```bash
 git add posts/<post-slug>/
 git commit -m "feat(posts): publish <post-slug>"
-# Optional direct publishing to gh-pages via Poe:
-# uv run poe publish
 ```

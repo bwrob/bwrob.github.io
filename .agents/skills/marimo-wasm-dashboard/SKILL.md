@@ -19,7 +19,7 @@ Use this workflow to export a reactive notebook for static hosting.
 - Put runtime imports inside `@app.cell` or `with app.setup:`. Plain module-level
   imports can work under native Python and disappear when Marimo serializes the
   notebook. Keep the normal `import marimo` and `app = marimo.App()` declarations.
-- Check that each dependency is available for the export's Pyodide version or has a
+- Verify that each dependency is available for the export's Pyodide version or has a
   compatible wheel. Declare dependencies that Pyodide cannot infer in the notebook's
   PEP 723 script metadata. Native installation alone does not establish WASM support.
 - Use bundled data from `public/` with `mo.notebook_location()` or fetch from URLs that
@@ -41,22 +41,23 @@ python -m http.server 8000 --directory dist/dashboard
 
 Open `http://localhost:8000/`. Keep `index.html`, `assets/`, and any other generated
 files together. To integrate with Quarto, place the verified directory beneath a
-configured project resource path such as `assets/`. Link to its `index.html`.
+configured project resource path such as `assets/` and link to its `index.html`.
+
 The default export fetches its Python runtime and packages over the network. For a
-single HTML attachment, check `export html-wasm --help` for `--single-file`. That
+single HTML attachment, inspect `export html-wasm --help` for `--single-file`. That
 option uses CDN assets and omits bundled data and local modules.
 
 ## Verify Browser Execution
 
 Open the served export in a clean browser session. Wait for Python to finish loading,
-then change a control and confirm that a dependent value, table, or plot updates. If
-the host serves the site under a URL prefix, test that path as well. Check the browser
+then change a control and verify that a dependent value, table, or plot updates. If
+the host serves the site under a URL prefix, test that path as well. Inspect the browser
 console and failed network requests when the app stalls. If referenced names are
-missing, check that the imports survived serialization into the embedded notebook.
-A successful export only confirms that Marimo wrote the bundle.
+missing, verify that the imports survived serialization into the embedded notebook.
+A successful export only shows that Marimo wrote the bundle.
 
 If hosted runtime or package downloads fail, or the user needs a self-hosted runtime,
-check the installed CLI for `--offline`. That option requires Python Playwright and
+inspect the installed CLI for `--offline`. That option requires Python Playwright and
 its Chromium browser. An explicit Pyodide mirror must match the installed CLI's
 Pyodide version. This combination worked with Marimo 0.26.0 and Pyodide 314.0.0.
 

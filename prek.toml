@@ -66,7 +66,7 @@ fail_fast                  = false
         { id = "ruff-format", name = "🐍 ruff · Format Python code", args = [
             "--config",
             "./ruff.toml",
-        ], priority = "python_format" },
+        ], exclude = '^_drafts/', priority = "python_format" },
     ]
     repo = "https://github.com/astral-sh/ruff-pre-commit"
     rev = "v0.17.0"
@@ -75,7 +75,7 @@ fail_fast                  = false
     hooks = [
         { id = "rumdl-fmt", name = "📝 rumdl · Format Markdown and Quarto files", types = [
             "text",
-        ], files = '\.(md|qmd)$', exclude = '^(_freeze/|_site/)', args = [
+        ], files = '\.(md|qmd)$', exclude = '^(_drafts/|_freeze/|_site/)', args = [
             "--no-exclude",
         ], additional_dependencies = [
             "ruff>=0.17.0",
@@ -100,9 +100,20 @@ fail_fast                  = false
             "css",
             "scss",
         ], files = '^(css/|dashboards/|_extensions/termynal/)', priority = "independent_formatters" },
+        { id = "prettier", name = "🎨 prettier · Check CSS & SCSS", alias = "prettier-css-check", entry = "prettier --check --ignore-unknown", types_or = [
+            "css",
+            "scss",
+        ], files = '^(css/|dashboards/|_extensions/termynal/)', priority = "checks", stages = [
+            "manual",
+        ] },
         { id = "prettier", name = "🎨 prettier · Format YAML files", alias = "prettier-yaml", types = [
             "yaml",
-        ], exclude = '^(_extensions/|_site/|_freeze/|\.venv/)', priority = "independent_formatters" },
+        ], exclude = '^(_drafts/|_extensions/|_site/|_freeze/|\.venv)', priority = "independent_formatters" },
+        { id = "prettier", name = "🎨 prettier · Check YAML files", alias = "prettier-yaml-check", entry = "prettier --check --ignore-unknown", types = [
+            "yaml",
+        ], exclude = '^(_drafts/|_extensions/|_site/|_freeze/|\.venv)', priority = "checks", stages = [
+            "manual",
+        ] },
     ]
     repo = "https://github.com/pre-commit/mirrors-prettier"
     rev = "v3.1.0"
@@ -112,11 +123,12 @@ fail_fast                  = false
         { id = "check-webp-only", name = "🖼️ images · Ensure post and asset images are WebP", entry = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'", language = "system", pass_filenames = false, priority = "checks" },
         { id = "taplo-format", name = "⚙️ taplo · Format TOML files", entry = "sh -c 'uv run taplo format \"$@\" 2>/dev/null || uvx --from taplo taplo format \"$@\"' --", language = "system", files = '\.toml$', priority = "independent_formatters" },
         { id = "check-skills", name = "🧩 skills · Validate agent skill invariants", entry = "uv run python scripts/check_skills.py .agents/skills", language = "system", pass_filenames = false, files = '(^\.agents/skills/|^scripts/check_skills\.py$)', priority = "checks" },
+        { id = "lint-ste", name = "📐 ste · Lint agent skills against ASD-STE100", entry = "uv run python .agents/skills/guide-ste100/scripts/ste-lint.py .agents/skills", language = "system", pass_filenames = false, files = '^\.agents/skills/', priority = "checks" },
         { id = "pyrefly", name = "🐍 pyrefly · Type check Python code", entry = "uv run pyrefly check", language = "system", pass_filenames = false, files = '(\.(py|pyi)$|(^|/)(pyproject\.toml|uv\.lock|pyrefly\.toml)$)', priority = "checks", stages = [
             "pre-push",
         ] },
-        { id = "vale", name = "✍️ vale · Lint English prose", entry = "sh -c '[ -d .styles/ai-tells ] || uv run vale sync >/dev/null; uv run vale --minAlertLevel=warning \"$@\"' --", language = "system", files = '^(posts|teaching|resume)/.*\.qmd$', priority = "checks" },
-        { id = "render-changed", name = "📄 quarto · Render pages changed vs origin/quarto-main", entry = "uv run python scripts/render_changed.py --no-worktree", language = "system", pass_filenames = false, files = '^(posts|teaching|resume|hobbies)/', priority = "checks", stages = [
+        { id = "vale", name = "✍️ vale · Lint English prose", entry = "sh -c '[ -d .styles/ai-tells ] || uv run vale sync >/dev/null; uv run vale --minAlertLevel=warning \"$@\"' --", language = "system", files = '^(posts|teaching|resume|hobbies)/.*\.qmd$', priority = "checks" },
+        { id = "render-changed", name = "📄 quarto · Render pages changed vs origin/quarto-main", entry = "uv run python scripts/render_changed.py --no-worktree", language = "system", pass_filenames = false, files = '^(posts/|teaching/|resume/|hobbies/|[^/]+\.qmd$)', priority = "checks", stages = [
             "pre-push",
         ] },
         { id = "zizmor", name = "🔒 zizmor · Audit GitHub Actions workflows", entry = "uv run zizmor --config .zizmor.yml --pedantic --min-severity informational .github/workflows", language = "system", pass_filenames = false, files = '(^\.github/workflows/|^\.zizmor\.yml$)', priority = "checks", stages = [

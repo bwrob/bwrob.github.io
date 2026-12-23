@@ -2,37 +2,37 @@
 description: >-
   Diagnose and fix failed Quant Jobs Watch CI runs, stale or rate-limited
   employer boards, and heuristic drift. Use when daily Refresh Jobs Panel
-  workflows fail, boards go stale, Workday or ATS scrapers hit 429s or markup
-  changes, or during periodic heuristic audits with poe review-jobs.
+  runs fail, scrapers hit 429s or markup changes, or during poe review-jobs
+  audits.
 name: quant-jobs-triage
 ---
 
 # Quant Jobs Watch CI Triage & Maintenance
 
-Use this procedure whenever the daily `Refresh Jobs Panel` workflow fails, boards go
-stale, or you want a periodic health check and heuristic audit of Quant Jobs Watch
-(`/quant-jobs-watch/`). Load `quant-jobs-adapter` alongside this skill whenever an
-adapter must be rewritten or migrated to a new ATS.
+Use this procedure when the daily `Refresh Jobs Panel` workflow fails, boards go stale,
+or you run a heuristic audit of Quant Jobs Watch (`/quant-jobs-watch/`). Load
+`quant-jobs-adapter` alongside this skill whenever an adapter must be rewritten or
+migrated to a new ATS.
 
 ## Operating Principles
 
 - **Respect access boundaries**: Read public career pages only and check `robots.txt`
   before adopting a sitemap or new endpoint. Never use Playwright to bypass an
-  `Access Denied` or bot wall; Playwright is only for standard JS-rendered pages. If a
+  `Access Denied` or bot wall. Playwright is only for standard JS-rendered pages. If a
   site blocks automated clients outright, remove its adapter and keep it in
   `render.BOARDS` so it displays as `Unavailable`.
 - **Keep tests time-independent**: Never hardcode calendar dates in tests that touch
   rolling windows (`NEW_WINDOW`, `VERDICT_DAYS`). Derive dates from `datetime.now(UTC)`
   or pass an explicit `now` timestamp.
 - **Warm the verdict cache after editing `heuristics.py`**:
-  `refresh._verdicts_version()` hashes `scripts/quant_jobs/heuristics.py`, so edits to
-  classification rules clear `verdicts.json` and spike description fetches on the next
-  run (edits to `adapters.py` alone preserve the cache). Run `uv run poe refresh-jobs`
+  `refresh._verdicts_version()` hashes `scripts/quant_jobs/heuristics.py`. Edits to
+  `heuristics.py` clear `verdicts.json` and spike description fetches on the next run
+  (edits to `adapters.py` alone preserve the cache). Run `uv run poe refresh-jobs`
   locally after editing `heuristics.py` so `gh-pages` carries a warm cache into the
   next CI cron.
 - **Preserve listing identity across migrations**: When an employer changes careers
-  hosts, check whether `refresh._job_key` can unify requisition IDs across old and new
-  URLs so existing roles keep their `first_seen` history instead of reopening as `New`.
+  hosts, check `refresh._job_key`. Unify requisition IDs across old and new URLs so
+  existing roles keep `first_seen` instead of reopening as `New`.
 - **Remember that pushes reuse snapshots**: `deploy.yml` sets `JOBS_PANEL_REUSE=1` on
   pushes to `quarto-main`. To refresh live board data immediately, run
   `uv run poe refresh-jobs` locally or dispatch `jobs-panel-refresh.yml`.
@@ -71,6 +71,7 @@ adapter must be rewritten or migrated to a new ATS.
        subprocess.check_output(
            ["git", "show", "origin/gh-pages:quant-jobs-watch/public/jobs.json"],
            text=True,
+           encoding="utf-8",
        )
    )
    stale = [(k, v["checked"], len(v["jobs"])) for k, v in data.items() if v.get("stale")]
@@ -84,14 +85,14 @@ adapter must be rewritten or migrated to a new ATS.
 
 Map every failing board to its root cause before editing code:
 
-| Failure Pattern                                  | Verification                                                | Fix & Guard                                                                               |
-| :----------------------------------------------- | :---------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
-| **Shared ATS / vendor outage**                   | Check DNS (`getent hosts`), `curl`, main `/careers` page    | Keep adapters; add time-bounded `(YYYY-MM-DD, reason)` to `KNOWN_OUTAGES` in `refresh.py` |
-| **CI-only IP block**                             | Fails in CI (`403`/timeout), succeeds locally               | Keep adapter; add board name to `CI_BLOCKED` in `refresh.py`                              |
-| **Single stale sitemap URL** (`404`/`410`/error) | Probe failing URL vs sibling URLs in the same sitemap       | Skip `HTTP_MISSING` (`404`/`410`) or unrelated error pages; fail if `parsed == 0`         |
-| **Cluster rate limits (`429`)**                  | Group failing boards by shared cluster (`wd1`/`wd3`/`wd5`)  | Increase `WORKDAY_GAPS` / `HOST_GAPS`, ensure `_cool_down` pauses siblings, or use sitemap|
-| **Pagination drift / silent empty results**      | Compare search totals across offsets vs `sitemap.xml`       | Reject repeated pages, require confirmed empty-search markers, or backfill from sitemap   |
-| **Site redesign or ATS migration**               | Inspect live careers page and `robots.txt` for new ATS URL  | Update adapter per `quant-jobs-adapter`; unify `_job_key` if URLs changed; check `BOARDS` |
+| Failure Pattern                                  | Verification                                               | Fix & Guard                                                                                  |
+| :----------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| **Shared ATS / vendor outage**                   | Check DNS (`getent hosts`), `curl`, main `/careers` page   | Keep adapters and add time-bounded `(YYYY-MM-DD, reason)` to `KNOWN_OUTAGES` in `refresh.py` |
+| **CI-only IP block**                             | Fails in CI (`403`/timeout), succeeds locally              | Keep adapter and add board name to `CI_BLOCKED` in `refresh.py`                              |
+| **Single stale sitemap URL** (`404`/`410`/error) | Probe failing URL vs sibling URLs in the same sitemap      | Skip `HTTP_MISSING` (`404`/`410`) or unrelated error pages, and fail if `parsed == 0`        |
+| **Cluster rate limits (`429`)**                  | Group failing boards by shared cluster (`wd1`/`wd3`/`wd5`) | Increase `WORKDAY_GAPS` / `HOST_GAPS`, ensure `_cool_down` pauses siblings, or use sitemap   |
+| **Pagination drift / silent empty results**      | Compare search totals across offsets vs `sitemap.xml`      | Reject repeated pages, require explicit empty-search markers, or backfill from sitemap       |
+| **Site redesign or ATS migration**               | Inspect live careers page and `robots.txt` for new ATS URL | Update adapter per `quant-jobs-adapter`, unify `_job_key` if URLs changed, check `BOARDS`    |
 
 > [!IMPORTANT]
 > Never suppress a stale board indefinitely without cause. `KNOWN_OUTAGES` entries must
@@ -124,14 +125,14 @@ with ThreadPoolExecutor(max_workers=4) as pool:
 Add an offline regression test in `tests/test_quant_jobs.py` for every failure class
 you fix (the autouse `no_sleep` fixture records waits without sleeping):
 
-- **Sitemap / error-page guards**: verify missing (`404`/`410`) or unrelated broken
-  pages are skipped when valid postings exist, while a matching quant title or a total
+- **Sitemap / error-page guards**: check that adapters skip `404`/`410` or unrelated
+  broken pages when valid postings exist. Check that a matching quant title or a total
   outage (`parsed == 0`) still raises `ValueError`.
-- **Rate-limit guards**: verify a `429` cools down the shared cluster or host key for
-  sibling threads and respects `Retry-After`.
-- **Unreadable descriptions**: verify failed description fetches set `unchecked = True`
-  and never cache a rejection in `verdicts.json`.
-- **Registry invariants**: keep `test_adapter_registry_and_boards_invariants` verifying
+- **Rate-limit guards**: check that a `429` cools down the shared cluster or host key
+  for sibling threads and respects `Retry-After`.
+- **Unreadable descriptions**: check that failed description fetches set
+  `unchecked = True` and never cache a rejection in `verdicts.json`.
+- **Registry invariants**: keep `test_adapter_registry_and_boards_invariants` checking
   `ADAPTERS <= BOARDS`, `CI_BLOCKED <= ADAPTERS`, and `KNOWN_OUTAGES <= ADAPTERS` with
   valid `YYYY-MM-DD` expiry dates.
 
@@ -157,9 +158,9 @@ Inspect `/tmp/jobs-unfiltered.json` for four classes of drift:
 1. **False negatives**: `Unmatched` or `Excluded` titles mentioning quant, risk,
    model, validation, valuation, pricing, actuarial, derivatives, trading, or
    Murex/Calypso/Front Arena/Kondor.
-2. **False positives**: matched listings — especially `weak: true` description-only
-   matches — that belong to corporate finance, M&A, fund accounting, real estate
-   valuation, or generic software engineering without quantitative modelling.
+2. **False positives**: matched listings (especially `weak: true` description-only
+   matches) in corporate finance, M&A, fund accounting, real estate valuation, or
+   generic software engineering.
 3. **Category boundaries**: keep `Quant engineering` (quantitative/pricing/risk models)
    distinct from `Markets technology` (trading systems, market data, vendor-platform
    development).
@@ -185,11 +186,11 @@ in `tests/test_quant_jobs.py`.
    uv run poe refresh-jobs
    ```
 
-   Use `uv run poe refresh-jobs --no-push` for a dry run first when verifying large
+   Use `uv run poe refresh-jobs --no-push` for a dry run first when checking large
    changes. Same-day runs merge via set union into `jobs.json` and
    `snapshots/YYYY-MM-DD.json`.
 
-4. Monitor the resulting CI workflow run and confirm green status:
+4. Monitor the resulting CI workflow run and check for green status:
 
    ```bash
    gh run list --limit 5
