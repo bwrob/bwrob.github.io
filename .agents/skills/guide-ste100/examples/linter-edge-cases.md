@@ -1,13 +1,14 @@
+<!-- ste-lint-disable-file -->
 # Linter Edge Cases
 
 This file has intentional structural violations. Use it to test the linter.
 
-## Incomplete List Items
+## Incomplete list items
 
 - Set the target and
 - Record the result or
 
-## Fenced Code
+## Fenced code
 
 ```text
 - This line ends with and

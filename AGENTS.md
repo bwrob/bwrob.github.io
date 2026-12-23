@@ -71,9 +71,25 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     layered hacks or fighting the type checker, step back and simplify the design.
   - After pushing, monitor CI with `gh run list --limit 5` and inspect failures via
     `gh run view <run-id> --log-failed`.
-- **Multi-Agent Discovery**: `CLAUDE.md` symlinks to `AGENTS.md`; tool configs live in
-  `.claude/settings.json`, `.gemini/settings.json`, `.codex/config.toml`,
-  `.github/copilot-instructions.md`, `opencode.json`, and `.zed/`.
+- **Multi-Agent Discovery & Settings**: Instruction files and harness profiles live
+  in the repository root for the active coding agents:
+  - **Claude Code**: `CLAUDE.md` symlink (`AGENTS.md`) and `.claude/settings.json`.
+  - **OpenAI Codex CLI**: `.codex/config.toml`.
+  - **Google Antigravity / Gemini CLI**: `.gemini/settings.json`.
+  - **Zed**: `.zed/settings.json` and `.zed/tasks.json`.
+- **Automatic Skill Activation by Domain**: Activate the matching skill automatically
+  when working in these domains, even without explicit prompt triggers:
+  - **Python scripts, companion modules & tests (`scripts/`, `assets/python/`,
+    `tests/`)**: `guide-python` (and `tool-typer` for CLIs).
+  - **Agent skills (`.agents/skills/`)**: `workflow-skill-creator` and `guide-ste100`.
+  - **Git branches, commits & PRs**: `workflow-git`.
+  - **Pre-PR & code audits**: `workflow-code-review`.
+  - **Quarto posts & teaching pages (`posts/`, `teaching/`)**: `quarto-authoring`.
+  - **Quant Jobs Watch (`dashboards/jobs_panel/`, `scripts/quant_jobs/`)**:
+    `quant-jobs-adapter` (or `quant-jobs-triage` for CI failures).
+  - **Tool configuration & syntax**: consult `.agents/skills/tool-*/SKILL.md`.
+  - **Manual only**: Never self-activate skills marked `disable-model-invocation: true`
+    (`workflow-setup`); run them only on explicit user request.
 
 ## 2. Content Standards & Conventions
 
@@ -200,10 +216,16 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
 9. **Quant Jobs Watch CI Triage**: `quant-jobs-triage` walks through diagnosing failed
    daily refreshes, classifying vendor outages vs adapter bugs, adding guards, auditing
    heuristics with `poe review-jobs`, and refreshing locally.
-10. **Controlled Technical English**: `asd-ste100` eliminates ambiguity in prompt
-    instructions, tool descriptions, or procedural docs using ASD-STE100 rules.
+10. **Controlled Technical English**: `guide-ste100` eliminates ambiguity in prompt
+    instructions, skill docs, and procedural guides using ASD-STE100 rules.
 11. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
     modular `poe_tasks.toml` files from relevant subfolders.
+12. **Engineering & Workflow Guides**: `guide-python`, `workflow-git`,
+    `workflow-code-review`, `workflow-skill-creator`, and `workflow-setup`
+    (manual-only environment bootstrap).
+13. **Tool Guides (`tool-*`)**: Reference runbooks for `tool-prek`, `tool-prettier`,
+    `tool-pyrefly`, `tool-pytest`, `tool-ruff`, `tool-rumdl`, `tool-taplo`,
+    `tool-typer`, `tool-typos`, `tool-typst`, `tool-uv`, and `tool-zizmor`.
 
 ## 5. Quant Jobs Watch
 
