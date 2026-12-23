@@ -5,7 +5,7 @@ quantitative finance, risk modelling, model validation, valuation, actuarial, an
 markets engineering roles. `dashboards/jobs_panel/build.sh` builds it independently of
 Quarto.
 
-Before editing `scripts/quant_jobs/` or `dashboards/jobs_panel/`, load
+Before editing `dashboards/jobs_panel/`, load
 **`quant-jobs-adapter`** (board onboarding, ATS helpers, classification regexes),
 **`quant-jobs-triage`** (CI failure triage, guards, heuristic audits), and **`poe`**
 (modular `poe_tasks.toml` conventions).
@@ -29,7 +29,7 @@ JOBS_PANEL_REUSE=1 JOBS_PANEL_PREVIOUS=.temp/jobs.json \
   uv run poe build-jobs-panel
 
 # Render HTML/RSS directly into a scratch directory:
-uv run python -m scripts.quant_jobs.render \
+uv run python -m dashboards.jobs_panel.quant_jobs.render \
   .temp/jobs.json .temp/index.html --snapshots .temp/snapshots
 ```
 
@@ -55,7 +55,7 @@ uv run python -m scripts.quant_jobs.render \
 End-to-end data flow:
 
 ```text
-adapters.py (ADAPTERS)
+adapters/ (ADAPTERS)
   -> refresh.py (concurrent fetch + retry + same-day union merge)
   -> jobs.json + snapshots/YYYY-MM-DD.json + verdicts.json
   -> render.py + trends.py
@@ -63,31 +63,31 @@ adapters.py (ADAPTERS)
      + palette.css + static assets
 ```
 
-| File                                   | Responsibility                                                  |
-| :------------------------------------- | :-------------------------------------------------------------- |
-| `dashboards/jobs_panel/index.html`     | `string.Template` HTML shell, tabs, filters, theme pre-script   |
-| `dashboards/jobs_panel/panel.css`      | Panel styling consuming `palette.css` tokens                    |
-| `dashboards/jobs_panel/panel.js`       | Multi-select filters, URL sync, sorting, chart hover, theme     |
-| `dashboards/jobs_panel/build.sh`       | SCSS palette extraction, refresh/reuse, archive, render staging |
-| `dashboards/jobs_panel/poe_tasks.toml` | Subsystem Poe tasks (`build-jobs-panel`, `refresh-jobs`, etc.)  |
-| `scripts/quant_jobs/models.py`         | `Job` and `Source` `TypedDict` schemas                          |
-| `scripts/quant_jobs/heuristics.py`     | Title/description classification regexes and verdict cache      |
-| `scripts/quant_jobs/adapters.py`       | Per-board fetchers, ATS helpers, pacing, and `ADAPTERS`         |
-| `scripts/quant_jobs/refresh.py`        | Concurrent run loop, retry pass, same-day union, `alerts()`     |
-| `scripts/quant_jobs/sync.py`           | `poe refresh-jobs` wrapper: `gh-pages` worktree refresh & push  |
-| `scripts/quant_jobs/render.py`         | `BOARDS`, `INTERMEDIARIES`, HTML/table/bar rendering, RSS feed  |
-| `scripts/quant_jobs/trends.py`         | 90-day SVG trend plots, small multiples, median board lifetimes |
+| File                                             | Responsibility                                                                           |
+| :----------------------------------------------- | :--------------------------------------------------------------------------------------- |
+| `dashboards/jobs_panel/index.html`               | `string.Template` HTML shell, tabs, filters, theme pre-script                            |
+| `dashboards/jobs_panel/panel.css`                | Panel styling consuming `palette.css` tokens                                             |
+| `dashboards/jobs_panel/panel.js`                 | Multi-select filters, URL sync, sorting, chart hover, theme                              |
+| `dashboards/jobs_panel/build.sh`                 | Palette copy, refresh/reuse, archive, render staging                                     |
+| `dashboards/jobs_panel/poe_tasks.toml`           | Subsystem Poe tasks (`build-jobs-panel`, `refresh-jobs`, etc.)                           |
+| `dashboards/jobs_panel/quant_jobs/models.py`     | `Job` and `Source` `TypedDict` schemas                                                   |
+| `dashboards/jobs_panel/quant_jobs/heuristics.py` | Title/description classification regexes and verdict cache                               |
+| `dashboards/jobs_panel/quant_jobs/adapters/`     | Subpackage: `http`, `ats`, `banks`, `funds_trading`, `consulting_boards`, and `ADAPTERS` |
+| `dashboards/jobs_panel/quant_jobs/refresh.py`    | Concurrent run loop, retry pass, same-day union, `alerts()`                              |
+| `dashboards/jobs_panel/quant_jobs/sync.py`       | `poe refresh-jobs` wrapper: `gh-pages` worktree refresh & push                           |
+| `dashboards/jobs_panel/quant_jobs/render.py`     | `BOARDS`, `INTERMEDIARIES`, HTML/table/bar rendering, RSS feed                           |
+| `dashboards/jobs_panel/quant_jobs/trends.py`     | 90-day SVG trend plots, small multiples, median board lifetimes                          |
 
 ### Registry and Concurrency Invariants
 
-- **`ADAPTERS <= BOARDS`**: Every key in `ADAPTERS` (`adapters.py`) must exist in
-  `BOARDS` (`render.py`) with an `https://` public careers URL. Boards without an
+- **`ADAPTERS <= BOARDS`**: Every key in `ADAPTERS` (`adapters/__init__.py`) must exist
+  in `BOARDS` (`render.py`) with an `https://` public careers URL. Boards without an
   adapter stay in `BOARDS` and display as `Unavailable` on the Fetch status tab.
 - **Agencies and consultancies**: Add recruitment and consulting firms (including those
   surfaced indirectly via `JustJoin.it`) to `INTERMEDIARIES` in `render.py` so the UI
   groups them separately from direct employers.
 - **`ContextPool` required**: Never use `ThreadPoolExecutor` directly inside
-  `adapters.py`. Use `ContextPool` so `refresh.py`'s `board_budget(300)` `ContextVar`
+  `adapters/`. Use `ContextPool` so `refresh.py`'s `board_budget(300)` `ContextVar`
   deadline propagates to worker threads.
 - **Workday and shared-host pacing**: Use `_workday_request` (`curl` + `_workday_pace`)
   for Workday tenants, and register shared rate-limited hosts in `HOST_GAPS`.
@@ -98,7 +98,7 @@ adapters.py (ADAPTERS)
 
 ## Data Contracts and History
 
-- **Schemas (`scripts/quant_jobs/models.py`)**:
+- **Schemas (`dashboards/jobs_panel/quant_jobs/models.py`)**:
   - `Job`: required `title`, `employer`, `location`, `category`, `updated`, `url`;
     optional `early_career`, `first_seen`, `weak`, and internal `unchecked` (stripped
     by `refresh._resolve_unchecked` and never published).
@@ -144,10 +144,9 @@ adapters.py (ADAPTERS)
     crosshairs and tooltips.
   - Client-side JS also promotes `[data-status="Current"]` cells older than 36 hours to
     `Stale` based on `data-checked`.
-- **SCSS palette coupling**: `build.sh` extracts `palette.css` from
-  `css/theme-light.scss` and `css/theme-dark.scss` via `sed -n '/^:root {$/,/^}$/p'`,
-  and `index.html` reads `localStorage.getItem("quarto-color-scheme")` (defaulting to
-  dark). Preserve top-level `:root { ... }` markers and all tokens checked by
+- **Shared palette (`css/palette.css`)**: `build.sh` copies `css/palette.css` into
+  the panel bundle, and `index.html` reads `localStorage.getItem("quarto-color-scheme")`
+  (defaulting to dark). Preserve all tokens checked by
   `tests/test_quant_jobs.py::REQUIRED_PALETTE_TOKENS`.
 - **Published files**: `build.sh` copies only explicit assets (`palette.css`,
   `panel.css`, `panel.js`, logos, `index.html`, `feed.xml`, `api/index.json`,
@@ -175,9 +174,9 @@ adapters.py (ADAPTERS)
   `/tmp/jobs-unfiltered.json`, tagging rejected roles `Unmatched` or `Excluded`. Inspect
   locally; never commit or deploy it.
 - **Schedule**: `.github/workflows/jobs-panel-refresh.yml` runs daily at 04:17 UTC on
-  `quarto-main` and calls `deploy.yml` with `daily-jobs-refresh: true`. Pushes to
-  `quarto-main` run `deploy.yml` with `JOBS_PANEL_REUSE=1`, rebuilding the page from
-  `gh-pages` snapshots without scraping.
+  `quarto-main` and publishes `quant-jobs-watch/` via `uv run poe refresh-jobs`
+  (`sync.py`). Pushes to `quarto-main` run `deploy.yml` with `JOBS_PANEL_REUSE=1`,
+  rebuilding the page from `gh-pages` snapshots without scraping.
 - **Access policy**: Read public career pages only. Respect `robots.txt`, send
   `adapters.USER_AGENT`, and never log in or bypass bot protection. Use Playwright only
   for standard JS-rendered pages that serve normal visitors.

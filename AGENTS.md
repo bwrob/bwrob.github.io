@@ -93,7 +93,7 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - **Git branches, commits & PRs**: `workflow-git`.
   - **Pre-PR & code audits**: `workflow-code-review`.
   - **Quarto posts & teaching pages (`posts/`, `teaching/`)**: `quarto-authoring`.
-  - **Quant Jobs Watch (`dashboards/jobs_panel/`, `scripts/quant_jobs/`)**:
+  - **Quant Jobs Watch (`dashboards/jobs_panel/`)**:
     `quant-jobs-adapter` (or `quant-jobs-triage` for CI failures).
   - **Manual only**: Never self-activate skills marked `disable-model-invocation: true`
     (`workflow-setup`); run them only on explicit user request.
@@ -229,9 +229,10 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    heuristics with `poe review-jobs`, and refreshing locally.
 10. **Controlled Technical English**: `guide-ste100` eliminates ambiguity in prompt
     instructions, skill docs, and procedural guides using ASD-STE100 rules.
-11. **Site Theme, Layout & Navigation**: `site-ui` documents the `:root` SCSS palette
-    coupling (shared with Quant Jobs Watch), `js/portal-ui.html`, `js/post-meta.html`,
-    `scripts/build_post_nav.py`, landing pages, and Python Academy 4-place module sync.
+11. **Site Theme, Layout & Navigation**: `site-ui` documents the shared
+    `css/palette.css` tokens (used by both Quarto and Quant Jobs Watch),
+    `js/portal-ui.html`, `js/post-meta.html`, `scripts/build_post_nav.py`, landing
+    pages, and Python Academy 4-place module sync.
 12. **Poe Task Organization**: `poe` explains how `[tool.poe].include` gathers
     modular `poe_tasks.toml` files from relevant subfolders.
 13. **Engineering & Workflow Guides**: `guide-python`, `workflow-git`,
@@ -241,7 +242,6 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
 ## 5. Quant Jobs Watch
 
 Quant Jobs Watch (`/quant-jobs-watch/`) is a standalone static tracker built by
-`poe build-jobs-panel`, not a Quarto page. Before editing `dashboards/jobs_panel/` or
-`scripts/quant_jobs/`, read
-[dashboards/jobs_panel/AGENTS.md](dashboards/jobs_panel/AGENTS.md) and load the
+`poe build-jobs-panel`, not a Quarto page. Before editing `dashboards/jobs_panel/`,
+read [dashboards/jobs_panel/AGENTS.md](dashboards/jobs_panel/AGENTS.md) and load the
 **`quant-jobs-adapter`** skill.

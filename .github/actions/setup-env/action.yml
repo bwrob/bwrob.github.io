@@ -1,0 +1,29 @@
+name: Setup Environment
+description: Install uv, Python, locked dependencies, and optionally Quarto.
+
+inputs:
+  install-quarto:
+    description: Whether to install Quarto CLI.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.2.0
+      with:
+        enable-cache: true
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version-file: ".python-version"
+
+    - name: Install dependencies
+      shell: bash
+      run: uv sync --frozen
+
+    - name: Set up Quarto
+      if: inputs.install-quarto == 'true'
+      uses: quarto-dev/quarto-actions/setup@v2

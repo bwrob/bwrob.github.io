@@ -17,8 +17,20 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from scripts.quant_jobs import adapters, heuristics, refresh, render, sync
-from scripts.quant_jobs.models import Job, Source
+from dashboards.jobs_panel.quant_jobs import (
+    adapters,
+    heuristics,
+    refresh,
+    render,
+    sync,
+)
+from dashboards.jobs_panel.quant_jobs.adapters import (
+    ats,
+    banks,
+    consulting_boards,
+    http,
+)
+from dashboards.jobs_panel.quant_jobs.models import Job, Source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_PALETTE_TOKENS = frozenset(
@@ -58,48 +70,46 @@ def _source(jobs: list[Job], *, checked: str = "", stale: bool = False) -> Sourc
 def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record waits instead of sleeping, and start each test with no pacing."""
     waits: list[float] = []
-    monkeypatch.setattr(adapters.time, "sleep", waits.append)
-    adapters._next_start.clear()
+    monkeypatch.setattr(http.time, "sleep", waits.append)
+    http._next_start.clear()
     return waits
 
 
 def test_pace_spaces_requests_per_key(no_sleep: list[float]) -> None:
     """Requests that share a key wait in turn; another key does not wait."""
     for _ in range(3):
-        adapters._pace("a", 2.0)
-    adapters._pace("b", 2.0)
+        http._pace("a", 2.0)
+    http._pace("b", 2.0)
     assert [round(wait) for wait in no_sleep] == [0, 2, 4, 0]
 
 
 def test_workday_clusters_are_paced_separately() -> None:
     """Tenants on one Workday cluster share a slot; other clusters do not."""
-    adapters._workday_pace("https://one.wd3.myworkdayjobs.com/x")
-    adapters._workday_pace("https://two.wd3.myworkdayjobs.com/x")
-    adapters._workday_pace("https://three.wd1.myworkdayjobs.com/x")
-    assert set(adapters._next_start) == {"workday:wd3", "workday:wd1"}
+    http._workday_pace("https://one.wd3.myworkdayjobs.com/x")
+    http._workday_pace("https://two.wd3.myworkdayjobs.com/x")
+    http._workday_pace("https://three.wd1.myworkdayjobs.com/x")
+    assert set(http._next_start) == {"workday:wd3", "workday:wd1"}
 
 
 def test_pace_is_thread_safe() -> None:
     """Concurrent callers each get their own slot."""
-    threads = [
-        threading.Thread(target=adapters._pace, args=("k", 1.0)) for _ in range(8)
-    ]
+    threads = [threading.Thread(target=http._pace, args=("k", 1.0)) for _ in range(8)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    assert adapters._next_start["k"] >= time.monotonic() + 6
+    assert http._next_start["k"] >= time.monotonic() + 6
 
 
 def test_pace_leaves_slots_available_after_a_board_deadline(
     no_sleep: list[float],
 ) -> None:
     """A board that cannot use a slot leaves it for another board on the cluster."""
-    adapters._pace("shared", 10)
-    reserved_until = adapters._next_start["shared"]
+    http._pace("shared", 10)
+    reserved_until = http._next_start["shared"]
     with adapters.board_budget(1), pytest.raises(adapters.BudgetExceededError):
-        adapters._pace("shared", 10)
-    assert adapters._next_start["shared"] == reserved_until
+        http._pace("shared", 10)
+    assert http._next_start["shared"] == reserved_until
     assert no_sleep == [0]
 
 
@@ -132,10 +142,10 @@ def test_get_retries_rate_limits(
             raise reply
         return reply
 
-    monkeypatch.setattr(adapters, "urlopen", fake_urlopen)
-    assert adapters._get("https://example.com") == "ok"
+    monkeypatch.setattr(http, "urlopen", fake_urlopen)
+    assert http._get("https://example.com") == "ok"
     assert no_sleep[0] >= 30
-    assert adapters.RETRY_DELAYS[1] <= no_sleep[1]
+    assert http.RETRY_DELAYS[1] <= no_sleep[1]
 
 
 def test_get_gives_up_and_does_not_retry_forbidden(
@@ -148,19 +158,19 @@ def test_get_gives_up_and_does_not_retry_forbidden(
         calls.append(403)
         raise _http_error(403)
 
-    monkeypatch.setattr(adapters, "urlopen", forbidden)
+    monkeypatch.setattr(http, "urlopen", forbidden)
     with pytest.raises(HTTPError):
-        adapters._get("https://example.com")
+        http._get("https://example.com")
     assert calls == [403]
 
     def limited(*_: object, **__: object) -> _Response:
         calls.append(429)
         raise _http_error(429)
 
-    monkeypatch.setattr(adapters, "urlopen", limited)
+    monkeypatch.setattr(http, "urlopen", limited)
     with pytest.raises(HTTPError):
-        adapters._get("https://example.com")
-    assert calls.count(429) == len(adapters.RETRY_DELAYS) + 1
+        http._get("https://example.com")
+    assert calls.count(429) == len(http.RETRY_DELAYS) + 1
 
 
 def test_unreadable_description_marks_listing_unchecked() -> None:
@@ -170,7 +180,7 @@ def test_unreadable_description_marks_listing_unchecked() -> None:
         msg = "429"
         raise OSError(msg)
 
-    jobs = adapters._classify_postings([_job("u1")], unreadable)
+    jobs = http._classify_postings([_job("u1")], unreadable)
     assert jobs["u1"].get("unchecked") is True
 
 
@@ -248,8 +258,8 @@ def test_workday_sitemap_reads_polish_structured_postings(
         assert path == url
         return f'<script type="application/ld+json">{json.dumps(posting)}</script>'
 
-    monkeypatch.setattr(adapters, "_workday_request", get)
-    [job] = adapters._workday_sitemap("Example", root, "one", "locationCountry")
+    monkeypatch.setattr(ats, "_workday_request", get)
+    [job] = ats._workday_sitemap("Example", root, "one", "locationCountry")
     assert job["url"] == url
     assert job["location"] == "Warsaw"
     assert job["updated"] == "2026-12-11"
@@ -260,7 +270,7 @@ def test_revolut_syndication_links_to_the_employer(
 ) -> None:
     """Keep only Revolut Poland roles with a direct employer application link."""
     url = "https://www.revolut.com/careers/position/123"
-    row: adapters.StackJob = {
+    row: banks.StackJob = {
         "title": "Quant Analyst",
         "slug": "example",
         "company": "Revolut",
@@ -275,8 +285,8 @@ def test_revolut_syndication_links_to_the_employer(
         assert arguments["country"] == "Poland"
         return {"total": 2, "jobs": [row, {**row, "apply_url": "https://example.com"}]}
 
-    monkeypatch.setattr(adapters, "_stack_call", call)
-    [job] = adapters._revolut()
+    monkeypatch.setattr(banks, "_stack_call", call)
+    [job] = banks._revolut()
     assert job["url"] == url
     assert job["employer"] == "Revolut"
     assert job["location"] == "Poland"
@@ -317,13 +327,13 @@ def test_pracuj_requires_a_confirmed_empty_search(
     def get(_: str) -> str:
         return html
 
-    monkeypatch.setattr(adapters, "_get", get)
+    monkeypatch.setattr(http, "_get", get)
 
     if total == 0:
-        assert adapters._pracuj("Example", "example", "example") == []
+        assert ats._pracuj("Example", "example", "example") == []
     else:
         with pytest.raises(ValueError, match="Pracuj"):
-            adapters._pracuj("Example", "example", "example")
+            ats._pracuj("Example", "example", "example")
 
 
 @pytest.mark.parametrize("repeat_page", [False, True])
@@ -346,12 +356,12 @@ def test_pwc_reads_polish_careers_pages(
         payload = json.dumps({"eagerLoadRefineSearch": data})
         return f"<script>phApp.ddo = {payload}</script>"
 
-    monkeypatch.setattr(adapters, "_get", get)
+    monkeypatch.setattr(http, "_get", get)
     if repeat_page:
         with pytest.raises(ValueError, match="PwC search repeated"):
-            adapters._pwc()
+            consulting_boards._pwc()
     else:
-        [job] = adapters._pwc()
+        [job] = consulting_boards._pwc()
         assert job["url"] == "https://kariera.pwc.pl/pl/pl/job/123WD"
         assert job["updated"] == "2026-12-11"
         assert set(job["location"].split(", ")) == {"Warsaw", "Gdańsk"}
@@ -372,8 +382,8 @@ def test_pwc_description_reads_top_level_widget(
     def get(_: str) -> str:
         return f"<script>phApp.ddo = {json.dumps(data)}</script>"
 
-    monkeypatch.setattr(adapters, "_get", get)
-    assert adapters._pwc_detail("https://example.com")["jobDescription"] == (
+    monkeypatch.setattr(http, "_get", get)
+    assert consulting_boards._pwc_detail("https://example.com")["jobDescription"] == (
         "<p>Quantitative analysis</p>"
     )
 
@@ -382,8 +392,8 @@ def test_pwc_fills_pagination_gaps_from_sitemap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Recover a missing vacancy when neighboring search pages overlap."""
-    root = adapters.PWC_PORTAL
-    row: adapters.PwcPosition = {
+    root = consulting_boards.PWC_PORTAL
+    row: consulting_boards.PwcPosition = {
         "jobId": "123WD",
         "title": "Credit Risk Modelling",
         "country": "Poland",
@@ -393,13 +403,13 @@ def test_pwc_fills_pagination_gaps_from_sitemap(
 
     def page(
         offset: int, _: set[frozenset[str]]
-    ) -> tuple[int, list[adapters.PwcPosition]]:
+    ) -> tuple[int, list[consulting_boards.PwcPosition]]:
         return 3, [row, {**row, "jobId": "456WD"}] if offset == 0 else [row]
 
     def sitemap() -> set[str]:
         return {"123WD", "789WD"}
 
-    def detail(url: str) -> adapters.PwcDetail:
+    def detail(url: str) -> consulting_boards.PwcDetail:
         assert url.endswith("/789WD")
         return {
             "jobId": "789WD",
@@ -410,10 +420,10 @@ def test_pwc_fills_pagination_gaps_from_sitemap(
             "jobDescription": "<p>Quantitative analysis</p>",
         }
 
-    monkeypatch.setattr(adapters, "_pwc_page", page)
-    monkeypatch.setattr(adapters, "_pwc_sitemap", sitemap)
-    monkeypatch.setattr(adapters, "_pwc_detail", detail)
-    jobs = adapters._pwc()
+    monkeypatch.setattr(consulting_boards, "_pwc_page", page)
+    monkeypatch.setattr(consulting_boards, "_pwc_sitemap", sitemap)
+    monkeypatch.setattr(consulting_boards, "_pwc_detail", detail)
+    jobs = consulting_boards._pwc()
     assert {job["url"] for job in jobs} == {
         f"{root}/job/{job_id}" for job_id in ("123WD", "456WD", "789WD")
     }
@@ -423,8 +433,8 @@ def test_pwc_skips_gone_sitemap_entries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Closed postings lingering in PwC's sitemap (404/410) do not fail the board."""
-    root = adapters.PWC_PORTAL
-    row: adapters.PwcPosition = {
+    root = consulting_boards.PWC_PORTAL
+    row: consulting_boards.PwcPosition = {
         "jobId": "123WD",
         "title": "Credit Risk Modelling",
         "country": "Poland",
@@ -434,20 +444,20 @@ def test_pwc_skips_gone_sitemap_entries(
 
     def page(
         offset: int, _: set[frozenset[str]]
-    ) -> tuple[int, list[adapters.PwcPosition]]:
+    ) -> tuple[int, list[consulting_boards.PwcPosition]]:
         return 3, [row, {**row, "jobId": "456WD"}] if offset == 0 else [row]
 
     def sitemap() -> set[str]:
         return {"123WD", "789WD", "999WD"}
 
-    def detail(url: str) -> adapters.PwcDetail:
+    def detail(url: str) -> consulting_boards.PwcDetail:
         code = 410 if url.endswith("/789WD") else 404
         raise HTTPError(url, code, "Gone", Message(), None)
 
-    monkeypatch.setattr(adapters, "_pwc_page", page)
-    monkeypatch.setattr(adapters, "_pwc_sitemap", sitemap)
-    monkeypatch.setattr(adapters, "_pwc_detail", detail)
-    jobs = adapters._pwc()
+    monkeypatch.setattr(consulting_boards, "_pwc_page", page)
+    monkeypatch.setattr(consulting_boards, "_pwc_sitemap", sitemap)
+    monkeypatch.setattr(consulting_boards, "_pwc_detail", detail)
+    jobs = consulting_boards._pwc()
     assert {job["url"] for job in jobs} == {
         f"{root}/job/123WD",
         f"{root}/job/456WD",
@@ -486,24 +496,24 @@ def test_sap_public_jobs_skips_unrelated_errorpage_and_fails_on_total_outage(
         def get(_: str) -> str:
             return sitemap
 
-        monkeypatch.setattr(adapters, "_get", get)
+        monkeypatch.setattr(http, "_get", get)
 
-    monkeypatch.setattr(adapters, "_get_with_url", get_with_url)
+    monkeypatch.setattr(http, "_get_with_url", get_with_url)
 
     # Case 1: 1 valid posting + 1 unrelated errorpage -> succeeds with valid posting.
     serve_sitemap([good_url, broken_unrelated])
-    [job] = adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+    [job] = ats._sap_public_jobs("Example", root, "%d/%m/%Y")
     assert job["url"] == good_url
 
     # Case 2: Broken posting's title hint matches quant -> fails loudly.
     serve_sitemap([good_url, broken_quant])
     with pytest.raises(ValueError, match="job title missing"):
-        adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+        ats._sap_public_jobs("Example", root, "%d/%m/%Y")
 
     # Case 3: Every Poland posting redirects to /errorpage/ -> fails loudly.
     serve_sitemap([broken_unrelated])
     with pytest.raises(ValueError, match="no valid job pages"):
-        adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+        ats._sap_public_jobs("Example", root, "%d/%m/%Y")
 
 
 @pytest.mark.parametrize("redirect", [False, True])
@@ -535,9 +545,9 @@ def test_sap_public_jobs_reads_sitemap_and_posting(
             ("<title> Job Details</title>", destination) if redirect else (posting, url)
         )
 
-    monkeypatch.setattr(adapters, "_get", get)
-    monkeypatch.setattr(adapters, "_get_with_url", get_with_url)
-    [job] = adapters._sap_public_jobs("Example", root, "%d/%m/%Y")
+    monkeypatch.setattr(http, "_get", get)
+    monkeypatch.setattr(http, "_get_with_url", get_with_url)
+    [job] = ats._sap_public_jobs("Example", root, "%d/%m/%Y")
     assert job["url"] == url
     assert job["updated"] == "2026-12-01"
     assert job["location"] == "Warsaw"
@@ -556,13 +566,13 @@ def test_compatibl_reads_warsaw_career_cards(monkeypatch: pytest.MonkeyPatch) ->
     def get(_: str) -> str:
         return markup
 
-    monkeypatch.setattr(adapters, "_get", get)
-    [job] = adapters._compatibl()
+    monkeypatch.setattr(http, "_get", get)
+    [job] = consulting_boards._compatibl()
     assert job["location"] == "Warsaw"
     assert job["url"] == f"{root}quant-analyst-Warsaw/"
     markup = "<h1>Careers</h1>"
     with pytest.raises(ValueError, match="vacancies missing"):
-        adapters._compatibl()
+        consulting_boards._compatibl()
 
 
 @pytest.mark.parametrize(
@@ -596,8 +606,8 @@ def test_crisil_checks_the_original_posting(
     def get(url: str) -> str:
         return pages[url]
 
-    monkeypatch.setattr(adapters, "_get", get)
-    jobs = adapters._crisil()
+    monkeypatch.setattr(http, "_get", get)
+    jobs = consulting_boards._crisil()
     assert [job["url"] for job in jobs] == (
         [original] if expiry.startswith("2100") else []
     )
@@ -620,8 +630,8 @@ def test_deloitte_reads_both_result_counts(
     def fake_get(*_: object, **__: object) -> str:
         return html
 
-    monkeypatch.setattr(adapters, "_get", fake_get)
-    assert adapters._deloitte_page("Credit Risk", 0) == (total, ["card"])
+    monkeypatch.setattr(http, "_get", fake_get)
+    assert consulting_boards._deloitte_page("Credit Risk", 0) == (total, ["card"])
 
 
 def test_get_retries_network_errors_fewer_times(
@@ -634,10 +644,10 @@ def test_get_retries_network_errors_fewer_times(
         calls.append("timeout")
         raise TimeoutError
 
-    monkeypatch.setattr(adapters, "urlopen", timeout)
+    monkeypatch.setattr(http, "urlopen", timeout)
     with pytest.raises(TimeoutError):
-        adapters._get("https://example.com")
-    assert len(calls) == adapters.NETWORK_RETRIES + 1
+        http._get("https://example.com")
+    assert len(calls) == http.NETWORK_RETRIES + 1
 
 
 def test_board_budget_stops_requests_and_reaches_worker_threads(
@@ -648,23 +658,23 @@ def test_board_budget_stops_requests_and_reaches_worker_threads(
     def ok_urlopen(*_: object, **__: object) -> _Response:
         return _Response(b"ok")
 
-    monkeypatch.setattr(adapters, "urlopen", ok_urlopen)
+    monkeypatch.setattr(http, "urlopen", ok_urlopen)
     with adapters.board_budget(-1), adapters.ContextPool(max_workers=2) as pool:
         with pytest.raises(TimeoutError):
-            adapters._get("https://example.com")
+            http._get("https://example.com")
         with pytest.raises(TimeoutError):
-            pool.submit(adapters._get, "https://example.com").result()
-    assert adapters._get("https://example.com") == "ok"
+            pool.submit(http._get, "https://example.com").result()
+    assert http._get("https://example.com") == "ok"
 
 
 def test_wd3_cluster_gets_a_longer_gap(no_sleep: list[float]) -> None:
     """Shared Workday clusters are paced more slowly than lightly loaded ones."""
     for _ in range(2):
-        adapters._workday_pace("https://simcorp.wd3.myworkdayjobs.com/x")
+        http._workday_pace("https://simcorp.wd3.myworkdayjobs.com/x")
     for _ in range(2):
-        adapters._workday_pace("https://aviva.wd1.myworkdayjobs.com/x")
+        http._workday_pace("https://aviva.wd1.myworkdayjobs.com/x")
     for _ in range(2):
-        adapters._workday_pace("https://oanda.wd10.myworkdayjobs.com/x")
+        http._workday_pace("https://oanda.wd10.myworkdayjobs.com/x")
     assert [round(wait) for wait in no_sleep] == [0, 4, 0, 3, 0, 2]
 
 
@@ -681,10 +691,10 @@ def test_workday_429_cools_down_shared_cluster(
     def run(*_: object, **__: object) -> _Completed:
         return next(responses)
 
-    monkeypatch.setattr(adapters.subprocess, "run", run)
-    adapters._workday_request("https://aviva.wd1.myworkdayjobs.com/wday/cxs/aviva/x")
+    monkeypatch.setattr(ats.subprocess, "run", run)
+    ats._workday_request("https://aviva.wd1.myworkdayjobs.com/wday/cxs/aviva/x")
     no_sleep.clear()
-    adapters._workday_pace("https://statestreet.wd1.myworkdayjobs.com/wday/cxs/ss/y")
+    http._workday_pace("https://statestreet.wd1.myworkdayjobs.com/wday/cxs/ss/y")
     assert no_sleep
     assert no_sleep[0] >= 19
 
@@ -715,9 +725,9 @@ def test_workday_retries_by_failure(
         calls.append(failure.returncode)
         return failure
 
-    monkeypatch.setattr(adapters.subprocess, "run", run)
+    monkeypatch.setattr(ats.subprocess, "run", run)
     with pytest.raises(OSError, match="curl"):
-        adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
+        ats._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
     assert len(calls) == attempts
 
 
@@ -734,8 +744,8 @@ def test_workday_honours_retry_after(
     def run(*_: object, **__: object) -> _Completed:
         return next(responses)
 
-    monkeypatch.setattr(adapters.subprocess, "run", run)
-    result = adapters._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
+    monkeypatch.setattr(ats.subprocess, "run", run)
+    result = ats._workday_request("https://x.wd3.myworkdayjobs.com/wday/cxs/x/y")
     assert result == '{"total": 0}'
     assert no_sleep[1] >= 30
 
@@ -760,7 +770,7 @@ def test_verdict_cache_skips_known_descriptions() -> None:
         return "nothing quantitative here"
 
     try:
-        jobs = adapters._classify_postings([matched, rejected, new], read)
+        jobs = http._classify_postings([matched, rejected, new], read)
     finally:
         heuristics.set_verdicts({})
     assert fetched == ["u3"]
@@ -778,8 +788,8 @@ def test_failed_fetch_is_not_remembered_as_a_rejection() -> None:
         raise TimeoutError
 
     try:
-        adapters._classify_postings([_job("u1")], unreadable)
-        adapters._classify_postings([_job("u2")], lambda _: "plain web work")
+        http._classify_postings([_job("u1")], unreadable)
+        http._classify_postings([_job("u2")], lambda _: "plain web work")
     finally:
         heuristics.set_verdicts({})
     assert list(store) == [heuristics._verdict_key(_job("u2"))]
@@ -922,20 +932,27 @@ def test_known_outages_suppress_stale_until_expiry_then_rearm(
         )
 
 
-@pytest.mark.parametrize("scss_rel", ["css/theme-light.scss", "css/theme-dark.scss"])
-def test_scss_root_palette_contract_for_jobs_panel(scss_rel: str) -> None:
-    """build.sh extracts `:root { ... }` via sed; ensure markers and tokens exist."""
-    scss_text = (REPO_ROOT / scss_rel).read_text(encoding="utf-8")
-    match = re.search(r"^:root \{\n(.*?)\n^\}", scss_text, re.MULTILINE | re.DOTALL)
+@pytest.mark.parametrize(
+    "selector",
+    [
+        ":root",
+        ':root[data-theme="dark"],\nbody.quarto-dark',
+        ":root:not([data-theme]):not(:has(body.quarto-light))",
+    ],
+)
+def test_palette_css_contract_for_jobs_panel(selector: str) -> None:
+    """css/palette.css defines every token required by Quarto and panel.css."""
+    palette_text = (REPO_ROOT / "css" / "palette.css").read_text(encoding="utf-8")
+    pattern = rf"{re.escape(selector)} \{{\n(.*?)\n\s*\}}"
+    match = re.search(pattern, palette_text, re.DOTALL)
     assert match is not None, (
-        f"{scss_rel} must contain a top-level ':root {{ ... }}' block on its own lines "
-        "(dashboards/jobs_panel/build.sh extracts palette.css via sed)"
+        f"css/palette.css must contain a '{selector}' block with shared palette tokens"
     )
     defined_tokens = set(re.findall(r"(--[\w-]+):", match.group(1)))
     missing = REQUIRED_PALETTE_TOKENS - defined_tokens
     assert not missing, (
-        f"{scss_rel} :root block is missing tokens required by panel.css: "
-        f"{sorted(missing)}"
+        f"css/palette.css '{selector}' block is missing tokens required by "
+        f"panel.css: {sorted(missing)}"
     )
 
 
@@ -1312,7 +1329,7 @@ def test_sync_main_cleans_worktree_on_build_failure(
 )
 def test_heuristic_category_catches_tuned_titles(title: str, expected: str) -> None:
     """Tuned heuristics catch typo, Polish insurance, platform, and trading titles."""
-    assert adapters._heuristic_category(title) == expected
+    assert heuristics._heuristic_category(title) == expected
 
 
 def test_render_emits_ai_friendly_json_endpoint_and_preserves_snapshot(

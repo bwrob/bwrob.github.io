@@ -229,7 +229,7 @@ def dispatch(action: Action) -> None:
 - **No `Any`**: Replace `Any` with `object` (if unconstrained), a generic type
   parameter `T`, or a precise union.
 - **JSON Wire Schemas**: Use `TypedDict` for JSON payloads read or written at
-  boundaries (for example `scripts/quant_jobs/models.py` and
+  boundaries (for example `dashboards/jobs_panel/quant_jobs/models.py` and
   `scripts/build_post_nav.py`).
 - **Explicit Returns**: Always declare return types, including `-> None`.
 - **Narrow Types Early**: Use `assert`, `isinstance`, or `match` guards to narrow

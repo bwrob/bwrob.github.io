@@ -25,9 +25,9 @@ migrated to a new ATS.
   rolling windows (`NEW_WINDOW`, `VERDICT_DAYS`). Derive dates from `datetime.now(UTC)`
   or pass an explicit `now` timestamp.
 - **Warm the verdict cache after editing `heuristics.py`**:
-  `refresh._verdicts_version()` hashes `scripts/quant_jobs/heuristics.py`. Edits to
+  `refresh._verdicts_version()` hashes `dashboards/jobs_panel/quant_jobs/heuristics.py`. Edits to
   `heuristics.py` clear `verdicts.json` and spike description fetches on the next run
-  (edits to `adapters.py` alone preserve the cache). Run `uv run poe refresh-jobs`
+  (edits to `adapters/` alone preserve the cache). Run `uv run poe refresh-jobs`
   locally after editing `heuristics.py` so `gh-pages` carries a warm cache into the
   next CI cron.
 - **Preserve listing identity across migrations**: When an employer changes careers
@@ -104,7 +104,7 @@ Live-test the affected boards concurrently before running a full refresh:
 ```bash
 uv run python -c '
 from concurrent.futures import ThreadPoolExecutor
-from scripts.quant_jobs import adapters
+from dashboards.jobs_panel.quant_jobs import adapters
 
 boards = ["Board A", "Board B"]
 def check(name):

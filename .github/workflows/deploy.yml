@@ -7,11 +7,6 @@ on:
   pull_request:
     branches:
       - quarto-main
-  workflow_call:
-    inputs:
-      daily-jobs-refresh:
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -28,24 +23,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
           persist-credentials: false
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: ".python-version"
-
-      - name: Install dependencies
-        run: uv sync --frozen
-
-      - name: Set up Quarto
-        uses: quarto-dev/quarto-actions/setup@v2
+      - name: Set up environment
+        uses: ./.github/actions/setup-env
 
       - name: Run code quality suite
         run: uv run poe code-quality
@@ -53,11 +34,8 @@ jobs:
   publish:
     name: Publish to GitHub Pages
     needs: lint
-    if: >-
-      inputs.daily-jobs-refresh ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/quarto-main')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/quarto-main'
     runs-on: ubuntu-latest
-    # A normal publish takes about 5 minutes; a hung board must not hold the runner.
     timeout-minutes: 30
     concurrency:
       group: publish-github-pages
@@ -67,25 +45,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.daily-jobs-refresh && 'quarto-main' || github.ref }}
           # quarto publish pushes to gh-pages with the checkout credentials.
           persist-credentials: true # zizmor: ignore[artipacked]
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: ".python-version"
-
-      - name: Install dependencies
-        run: uv sync --frozen
-
-      - name: Set up Quarto
-        uses: quarto-dev/quarto-actions/setup@v2
+      - name: Set up environment
+        uses: ./.github/actions/setup-env
 
       - name: Fetch gh-pages state
         run: |
@@ -122,9 +86,8 @@ jobs:
           JOBS_PANEL_PREVIOUS: ${{ runner.temp }}/jobs-panel-previous.json
           JOBS_PANEL_VERDICTS: ${{ runner.temp }}/jobs-panel-verdicts.json
           JOBS_PANEL_SNAPSHOTS: ${{ runner.temp }}/jobs-panel-snapshots
-          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt
-          # Only the daily run fetches the boards; a push reuses the last data.
-          JOBS_PANEL_REUSE: ${{ inputs.daily-jobs-refresh && '0' || '1' }}
+          # Pushes reuse the last scraped data; jobs-panel-refresh.yml runs daily scrapes.
+          JOBS_PANEL_REUSE: "1"
 
       - name: Stage _freeze into _site for gh-pages persistence
         run: |
@@ -139,14 +102,3 @@ jobs:
           render: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Flag broken job sources
-        if: inputs.daily-jobs-refresh
-        run: |
-          # The page is already published; a red daily run emails the owner.
-          if [ -s "$JOBS_PANEL_ALERTS" ]; then
-            cat "$JOBS_PANEL_ALERTS"
-            exit 1
-          fi
-        env:
-          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt

@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """CLI tool to render blog posts to PDF in the assets directory using Typer."""
 
 from __future__ import annotations

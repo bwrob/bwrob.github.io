@@ -9,9 +9,41 @@ on:
 permissions: {}
 
 jobs:
-  publish:
+  refresh:
+    name: Refresh Quant Jobs Watch
+    runs-on: ubuntu-latest
+    # A normal refresh takes a few minutes; a hung board must not hold the runner.
+    timeout-minutes: 30
+    concurrency:
+      group: publish-github-pages
     permissions:
-      contents: write # Forward write permission to deploy workflow for gh-pages publish
-    uses: ./.github/workflows/deploy.yml
-    with:
-      daily-jobs-refresh: true
+      contents: write # Push refreshed quant-jobs-watch/ snapshot to gh-pages
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # sync.py pushes quant-jobs-watch/ updates to gh-pages with checkout credentials.
+          persist-credentials: true # zizmor: ignore[artipacked]
+
+      - name: Set up environment
+        uses: ./.github/actions/setup-env
+        with:
+          install-quarto: "false"
+
+      - name: Refresh and publish Jobs Panel
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          uv run poe refresh-jobs
+        env:
+          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt
+
+      - name: Flag broken job sources
+        run: |
+          # The page is already published; a red daily run emails the owner.
+          if [ -s "$JOBS_PANEL_ALERTS" ]; then
+            cat "$JOBS_PANEL_ALERTS"
+            exit 1
+          fi
+        env:
+          JOBS_PANEL_ALERTS: ${{ runner.temp }}/jobs-panel-alerts.txt

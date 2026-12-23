@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """Build a lightweight post navigation index for Prev/Next and Related links.
 
 Runs automatically via Quarto's `project.post-render` hook after a full site

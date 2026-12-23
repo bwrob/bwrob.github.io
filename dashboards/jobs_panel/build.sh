@@ -19,28 +19,12 @@ if [ "$reuse" = 0 ]; then
 fi
 mkdir -p -- "$build_dir/panel"
 
-# Reuse the Quarto site stylesheet and palette. The theme toggle sets
-# data-theme on <html>; without JS the OS preference decides.
-light_rules=$(sed -n '/^:root {$/,/^}$/p' css/theme-light.scss)
-dark_rules=$(sed -n '/^:root {$/,/^}$/p' css/theme-dark.scss)
-if [ -z "$light_rules" ] || [ -z "$dark_rules" ]; then
-  echo "Error: failed to extract :root palette block from css/theme-*.scss" >&2
-  exit 1
-fi
-dark_palette() {
-  printf '%s\n' "$dark_rules" | sed "1s/^:root {$/$1 {/"
-}
-{
-  printf '%s\n\n' "$light_rules"
-  dark_palette ':root[data-theme="dark"]'
-  printf '\n@media (prefers-color-scheme: dark) {\n'
-  dark_palette ':root:not([data-theme])'
-  printf '}\n'
-} > "$build_dir/panel/palette.css"
+# Reuse the shared Quarto palette and stylesheet.
+cp css/palette.css "$build_dir/panel/palette.css"
 cp "$source_dir/panel.css" "$source_dir/panel.js" "$build_dir/panel/"
 cp assets/logo/logo_full.webp "$build_dir/panel/logo.webp"
 cp assets/logo/favicon.webp "$build_dir/panel/favicon.webp"
-cp assets/logo/quant-jobs-social.png "$build_dir/panel/social.png"
+cp "$source_dir/social.png" "$build_dir/panel/social.png"
 mkdir -p -- "$build_dir/panel/public"
 # Description verdicts carry over between runs, rebuilds included, so each
 # listing's description is read once rather than every day.
@@ -52,7 +36,7 @@ fi
 if [ "$reuse" = 1 ]; then
   cp -- "$previous_jobs" "$build_dir/panel/public/jobs.json"
 else
-  uv run --locked --with playwright==1.65.2 python -m scripts.quant_jobs.refresh "$build_dir/panel/public/jobs.json" \
+  uv run --locked --with playwright==1.65.2 python -m dashboards.jobs_panel.quant_jobs.refresh "$build_dir/panel/public/jobs.json" \
     --previous "$previous_jobs" --verdicts "$verdicts"
 fi
 
@@ -78,7 +62,7 @@ print(max(fresh)[:10] if fresh else "")
 cp -- "$build_dir/panel/public/jobs.json" "$archive/${snapshot_day:-$(date -u +%F)}.json"
 fi
 
-uv run --locked python -m scripts.quant_jobs.render \
+uv run --locked python -m dashboards.jobs_panel.quant_jobs.render \
   "$build_dir/panel/public/jobs.json" "$build_dir/panel/index.html" \
   --snapshots "$archive"
 

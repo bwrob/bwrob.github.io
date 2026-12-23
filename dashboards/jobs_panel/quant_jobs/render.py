@@ -14,10 +14,10 @@ from urllib.parse import urlsplit
 
 import typer
 
-from scripts.quant_jobs.models import Job, Source
-from scripts.quant_jobs.trends import Counts, Day, trends
+from dashboards.jobs_panel.quant_jobs.models import Job, Source
+from dashboards.jobs_panel.quant_jobs.trends import Counts, Day, trends
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_DIR = REPO_ROOT / "dashboards" / "jobs_panel"
 
 BOARDS = {

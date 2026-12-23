@@ -1,1 +1,0 @@
-"""Python Academy assets package."""

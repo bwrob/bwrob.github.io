@@ -11,10 +11,10 @@ from typing import Annotated
 
 import typer
 
-from scripts.quant_jobs.models import Job, Source
-from scripts.quant_jobs.refresh import _job_key
+from dashboards.jobs_panel.quant_jobs.models import Job, Source
+from dashboards.jobs_panel.quant_jobs.refresh import _job_key
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 BUILD_SCRIPT = REPO_ROOT / "dashboards" / "jobs_panel" / "build.sh"
 
 

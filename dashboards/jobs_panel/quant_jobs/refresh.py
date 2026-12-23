@@ -15,20 +15,20 @@ from typing import Annotated
 
 import typer
 
-from scripts.quant_jobs import heuristics
-from scripts.quant_jobs.adapters import (
+from dashboards.jobs_panel.quant_jobs import heuristics
+from dashboards.jobs_panel.quant_jobs.adapters import (
     ADAPTERS,
     SOURCE_ERRORS,
     board_budget,
     is_transient,
 )
-from scripts.quant_jobs.heuristics import (
+from dashboards.jobs_panel.quant_jobs.heuristics import (
     VERDICT_DAYS,
     Verdict,
     set_unfiltered,
     set_verdicts,
 )
-from scripts.quant_jobs.models import Job, Source
+from dashboards.jobs_panel.quant_jobs.models import Job, Source
 
 LOGGER = logging.getLogger(__name__)
 STALE_DAYS = 3

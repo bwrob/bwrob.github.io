@@ -14,15 +14,17 @@ name: site-ui
 This skill documents the styling, theme-token, navigation, and landing-page
 contracts across [bwrob.dev](https://bwrob.dev).
 
-## 1. Theme Palette Coupling (`css/theme-*.scss`)
+## 1. Shared Theme Palette (`css/palette.css`)
 
-`css/theme-dark.scss` (Tokyo Night dark mode) and `css/theme-light.scss` (Deep Tech
-light mode) define the site color tokens inside top-level `:root { ... }` blocks.
+`css/palette.css` defines the shared color tokens for both Deep Tech light mode
+(`:root`) and Tokyo Night dark mode (`:root[data-theme="dark"], body.quarto-dark`).
+`css/theme-dark.scss` and `css/theme-light.scss` consume those tokens for Quarto-specific
+component styling.
 
-- **Shared with Quant Jobs Watch**: `dashboards/jobs_panel/build.sh` extracts
-  `palette.css` from both SCSS files using `sed -n '/^:root {$/,/^}$/p'`.
+- **Shared with Quant Jobs Watch**: `dashboards/jobs_panel/build.sh` copies
+  `css/palette.css` directly into the panel bundle.
 - **Enforced by tests**: `tests/test_quant_jobs.py::REQUIRED_PALETTE_TOKENS` checks
-  that all required CSS custom properties stay present in both `:root` blocks.
+  that all required CSS custom properties stay present in `css/palette.css`.
 - **Formatting**: Format CSS and SCSS files with `uv run poe format-css` (Prettier
   via `prek`). Check without mutating via `uv run poe check-css`.
 

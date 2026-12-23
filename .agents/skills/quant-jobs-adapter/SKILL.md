@@ -1,7 +1,7 @@
 ---
 description: >-
   Add, debug, or tune employer board adapters and classification heuristics for
-  Quant Jobs Watch (scripts/quant_jobs/). Use when onboarding a new career board,
+  Quant Jobs Watch (dashboards/jobs_panel/quant_jobs/). Use when onboarding a new career board,
   fixing a stale or broken scraper, adjusting quant, risk, or actuarial regexes,
   or testing jobs panel rendering.
 name: quant-jobs-adapter
@@ -16,19 +16,19 @@ sources. It is a standalone static application built by `uv run poe build-jobs-p
 
 ## 1. Architecture & Registry Invariants
 
-| File                               | Responsibility                                                     |
-| :--------------------------------- | :----------------------------------------------------------------- |
-| `scripts/quant_jobs/models.py`     | `Job` and `Source` `TypedDict` schemas.                            |
-| `scripts/quant_jobs/heuristics.py` | Classification regexes, `DescriptionText`, and verdict cache.      |
-| `scripts/quant_jobs/adapters.py`   | Per-board fetchers, ATS helpers, pacing, and `ADAPTERS`.           |
-| `scripts/quant_jobs/refresh.py`    | Concurrent run loop, retry pass, `verdicts.json`, and alert rules. |
-| `scripts/quant_jobs/render.py`     | `BOARDS`, `INTERMEDIARIES`, HTML template rendering, and RSS feed. |
-| `scripts/quant_jobs/trends.py`     | 90-day SVG trend charts and median board-lifetime tables.          |
-| `dashboards/jobs_panel/build.sh`   | Orchestrates `palette.css` extraction, refresh/reuse, and render.  |
+| File                                             | Responsibility                                                                        |
+| :----------------------------------------------- | :------------------------------------------------------------------------------------ |
+| `dashboards/jobs_panel/quant_jobs/models.py`     | `Job` and `Source` `TypedDict` schemas.                                               |
+| `dashboards/jobs_panel/quant_jobs/heuristics.py` | Classification regexes, `DescriptionText`, and verdict cache.                         |
+| `dashboards/jobs_panel/quant_jobs/adapters/`     | Subpackage: `http`, `ats`, `banks`, `funds_trading`, `consulting_boards`, `ADAPTERS`. |
+| `dashboards/jobs_panel/quant_jobs/refresh.py`    | Concurrent run loop, retry pass, `verdicts.json`, and alert rules.                    |
+| `dashboards/jobs_panel/quant_jobs/render.py`     | `BOARDS`, `INTERMEDIARIES`, HTML template rendering, and RSS feed.                    |
+| `dashboards/jobs_panel/quant_jobs/trends.py`     | 90-day SVG trend charts and median board-lifetime tables.                             |
+| `dashboards/jobs_panel/build.sh`                 | Orchestrates `palette.css` copy, refresh/reuse, and render.                           |
 
 ### Non-Negotiable Registry Rules
 
-1. **`ADAPTERS <= BOARDS`**: Every key in `ADAPTERS` (`adapters.py`) **must** exist in
+1. **`ADAPTERS <= BOARDS`**: Every key in `ADAPTERS` (`adapters/__init__.py`) **must** exist in
    `BOARDS` (`render.py`) with an `https://` public careers URL. Missing keys crash
    `render.py` and fail `tests/test_quant_jobs.py`.
 2. **Intentional `BOARDS - ADAPTERS` entries**: Sites behind bot protection stay in
@@ -38,7 +38,7 @@ sources. It is a standalone static application built by `uv run poe build-jobs-p
    `"Agencies and consultancies"` instead of `"Direct employers"` (including agencies
    surfaced via `JustJoin.it`).
 4. **Aggregator Deduplication**: When adding a direct employer adapter, check
-   `_justjoin_tracked()` and `JUSTJOIN_ALIASES` in `adapters.py`. Ensure `JustJoin.it`
+   `_justjoin_tracked()` and `JUSTJOIN_ALIASES` in `adapters/consulting_boards.py`. Ensure `JustJoin.it`
    does not duplicate postings for that employer.
 5. **CI-Only Blocks (`CI_BLOCKED`)**: If a board works locally but blocks CI IPs, keep
    its adapter and add it to `CI_BLOCKED` in `refresh.py`. CI mutes staleness alerts
@@ -51,7 +51,7 @@ Follow this two-step sequence when adding an employer board to the tracker.
 ### Step 1: Check Reusable ATS Helpers First
 
 Before writing custom HTML parsing, check whether the employer uses a supported ATS in
-`scripts/quant_jobs/adapters.py`:
+`dashboards/jobs_panel/quant_jobs/adapters/ats.py`:
 
 - **Greenhouse**: `_greenhouse("Employer", f"{GREENHOUSE}/<board>/jobs")` (ensure
   `_greenhouse` allows any custom `absolute_url` hostname).
@@ -121,8 +121,8 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
 ### Verdict Cache & Heuristic Review
 
 - **`verdicts.json` invalidation**: `refresh._verdicts_version()` hashes the bytes of
-  `scripts/quant_jobs/heuristics.py`. **Only edits to `heuristics.py` clear cached
-  description verdicts** on the next refresh. Scraper and pacing edits in `adapters.py`
+  `dashboards/jobs_panel/quant_jobs/heuristics.py`. **Only edits to `heuristics.py` clear cached
+  description verdicts** on the next refresh. Scraper and pacing edits in `adapters/`
   preserve the warm cache.
 
 - **Unreadable descriptions**: When a description fetch fails transiently (for example
@@ -142,10 +142,9 @@ When building a custom adapter function `def _employer() -> list[Job]:`:
 
 ## 4. Theme Coupling & Verification
 
-- `dashboards/jobs_panel/build.sh` extracts `palette.css` from `css/theme-light.scss`
-  and `css/theme-dark.scss` using `sed -n '/^:root {$/,/^}$/p'`, and `index.html` reads
-  Quarto's `localStorage.getItem("quarto-color-scheme")`. Never change the `:root {`
-  line formatting or remove shared `--color-*` variables in the SCSS files.
+- `dashboards/jobs_panel/build.sh` copies `css/palette.css` into the panel bundle, and
+  `index.html` reads Quarto's `localStorage.getItem("quarto-color-scheme")`. Never
+  remove shared `--color-*` variables from `css/palette.css`.
 
 - Add offline unit tests in `tests/test_quant_jobs.py` (the autouse `no_sleep` fixture
   records backoff waits without sleeping) and run:

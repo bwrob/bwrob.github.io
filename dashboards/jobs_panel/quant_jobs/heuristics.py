@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from threading import Lock
 from typing import TypedDict, override
 
-from scripts.quant_jobs.models import Job
+from dashboards.jobs_panel.quant_jobs.models import Job
 
 # Corporate-finance and accounting roles that merely mention valuation.
 _NOT_QUANT_TITLE = re.compile(

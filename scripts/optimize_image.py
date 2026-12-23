@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """CLI tool to convert and compress images to WebP format for bwrob.dev."""
 
 from __future__ import annotations

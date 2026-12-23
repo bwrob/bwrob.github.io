@@ -1,4 +1,4 @@
-"""Offline unit tests for repository CLI tools in scripts/ and assets/logo/."""
+"""Offline unit tests for repository CLI tools in scripts/."""
 
 from __future__ import annotations
 
@@ -14,8 +14,13 @@ from PIL import Image
 from poethepoet.config import PoeConfig
 from typer.testing import CliRunner
 
-from assets.logo import generate_logos
-from scripts import build_post_nav, optimize_image, render_changed, render_post_pdf
+from scripts import (
+    build_post_nav,
+    generate_logos,
+    optimize_image,
+    render_changed,
+    render_post_pdf,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()

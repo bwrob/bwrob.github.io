@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """Render every Quarto page changed relative to a base ref, failing on any error.
 
 With `freeze: auto`, Quarto re-executes a page's Python cells whenever its source
