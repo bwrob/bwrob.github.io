@@ -1,0 +1,568 @@
+---
+categories: [Python Recipes]
+date: "2026-12-27"
+date-modified: "2026-12-27"
+description: "Build an immutable, slotted, strictly typed Python 3.12+ DualNumber for forward-mode automatic differentiation where isinstance(0.0, DualNumber) is True."
+draft: true
+format-links: [html]
+image: cover.webp
+resources: ["*.py"]
+title: "Idiomatic Dual Numbers in Python: Immutability, Slots, and Virtual Subtypes"
+toc-depth: 3
+---
+
+![Tangent plane intersecting a smooth curve](cover.webp){width="98%"
+fig-align="center" .nolightbox}
+
+Compute a derivative numerically with finite differences—$(f(x + h) - f(x)) / h$—and
+you are trapped in a tug-of-war: pick $h$ too large and truncation error corrupts the
+slope; pick $h$ too small and floating-point cancellation erases the numerator.
+
+What if arithmetic itself carried the exact derivative alongside every value, with no
+step size $h$ at all?
+
+That is what **dual numbers** do. Let's derive the algebra first, then build an
+idiomatic, strictly typed Python 3.12+ `DualNumber` from scratch, step by step:
+immutable, slotted, hash-consistent with `int` and `float`, and wired so that
+`isinstance(0.0, DualNumber)` returns `True` without breaking binary dispatch or
+letting `bool` sneak in. (Want the complete zero-dependency script right away? Grab
+[dual_numbers.py](dual_numbers.py) and run `uv run dual_numbers.py`.)
+
+::: {.callout-tip}
+**Prerequisite:** If dunder methods like `__add__`, `__eq__`, `__hash__`, and
+`__format__` are new to you, start with the Python Academy lesson
+[The Python Data Model](../../teaching/2025-python-academy/25-12-12-python-academy-data-model/index.qmd)
+first.
+:::
+
+## The Mathematics of Dual Numbers
+
+Complex numbers extend the real line by adjoining an imaginary unit $i$ satisfying
+$i^2 = -1$. **Dual numbers** do the same with a nilpotent infinitesimal $\varepsilon$
+satisfying $\varepsilon \ne 0$ and $\varepsilon^2 = 0$:
+
+$$z = a + b\varepsilon \qquad (a, b \in \mathbb{R})$$
+
+Here $a$ is the **real** (primal) part and $b$ is the **dual** (tangent) part. Because
+every term containing $\varepsilon^2$ vanishes, ordinary algebra automatically encodes
+differential calculus:
+
+- **Addition**: $(a + b\varepsilon) + (c + d\varepsilon) = (a + c) + (b + d)\varepsilon$
+
+- **Multiplication (product rule)**:
+
+  $$(a + b\varepsilon)(c + d\varepsilon) = ac + (ad + bc)\varepsilon + bd\underbrace{\varepsilon^2}_{=0} = ac + (ad + bc)\varepsilon$$
+
+- **Division (quotient rule)** for $c \ne 0$ (dual numbers form a ring with zero
+  divisors, so any pure dual $0 + d\varepsilon$ has no multiplicative inverse):
+  $$\frac{a + b\varepsilon}{c + d\varepsilon} = \frac{(a + b\varepsilon)(c - d\varepsilon)}{c^2 - d^2\varepsilon^2} = \frac{a}{c} + \frac{bc - ad}{c^2}\varepsilon$$
+
+More generally, expand any smooth function $f$ in a Taylor series around $a$:
+
+$$f(a + b\varepsilon) = f(a) + f'(a)b\varepsilon + \frac{f''(a)}{2!}b^2\underbrace{\varepsilon^2}_{=0} + \dots = f(a) + f'(a)b\varepsilon$$
+
+Notice two immediate consequences:
+
+1. **Exact derivatives in one pass**: Set $b = 1$ (seed $x + 1\varepsilon$) and read off
+   both $f(x)$ and $f'(x)$ simultaneously. For $f(x) = x^2 + 3x$ at $x = 2$:
+   $$f(2 + \varepsilon) = (2 + \varepsilon)^2 + 3(2 + \varepsilon) = (4 + 4\varepsilon) + (6 + 3\varepsilon) = 10 + 7\varepsilon$$
+   So $f(2) = 10$ and $f'(2) = 7$—no step-size $h$, no truncation error.
+2. **Automatic chain rule**: Composing $g$ after $f$ propagates derivatives naturally:
+   $$g(f(a + b\varepsilon)) = g(f(a) + f'(a)b\varepsilon) = g(f(a)) + g'(f(a))f'(a)b\varepsilon$$
+
+Now let's build this algebra in Python 3.12+ from the ground up.
+
+## Step 1: Immutable, Slotted Value Representation
+
+Numeric values should be immutable and safe to share across functions. Start with
+`@dataclass(frozen=True, slots=True)` so instances cannot be mutated after
+construction and drop the per-object `__dict__` (note: slotted Python objects still
+box two `float`s on the heap—we will measure that exact cost at the end):
+
+```python
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+type RealScalar = int | float  # <1>
+
+
+@dataclass(frozen=True, slots=True)
+class DualNumber:
+    real: float = 0.0
+    dual: float = 0.0
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.real, bool)
+            or isinstance(self.dual, bool)
+            or not isinstance(self.real, int | float)
+            or not isinstance(self.dual, int | float)
+        ):  # <2>
+            msg = "DualNumber components must be int or float (not bool)"
+            raise TypeError(msg)
+        object.__setattr__(self, "real", float(self.real))  # <3>
+        object.__setattr__(self, "dual", float(self.dual))
+
+    @classmethod
+    def variable(cls, value: RealScalar) -> DualNumber:
+        return cls(value, 1.0)  # <4>
+
+    @classmethod
+    def constant(cls, value: RealScalar) -> DualNumber:
+        return cls(value, 0.0)
+```
+
+1. PEP 695 `type` alias syntax (Python 3.12+); `from __future__ import annotations`
+   defers evaluation of `-> DualNumber` inside the class body on Python 3.12/3.13.
+2. In Python, `isinstance(True, int)` is `True`. Reject `bool` and non-numeric types
+   (such as strings) explicitly so they never sneak into calculations.
+3. Because `frozen=True` blocks normal attribute assignment (`self.real = ...`),
+   `__post_init__` normalizes `int` inputs to `float` via `object.__setattr__`.
+4. `DualNumber.variable(x)` seeds $x + 1\varepsilon$ for differentiation;
+   `DualNumber.constant(c)` represents $c + 0\varepsilon$.
+
+Add `__str__` and `__format__` (handling `NaN` cleanly so it never prints `- nanε`):
+
+```python
+import math
+
+
+def __str__(self) -> str:
+    sign = "+" if math.isnan(self.dual) or self.dual >= 0.0 else "-"
+    return f"{self.real:g} {sign} {abs(self.dual):g}ε"
+
+
+def __format__(self, format_spec: str) -> str:
+    if not format_spec:
+        return str(self)
+    sign = "+" if math.isnan(self.dual) or self.dual >= 0.0 else "-"
+    return (
+        f"{format(self.real, format_spec)} {sign} "
+        f"{format(abs(self.dual), format_spec)}ε"
+    )
+```
+
+Also resist the temptation to implement `__float__` or `__int__`. Just like Python's
+built-in `complex`, omitting `__float__` guarantees that accidentally calling
+`math.exp(z)` instead of `dual_numbers.exp(z)` raises `TypeError` loudly rather than
+silently dropping `.dual` and returning a wrong derivative.
+
+## Step 2: Arithmetic, Division Safety, and Dual Exponents
+
+Next, wire up binary arithmetic (`__add__`, `__sub__`, `__mul__`, `__truediv__`,
+`__pow__`) plus their right-hand counterparts (`__radd__`, `__rsub__`, `__rmul__`,
+`__rtruediv__`, `__rpow__`):
+
+```python
+def __add__(self, other: object) -> DualNumber:
+    if isinstance(other, bool):
+        return NotImplemented
+    if isinstance(other, DualNumber):
+        return DualNumber(self.real + other.real, self.dual + other.dual)
+    if isinstance(other, int | float):
+        return DualNumber(self.real + other, self.dual)
+    return NotImplemented
+
+
+def __mul__(self, other: object) -> DualNumber:
+    if isinstance(other, bool):
+        return NotImplemented
+    if isinstance(other, DualNumber):
+        return DualNumber(
+            self.real * other.real,
+            self.real * other.dual + self.dual * other.real,
+        )
+    if isinstance(other, int | float):
+        return DualNumber(self.real * other, self.dual * other)
+    return NotImplemented
+```
+
+Even with just `__add__` and `__mul__`, our hand-worked example from earlier runs as
+`x = DualNumber.variable(2); x * x + x * 3` → `10 + 7ε` (and once `__rmul__` and
+`__pow__` are added in [dual_numbers.py](dual_numbers.py), `x**2 + 3 * x` works
+verbatim).
+
+Three arithmetic operations need extra numerical care:
+
+1. **Overflow-safe division (`__truediv__`)**: Writing
+   `(self.dual * other.real - self.real * other.dual) / (other.real ** 2)` squares
+   `other.real`, which overflows to `inf` above $\sqrt{\text{float\_max}} \approx 1.34
+   \times 10^{154}$ (and underflows below $1.49 \times 10^{-154}$). Factor out
+   `real_part = self.real / other.real` first (shown for two `DualNumber`s; the full
+   coerced version lives in Step 4):
+
+   ```python
+   def __truediv__(self, other: DualNumber) -> DualNumber:
+       if other.real == 0.0:
+           msg = "Division by a dual number with zero real part"
+           raise ZeroDivisionError(msg)
+       real_part = self.real / other.real
+       dual_part = (self.dual - real_part * other.dual) / other.real
+       return DualNumber(real_part, dual_part)
+   ```
+
+2. **Full dual exponents (`u ** v`)**: Supporting only real exponents breaks on $x^x$.
+   Writing $u^v = \exp(v \ln u)$ for a dual exponent $v = n + d_n\varepsilon$ with
+   $a > 0$ yields:
+
+   $$(a + b\varepsilon)^{n + d_n\varepsilon} = a^n + a^n \left(d_n \ln a + \frac{n b}{a}\right)\varepsilon$$
+
+   Also guard negative bases with fractional real exponents (`(-2 + ε) ** 0.5`) so they
+   raise a clean `ValueError` instead of leaking a Python `complex` into
+   `__post_init__`, and accept `modulo: object = None` to support 3-arg `pow()`.
+
+3. **Singular derivatives and `NaN`**: `abs(DualNumber(0.0, 1.0))` has no derivative at
+   zero, and `DualNumber(0.0, 1.0) ** 0.5` has derivative $\to \infty$. Raise
+   `ValueError` (for `abs` at zero) and `ZeroDivisionError` (for fractional powers at
+   zero), and propagate `NaN` explicitly in `__abs__` before comparing `self.real > 0`.
+
+## Step 3: Equality and Hashing Without Breaking Dictionaries and Sets
+
+Mathematically, `DualNumber(5.0, 0.0)` equals `5` and `5.0` (just like
+`complex(5.0, 0.0) == 5` in Python).
+
+When you define a custom `__eq__` on a `@dataclass(frozen=True)`, Python disables the
+generated hash (`__hash__ = None`)—because if `a == b`, `hash(a) == hash(b)` **must**
+hold, and the default tuple hash `hash((5.0, 0.0))` does not equal `hash(5)`. Mirror
+CPython's `complex.__hash__` rule instead, and compare `int` values directly against
+`self.real` without lossy `float(other)` casting (so `DualNumber(1e20, 0.0) ==
+10**20 + 1` is `False` and `10**400` never raises `OverflowError`):
+
+```python
+def __eq__(self, other: object) -> bool:
+    if isinstance(other, bool):
+        return NotImplemented
+    if type(other) is DualNumber:
+        return self.real == other.real and self.dual == other.dual
+    if isinstance(other, int | float):
+        return self.real == other and self.dual == 0.0
+    return NotImplemented  # <1>
+
+
+def __hash__(self) -> int:
+    if self.dual == 0.0:
+        return hash(self.real)  # <2>
+    return hash((self.real, self.dual))
+```
+
+1. Return `NotImplemented` (not `False`) for unknown types so Python can try
+   `other.__eq__(self)`. Rejecting `bool` is a deliberate trade-off: `DualNumber(1, 0)
+   == 1` and `1 == True` are both `True`, while `DualNumber(1, 0) == True` is `False`.
+2. When `self.dual == 0.0`, `hash(DualNumber(5.0, 0.0)) == hash(5.0) == hash(5)`,
+   preserving `{5, DualNumber(5.0, 0.0)} == {5}`.
+
+## Step 4: Virtual Subtypes for Real Numbers
+
+Every real number $a \in \mathbb{R}$ embeds canonically into the dual numbers as
+$a + 0\varepsilon$—just as Python's numeric tower (`numbers.Complex`) treats `float`
+and `int` as complex numbers (`isinstance(0.0, numbers.Complex)` is `True`).
+
+How do we make `isinstance(0.0, DualNumber)` and `isinstance(5, DualNumber)` return
+`True` without subclassing `float`?
+
+In Python, calling `isinstance(x, DualNumber)` invokes
+`type(DualNumber).__instancecheck__(DualNumber, x)` on the class's **metaclass**.
+
+### Why Virtual Registration via ABCMeta Hits Two Walls
+
+Inheriting from `abc.ABC` and calling `DualNumber.register(float)` and
+`DualNumber.register(int)` works at runtime, but hits two immediate snags:
+
+1. **Strict type checkers reject instantiating an `ABC`**: `pyrefly` flags every
+   `DualNumber(1.0, 2.0)` call with `direct-abstract-base-instantiation` when a class
+   directly extends `ABC` or uses `ABCMeta`.
+2. **Registering `int` pulls in `bool`**: Because `bool` subclasses `int`,
+   `DualNumber.register(int)` makes `isinstance(True, DualNumber)` return `True`.
+
+A small metaclass implementing `__instancecheck__` and `__subclasscheck__`—scoped to
+`cls is DualNumber` so subclasses don't accidentally claim `float`—solves both cleanly
+while keeping `DualNumber` a concrete, slotted dataclass:
+
+```python
+from typing import override
+
+
+class _DualMeta(type):
+    """Treat `float` and non-`bool` `int` values as virtual `DualNumber`s."""
+
+    @override
+    def __instancecheck__(cls, instance: object) -> bool:
+        if super().__instancecheck__(instance):
+            return True
+        if cls is DualNumber and not isinstance(instance, bool):
+            return isinstance(instance, int | float)
+        return False
+
+    @override
+    def __subclasscheck__(cls, subclass: type) -> bool:
+        if super().__subclasscheck__(subclass):
+            return True
+        if cls is DualNumber and not issubclass(subclass, bool):
+            return issubclass(subclass, int | float)
+        return False
+```
+
+Attach `metaclass=_DualMeta` to `DualNumber`:
+
+```python
+@dataclass(frozen=True, slots=True)
+class DualNumber(metaclass=_DualMeta):
+    real: float = 0.0
+    dual: float = 0.0
+```
+
+Now check the runtime behavior:
+
+```{.console .termynal title="python" prompt=">>>" type-delay="40" line-delay="280"}
+>>> isinstance(0.0, DualNumber)
+<b>True</b>
+>>> isinstance(5, DualNumber)
+<b>True</b>
+>>> isinstance(True, DualNumber)
+<b>False</b>
+>>> issubclass(float, DualNumber)
+<b>True</b>
+```
+
+### The Trap: What Just Broke in Step 2?
+
+Look back at the `__add__` we wrote in Step 2 and trace `DualNumber(1.0, 2.0) + 0.0`:
+
+```python
+# NOW BROKEN once isinstance(0.0, DualNumber) is True!
+def __add__(self, other: object) -> DualNumber:
+    if isinstance(other, DualNumber):
+        return DualNumber(
+            self.real + other.real, self.dual + other.dual
+        )  # <1>
+    return NotImplemented
+```
+
+1. Because `isinstance(0.0, DualNumber)` is now `True`, Python enters the first branch
+   and immediately crashes with `AttributeError: 'float' object has no attribute
+   'dual'`.
+
+Virtual subclasses do not inherit attributes from `DualNumber`. Fix every binary
+operator—and eliminate the repeated `if/elif` boilerplate from Step 2—by routing
+through one coercion helper that checks exact type first:
+
+```python
+def _coerce_other(value: object) -> tuple[float, float] | None:
+    """Extract `(real, dual)` from a `DualNumber` or real scalar."""
+    if type(value) is DualNumber:  # <1>
+        return value.real, value.dual
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return float(value), 0.0
+    if isinstance(value, DualNumber):
+        # Support future subclasses while avoiding virtual-subclass attribute traps.
+        return float(value.real), float(getattr(value, "dual", 0.0))
+    return None
+```
+
+1. Checking `type(value) is DualNumber` first keeps the common dual-plus-dual path
+   fast and skips both `isinstance(..., bool)` and `_DualMeta.__instancecheck__`.
+
+Now every operator shrinks to five clean lines:
+
+```python
+def __add__(self, other: object) -> DualNumber:
+    parts = _coerce_other(other)
+    if parts is None:
+        return NotImplemented
+    o_real, o_dual = parts
+    return DualNumber(self.real + o_real, self.dual + o_dual)
+```
+
+::: {.callout-warning}
+**Liskov and static type narrowing trade-off:** `isinstance(0.0, numbers.Complex)` is
+safe because `float` actually implements `.real`, `.imag`, and `.conjugate()`. On a
+concrete `DualNumber`, `isinstance(0.0, DualNumber)` violates Liskov substitution:
+static type checkers narrow `if isinstance(x, DualNumber):` to `DualNumber`, even
+though `0.0` has no `.dual` attribute. In user code, keep `type DualLike = DualNumber
+| int | float` for static signatures and always route runtime coercion through
+`as_dual()` or `_coerce_other()`.
+:::
+
+## Step 5: Elementary Functions and Exact Black-Scholes Greeks
+
+Remember our Taylor identity from the math section:
+$f(a + b\varepsilon) = f(a) + f'(a)b\varepsilon$. Every elementary function in Python's
+`math` module translates directly into a few lines of code using a public `as_dual()`
+helper:
+
+```python
+import math
+from typing import Final
+
+type DualLike = DualNumber | int | float
+
+_INV_SQRT2: Final[float] = 1.0 / math.sqrt(2.0)
+_INV_SQRT2PI: Final[float] = 1.0 / math.sqrt(2.0 * math.pi)
+
+
+def as_dual(x: DualLike) -> DualNumber:
+    parts = _coerce_other(x)
+    if parts is None:
+        msg = f"Expected a real or DualNumber, got {type(x).__name__}"
+        raise TypeError(msg)
+    if type(x) is DualNumber:
+        return x
+    return DualNumber(parts[0], parts[1])
+
+
+def sqrt(x: DualLike) -> DualNumber:
+    z = as_dual(x)
+    if z.real < 0.0:
+        msg = "sqrt domain error: real part must be non-negative"
+        raise ValueError(msg)
+    root = math.sqrt(z.real)
+    if root == 0.0:
+        if z.dual == 0.0:
+            return DualNumber(0.0, 0.0)
+        msg = "Derivative of sqrt(x) is undefined at x = 0"  # <1>
+        raise ZeroDivisionError(msg)
+    return DualNumber(root, z.dual / (2.0 * root))
+
+
+def norm_cdf(x: DualLike) -> DualNumber:
+    z = as_dual(x)
+    cdf = 0.5 * math.erfc(-z.real * _INV_SQRT2)  # <2>
+    pdf = math.exp(-0.5 * z.real * z.real) * _INV_SQRT2PI
+    return DualNumber(cdf, pdf * z.dual)
+```
+
+1. Catches the $\frac{1}{2\sqrt{0}} \to \infty$ singularity explicitly instead of
+   returning `0.0`.
+2. Using `math.erfc(-z / √2)` avoids left-tail catastrophic cancellation for deep
+   out-of-the-money options (where `1 + erf(z / √2)` drops straight to `0.0`), while
+   the Gaussian PDF $\phi(z) = \Phi'(z)$ propagates exact sensitivities.
+
+With `sqrt`, `exp`, `log`, and `norm_cdf` in [dual_numbers.py](dual_numbers.py), write
+a Black-Scholes European call formula once and differentiate it with respect to **any**
+input at machine precision:
+
+```python
+from dual_numbers import (
+    DualLike,
+    DualNumber,
+    as_dual,
+    exp,
+    log,
+    norm_cdf,
+    sqrt,
+)
+
+
+def black_scholes_call(
+    spot: DualLike,
+    strike: DualLike,
+    time_to_expiry: DualLike,
+    rate: DualLike,
+    vol: DualLike,
+) -> DualNumber:
+    # Promoting inputs ensures a DualNumber return even when all inputs are float
+    s = as_dual(spot)
+    k = as_dual(strike)
+    t = as_dual(time_to_expiry)
+    r = as_dual(rate)
+    sigma = as_dual(vol)
+
+    sqrt_t = sqrt(t)
+    d1 = (log(s / k) + (r + 0.5 * sigma * sigma) * t) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    return s * norm_cdf(d1) - k * exp(-r * t) * norm_cdf(d2)
+```
+
+Seed whichever risk factor you want to differentiate (`spot=100`, `strike=105`,
+`time_to_expiry=1.0`, `rate=0.05`, `vol=0.20`):
+
+- **Delta** ($\Delta = \partial C / \partial S$): seed `spot`
+- **Vega** ($\nu = \partial C / \partial \sigma$): seed `vol`
+- **Rho** ($\rho = \partial C / \partial r$): seed `rate`
+
+```python
+delta_res = black_scholes_call(
+    DualNumber.variable(100.0), 105.0, 1.0, 0.05, 0.20
+)
+vega_res = black_scholes_call(
+    100.0, 105.0, 1.0, 0.05, DualNumber.variable(0.20)
+)
+rho_res = black_scholes_call(
+    100.0, 105.0, 1.0, DualNumber.variable(0.05), 0.20
+)
+print(f"Price={delta_res.real:.6f}, Delta={delta_res.dual:.6f}")
+```
+
+```{.console .termynal title="bash" type-delay="40" line-delay="260"}
+$ uv run dual_numbers.py
+=== Virtual Subclassing & Hash Contract ===
+isinstance(0.0, DualNumber)   = True
+isinstance(5, DualNumber)     = True
+isinstance(True, DualNumber)  = False
+issubclass(float, DualNumber) = True
+DualNumber(5, 0) == 5         = True
+hash(DualNumber(5, 0)) == hash(5): True
+
+=== Forward-Mode AD: Black-Scholes Greeks ===
+Price : <b>8.021352</b>
+Delta : <b>0.542228</b>
+Vega  : <b>39.670524</b>
+Rho   : <b>46.201481</b>
+```
+
+*(Note: `Vega` and `Rho` above are raw partial derivatives—divide by 100 for standard
+1% desk quotes, negate $\partial C / \partial T$ for calendar Theta, and note that
+second-order Gamma $\partial^2 C / \partial S^2$ requires hyper-dual numbers because
+$\varepsilon^2 = 0$ annihilates second derivatives.)*
+
+## Where Dual Numbers Appear in Production
+
+Dual numbers are not just a mathematical curiosity. Forward-mode AD scales as
+$O(N_{\text{inputs}})$—ideal when you have a few inputs and many outputs (like
+differentiating a pricing grid with respect to 3–5 parameters, or computing
+Jacobian-vector products), whereas reverse-mode AD (AAD / backpropagation) scales as
+$O(M_{\text{outputs}})$ and wins for high-dimensional risk books or million-parameter
+neural networks.
+
+The same dual-number algebra powers several high-throughput numerical systems:
+
+- **PyTorch (`torch.autograd.forward_ad`)**: `make_dual(primal, tangent)` binds a
+  primal tensor and a tangent vector into a dual tensor, propagating Jacobian-vector
+  products (JVPs) in a forward pass without allocating a reverse-mode tape.
+- **Google Ceres Solver (`ceres::Jet<double, N>`)**: A C++ header-only dual-number
+  template carrying a fixed-size vector of $N$ tangents per value, computing exact
+  Jacobians in one pass inside nonlinear least-squares solvers (SLAM, bundle
+  adjustment, computer vision).
+- **Julia (`ForwardDiff.jl`)**: Uses immutable multi-tangent `Dual{T, V, N}` structs
+  that LLVM compiles down to unboxed SIMD register arithmetic, amortizing expensive
+  transcendentals (`exp`, `log`, `erf`) across all $N$ partials at once.
+- **Robotics and Graphics (Dual Quaternions)**: Replacing the real and dual parts with
+  quaternions ($q_r + \varepsilon q_d$) bundles 3D rotation and translation into one
+  algebraic object for rigid-body kinematics and smooth animation blending (ScLERP).
+
+### Why This Python Class Is Still Not Numerics-Ready
+
+Even immutable, slotted, and strictly typed, a pure-Python `DualNumber` is **not**
+ready for heavy numerical workloads:
+
+- **Memory footprint**: On CPython 3.13, `DualNumber(1.23, 4.56)` takes **96 bytes
+  across 3 heap allocations** (48 B slotted shell + two 24 B boxed `float`s), compared
+  to 32 bytes in 1 allocation for native `complex` or 16 bytes unboxed in C/Rust.
+- **Per-op overhead**: On `black_scholes_call`, this pure-Python `DualNumber` takes
+  ~18.3 µs/call vs. ~0.41 µs/call in plain Python `float`s (**~45× slower** before even
+  comparing against compiled code).
+
+That makes it ideal for unit-testing analytical derivatives, prototyping scalar
+pricers, and teaching—not million-path Monte Carlo grids. When you need real numerical
+throughput, either vectorize in **NumPy using Struct-of-Arrays** (two contiguous
+`float64` arrays `(primal, tangent)`), move the dual arithmetic into a native
+C/C++/Rust (`PyO3`) or Cython/Numba kernel, or use PyTorch/JAX forward-mode AD.
+
+::: {.callout-note}
+Download and run the complete, zero-dependency PEP 723 implementation (including
+`EPSILON`, `sin`, `cos`, and `diff(fn, x)`) via [dual_numbers.py](dual_numbers.py)
+(`uv run dual_numbers.py`).
+:::
