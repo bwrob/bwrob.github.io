@@ -1,35 +1,33 @@
 ---
 categories: [Data Science]
-date: "2026-12-12"
-date-modified: "2026-12-12"
+date: "2026-12-27"
+date-modified: "2026-12-27"
 description: "Why list-of-dicts and Pydantic in loops destroy pipeline throughput, how columnar accumulation eliminates transposition overhead, and why Polars beats Pandas on memory."
 draft: true
 format-links: [html]
 image: cover.webp
+resources: ["*.py"]
 title: "Fast Data Accumulation in Python: Why Intermediate Structures Dictate DataFrame Performance"
-toc-depth: 2
+toc-depth: 3
 ---
 
 ![Row records funneling into columnar buffers beside a geometric polar bear](cover.webp){width="98%"
 fig-align="center" .nolightbox}
 
-When building DataFrames dynamically from event streams, API responses, or iterative
-simulations, the intermediate data structure you choose during accumulation dictates
-both CPU throughput and peak memory footprint.
+Build a DataFrame from an event stream, API feed, or simulation loop, and the
+intermediate container you pick decides both runtime and peak memory before Polars or
+Pandas even sees the data.
 
 Many Python pipelines start with an innocent loop like this:
 
 ```python
-records = []
-for event in stream:
-    records.append(UserModel(**event))  # noqa: PERF401
-
+records = [UserModel(**event) for event in stream]
 df = pl.DataFrame([r.model_dump() for r in records])
 ```
 
 It looks clean, passes type checks, and feels idiomatic. But across 200,000 events
-(only 1.6 million scalar values), this pattern consumes roughly 240 MB of Python heap
-and burns 1.5 seconds just instantiating and serializing objects.
+(200,000 rows × 8 columns = 1.6 million scalar values), this pattern consumes roughly
+240 MB of Python heap and burns 1.5 seconds just instantiating and serializing objects.
 
 Faced with this slowdown, an engineer might try to build the DataFrame incrementally:
 
@@ -46,7 +44,13 @@ takes 0.64 seconds; at 200,000 rows, it grinds the process to a halt.
 So where does the time and memory actually go? Is it Python object overhead, hash
 table overhead, transposition costs, or the DataFrame constructor itself?
 
-## 1. The Architectural Divide: Row-Based vs. Columnar
+::: {.callout-note}
+**TL;DR:** Accumulating into columnar lists (`dict[str, list]` wrapped in a typed
+class) runs **3.5× faster** and uses **5.3× less Python heap** than row-wise Pydantic
+models, and ingests into Polars **14× faster** than `list[tuple]`.
+:::
+
+## The Architectural Divide: Row-Based vs. Columnar
 
 The primary performance bottleneck in Python data accumulation is not between
 individual DataFrame libraries—it is the memory layout of the accumulator.
@@ -55,8 +59,8 @@ Python accumulation splits into two distinct paradigms:
 
 1. **Row-Based Accumulation**: `list[RowObject]` (lists of dicts, tuples, or
    dataclasses).
-2. **Columnar Accumulation**: `dict[str, list[Scalar]]` (one pre-allocated list per
-   column).
+2. **Columnar Accumulation**: `dict[str, list[Scalar]]` (one dynamically growing list
+   per column).
 
 ```text
 Row-Based (list of 200k objects):
@@ -103,6 +107,7 @@ class UserAccumulator:
 
     def append(  # <1>
         self,
+        *,
         user_id: int,
         username: str,
         email: str,
@@ -121,7 +126,9 @@ class UserAccumulator:
         self.department.append(department)
         self.role.append(role)
 
-    def to_dict(self) -> dict[str, list]:  # <2>
+    def to_dict(
+        self,
+    ) -> dict[str, list[int] | list[str] | list[float] | list[bool]]:  # <2>
         return {
             "user_id": self.user_id,
             "username": self.username,
@@ -134,36 +141,52 @@ class UserAccumulator:
         }
 ```
 
-1. The explicit method signature enforces that every row appends all 8 fields,
-   guaranteeing equal column lengths.
-2. `to_dict()` produces a dictionary of lists that maps directly to Arrow record
-   batches without transposing row objects.
+1. Keyword-only parameters prevent silently swapping adjacent `str` columns (like
+   `username` and `email`), while ensuring every row appends all 8 fields.
+2. `to_dict()` returns a column mapping that Polars ingests directly into Arrow
+   buffers without row-to-column transposition.
 
-In this layout, we allocate exactly **8 lists** on the heap regardless of whether we
-process 1,000 or 1,000,000 rows. When handed to `pl.DataFrame(acc.to_dict())`, Polars
-converts the Python lists directly into Arrow arrays in Rust in 18 milliseconds.
+In this layout, we allocate only **8 container lists** on the heap instead of 200,000
+row wrappers (newly created scalar objects like strings and floats still live on the
+Python heap, which accounts for the 45 MB baseline). When handed to
+`pl.DataFrame(acc.to_dict(), schema=USER_SCHEMA)`, Polars converts the Python lists
+directly into Arrow arrays in Rust in 18 milliseconds. (For very wide schemas—30+
+columns—prefer code generation or Arrow builders over hand-maintaining boilerplate.)
 
-## 2. Empirical Benchmark: 7 Accumulation Strategies
+## Empirical Benchmark: 7 Accumulation Strategies (Plus Chunked Flush)
 
-We benchmarked seven accumulation strategies across 200,000 rows with 8 mixed-type
-columns (integers, floats, booleans, and strings), measuring Python object generation
-time, peak Python heap allocation via `tracemalloc`, and DataFrame conversion times for
-both Polars and Pandas.
+We benchmarked seven full-materialization strategies plus a chunked streaming variant
+across 200,000 rows with 8 mixed-type columns (integers, floats, booleans, and strings),
+measuring Python object generation time, peak Python heap allocation via `tracemalloc`,
+and DataFrame conversion times for both Polars and Pandas.
 
-<!-- Hardware: Linux 6.13 aarch64 (Apple M2 Pro, 6 P-cores + 4 E-cores), Python 3.13.18, Polars 1.44.2, Pandas 3.0.5, Pydantic 2.13.5. Pinned to P-cores with taskset -c 5-9. -->
+::: {.callout-note}
+**Benchmark environment:** Linux 6.13 `aarch64` (Apple M2 Pro, 6 P-cores + 4 E-cores),
+Python 3.13.18, Polars 1.44.2, Pandas 3.0.5 (with legacy `object`-dtype strings forced
+for comparison against Pandas 2.x pipelines), Pydantic 2.13.5, pinned to P-cores via
+Linux `taskset -c 5-9`. Memory figures measure **Python heap** via `tracemalloc`—not
+native Rust/Arrow RSS (total OS process memory).
+:::
 
-| Strategy                              | Paradigm  | Gen Time (s) | Peak Heap (MB) | To Polars (s) | To Pandas (s) |
-| :------------------------------------ | :-------- | :----------: | :------------: | :-----------: | :-----------: |
-| **Columnar Dataclass (`slots=True`)** | Columnar  |   0.411 s    |    45.0 MB     |  **0.018 s**  |    0.169 s    |
-| **Columnar Class (Standard)**         | Columnar  |   0.414 s    |    45.0 MB     |  **0.018 s**  |    0.175 s    |
-| **Raw Dict of Lists**                 | Columnar  |   0.537 s    |    45.0 MB     |  **0.018 s**  |    0.169 s    |
-| **Standard Tuple Rows**               | Row-Based |   0.453 s    |    54.0 MB     |    0.256 s    |    0.153 s    |
-| **NamedTuple Rows**                   | Row-Based |   0.575 s    |    55.5 MB     |    0.257 s    |    0.228 s    |
-| **TypedDict Rows**                    | Row-Based |   0.750 s    |    86.0 MB     |    0.092 s    |    0.289 s    |
-| **Pydantic v2 Rows**                  | Row-Based |   1.118 s    |    238.6 MB    |    0.399 s    |    0.601 s    |
-| **Chunked Flush (50k rows)**          | Chunked   |      —       |  **11.6 MB**   |    0.742 s    |    0.894 s    |
+| Strategy                              | Paradigm  | Gen Time (s) | Peak Py Heap (MB) | To Polars (s) | To Pandas (s) | Total Polars (s) |
+| :------------------------------------ | :-------- | :----------: | :---------------: | :-----------: | :-----------: | :--------------: |
+| **Columnar Dataclass (`slots=True`)** | Columnar  |   0.411 s    |      45.0 MB      |  **0.018 s**  |    0.169 s    |   **0.429 s**    |
+| **Columnar Class (Standard)**         | Columnar  |   0.414 s    |      45.0 MB      |  **0.018 s**  |    0.175 s    |     0.432 s      |
+| **Raw Dict of Lists**                 | Columnar  |   0.537 s    |      45.0 MB      |  **0.018 s**  |    0.169 s    |     0.555 s      |
+| **Standard Tuple Rows**               | Row-Based |   0.453 s    |      54.0 MB      |    0.256 s    |    0.153 s    |     0.709 s      |
+| **NamedTuple Rows**                   | Row-Based |   0.575 s    |      55.5 MB      |    0.257 s    |    0.228 s    |     0.832 s      |
+| **TypedDict Rows**                    | Row-Based |   0.750 s    |      86.0 MB      |    0.092 s    |    0.289 s    |     0.842 s      |
+| **Pydantic v2 Rows**                  | Row-Based |   1.118 s    |     238.6 MB      |    0.399 s    |    0.601 s    |     1.517 s      |
+| **Chunked Flush (50k rows)**          | Chunked   |      —       |    **11.6 MB**    |       —       |       —       |     0.742 s      |
 
-## 3. Dissecting the Mechanics
+Three details stand out in that table: `Raw Dict of Lists` generates 31% slower than
+`Columnar Dataclass` because repeated string-key dict lookups lose to Python 3.11+
+`LOAD_ATTR` inline caching; `TypedDict` converts to Polars faster (`0.092 s`) than
+`Standard Tuple` (`0.256 s`) because Polars hits its dedicated Rust `from_dicts` path
+rather than row-tuple schema inference; and on raw tuple rows, Pandas (`0.153 s`)
+actually edges out Polars (`0.256 s`).
+
+## Dissecting the Mechanics
 
 Breaking down the profiling data reveals why several common Python optimization
 intuitions fail in practice.
@@ -180,14 +203,14 @@ Look at the benchmark numbers:
 - Standard Class (no slots): 0.414 s, 45.0 MB peak heap.
 
 The difference is undetectable. Why? Because the accumulator is instantiated
-**exactly once**. Suppressing the `__dict__` on a single object saves roughly 300
-bytes out of 45 megabytes (0.0006%). If you were allocating 200,000 *row* objects,
-`__slots__` would indeed save ~60 MB. On a single columnar container holding 8 lists,
-it does nothing.
+**exactly once**. Suppressing the `__dict__` on one object saves roughly 100–300
+bytes out of 45 megabytes (<0.001%). If you were allocating 200,000 *row* objects,
+`__slots__` would save tens of megabytes (even on Python 3.13's inline `PyDictValues`
+layout). On one columnar container holding 8 lists, it does nothing.
 
 Similarly, `frozen=True` only prevents reassigning top-level attributes on the
-instance (e.g. `acc.id = new_list`). It does not freeze the lists themselves:
-`acc.id.append(val)` modifies the list in place without error.
+instance (e.g. `acc.user_id = new_list`). It does not freeze the lists themselves:
+`acc.user_id.append(val)` modifies the list in place without error.
 
 The real engineering benefit of a dataclass or class accumulator is **structural
 safety**:
@@ -205,15 +228,20 @@ FastAPI request bodies or incoming message bus payloads). But instantiating Pyda
 models in an inner data processing loop is an expensive misuse:
 
 1. **Heap Bloat**: 200,000 Pydantic model instances consumed **238.6 MB** of heap—5.3x
-   more memory than columnar lists. Each model instance wraps Rust validation state and
-   Python metadata.
-2. **Serialization Tax**: Before constructing a DataFrame, you must serialize those
-   models. Running `[m.model_dump() for m in records]` takes an additional 0.40 seconds
-   in Polars and 0.60 seconds in Pandas.
+   more memory than columnar lists. While Pydantic v2 keeps its Rust `SchemaValidator`
+   once on the *class*, every row instance still allocates a Python `__dict__`, a
+   `__pydantic_fields_set__` `set[str]`, and private/extra attribute slots.
+2. **Serialization + Ingestion Tax**: Dumping those models via
+   `[m.model_dump() for m in records]` and constructing a DataFrame adds **0.40 s**
+   into Polars and **0.60 s** into Pandas.
 
-**Guideline**: Validate untrusted payloads with Pydantic once at the ingress boundary,
-immediately extract the validated fields as primitive scalars, and append them into a
-columnar accumulator.
+::: {.callout-tip}
+Validate untrusted payloads with Pydantic once at the ingress boundary, immediately
+extract the validated fields as primitive scalars, and append them into a columnar
+accumulator—avoiding the 238 MB retention peak and `model_dump()` pass. (Note that
+per-row Pydantic validation still pays CPU cost; for trusted high-volume feeds, let
+Polars enforce the schema directly.)
+:::
 
 ### The Typed Dictionary Memory Trap
 
@@ -222,43 +250,44 @@ At runtime:
 
 ```python
 records: list[TypedDictUser] = [
-    {"id": i, "username": f"user_{i}", "email": f"user_{i}@example.com"}
+    {"user_id": i, "username": f"user_{i}", "email": f"user_{i}@example.com"}
     for i in range(200_000)
 ]
 ```
 
-This allocates 200,000 separate dictionary hash tables. Even with CPython's PEP 412
-key-sharing tables (which share hash keys across instances created with identical keys),
-the dictionary headers and pointer arrays inflate heap usage to **86.0 MB**—nearly
-double the memory of tuples (54.0 MB) or columnar lists (45.0 MB).
+This allocates 200,000 separate dictionary hash tables. Unlike class instance
+`__dict__`s (which benefit from PEP 412 key sharing), standalone dict literals each
+allocate their own hash table, inflating heap usage to **86.0 MB**—nearly double the
+memory of tuples (54.0 MB) or columnar lists (45.0 MB).
 
-## 4. Engine Mechanics: Why Polars Outperforms Pandas
+## Engine Mechanics: Why Polars Outperforms Pandas on Columnar Inputs
 
-When converting the accumulated data into DataFrames, Polars consistently outperforms
-Pandas on both execution time and memory footprint:
+When converting columnar buffers into DataFrames, Polars outperforms legacy
+`object`-string Pandas on both execution time and memory footprint:
 
-### Flat Buffers vs. PyObject Pointers
+### Arrow StringView vs. PyObject Pointers
 
 Why does a Polars DataFrame holding string columns consume a fraction of the RAM of a
-traditional Pandas DataFrame?
+legacy `object`-dtype Pandas DataFrame?
 
 A common misconception is that Polars automatically dictionary-encodes all string
-columns. It does not. Plain `pl.String` in Apache Arrow uses contiguous UTF-8 byte
-buffers paired with an integer offset array.
+columns, though it actually doesn't. In Polars 1.x, `pl.String` uses Apache Arrow's
+**`StringView` (`Utf8View`)** layout: each element is a compact 16-byte view struct
+that inlines strings `<= 12` bytes directly (no pointer indirection at all) and points
+into contiguous UTF-8 data buffers for longer strings.
 
-The massive memory divergence stems from how Pandas (by default) stores strings:
+Compare that with legacy Pandas `object` string columns (the default in Pandas 2.x;
+note that Pandas 3.0 adopted Arrow-backed `str` dtype by default when `pyarrow` is
+installed):
 
-- In Pandas with standard NumPy `object` dtype, the column is an array of 64-bit
-  pointers pointing to distinct `PyUnicodeObject` heap instances. Each Python string
-  carries a 48- to 72-byte object header in addition to its character bytes.
-  For 200,000 strings, the Python string objects alone consume over 11 MB of RAM.
-- In Polars, `pl.String` stores all string characters contiguously in one memory buffer,
-  accompanied by 32-bit or 64-bit offsets. No `PyUnicodeObject` wrappers exist inside
-  the Arrow buffer.
+- In Pandas with NumPy `object` dtype, the column is an array of 64-bit pointers
+  pointing to distinct `PyUnicodeObject` heap instances. Each Python string has a
+  48- to 72-byte object header in addition to its character bytes.
+- In Polars, `pl.String` stores UTF-8 characters contiguously without `PyUnicodeObject`
+  wrappers.
 - If you have repeated low-cardinality strings (like `"Engineering"` and `"Sales"`),
-  you can explicitly cast to `pl.Categorical` or `pl.Enum`, which *does* use dictionary
-  encoding, replacing the column values with compact integer indices (800 KB for
-  200,000 rows).
+  cast explicitly to `pl.Categorical` or `pl.Enum` for dictionary encoding (compact
+  integer indices instead of repeated text).
 
 ### Transposition Speed
 
@@ -268,82 +297,93 @@ Python list buffers in Rust, bypassing Pandas' multi-step `BlockManager` consoli
 and indexing passes.
 
 However, when converting row-based tuples (`list[tuple]`), Polars slows down to
-**256 ms**. Converting Python tuples requires Polars to inspect individual Python
-objects under the GIL to transpose rows into columns. If you want Polars to run at Rust
-speeds, hand it columnar inputs so it never has to perform row-to-column transposition
-in Python space.
+**256 ms**—here, PyO3/Rust must iterate row-by-row while holding the GIL to inspect
+Python objects and infer/transpose columns. Hand Polars columnar inputs (or pass an
+explicit `schema=` and `orient="row"`) to keep ingestion fast.
 
-## 5. The Streaming Pattern: Chunked in-Memory Flush
+## The Streaming Pattern: Chunked in-Memory Flush
 
-If your dataset is too large to fit comfortably in Python list buffers before DataFrame
-construction, you do not need to choose between slow row lists and memory exhaustion.
-Use chunked batching:
+If your dataset is too large to hold both full Python lists and full Arrow buffers in
+RAM simultaneously, use chunked batching—composing `UserAccumulator` with an explicit
+Polars `schema`:
 
 ```python
-CHUNK_SIZE = 50_000
+import polars as pl
+
+USER_SCHEMA = pl.Schema(
+    {
+        "user_id": pl.Int64,
+        "username": pl.String,
+        "email": pl.String,
+        "age": pl.Int64,
+        "balance": pl.Float64,
+        "is_active": pl.Boolean,
+        "department": pl.String,
+        "role": pl.String,
+    }
+)
 
 
 class ChunkedAccumulator:
-    def __init__(self) -> None:
-        self.chunks: list[pl.DataFrame] = []
-        self._reset()
-
-    def _reset(self) -> None:
-        self.id: list[int] = []
-        self.username: list[str] = []
-        self.balance: list[float] = []
-
-    def append(self, uid: int, name: str, bal: float) -> None:
-        self.id.append(uid)
-        self.username.append(name)
-        self.balance.append(bal)
-        if len(self.id) >= CHUNK_SIZE:
-            self.flush()
+    def __init__(self, chunk_size: int = 50_000) -> None:
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        self._chunk_size = chunk_size
+        self._chunks: list[pl.DataFrame] = []
+        self._buffer = UserAccumulator()
 
     def flush(self) -> None:
-        if not self.id:
+        if not self._buffer.user_id:
             return
-        # Convert the batch to an Arrow DataFrame and reset Python lists
-        self.chunks.append(
-            pl.DataFrame(
-                {
-                    "id": self.id,
-                    "username": self.username,
-                    "balance": self.balance,
-                }
-            )
+        self._chunks.append(
+            pl.DataFrame(self._buffer.to_dict(), schema=USER_SCHEMA)
         )
-        self._reset()
+        self._buffer = UserAccumulator()
 
     def finalize(self) -> pl.DataFrame:
         self.flush()
-        return pl.concat(self.chunks) if self.chunks else pl.DataFrame()
+        if not self._chunks:
+            return pl.DataFrame(schema=USER_SCHEMA)
+        df = pl.concat(self._chunks)
+        self._chunks.clear()
+        return df
 ```
 
-Look at the benchmark row for Chunked Flush:
+Look at what Chunked Flush actually buys you on memory:
 
-- Peak Python heap dropped from **45.0 MB** down to **11.6 MB**—a 74% reduction.
-- Each 50,000-row batch is converted into an Arrow table, releasing the underlying
-  Python lists back to the allocator.
-- At the end, `pl.concat(chunks)` stitches the pre-built Arrow record batches together
-  without quadratic copying.
+- Peak **Python heap** (`tracemalloc`) drops from **45.0 MB** down to **11.6 MB**—a
+  74% reduction.
+- That lowers peak process RSS by eliminating the simultaneous overlap of full Python
+  lists and full Arrow buffers (`Peak RSS ≈ Arrow(N) + PyHeap(chunk)` instead of
+  `Arrow(N) + PyHeap(N)`).
+- However, `self._chunks` still retains every flushed Arrow `pl.DataFrame` in native
+  Rust memory until `finalize()`, so total process RSS still grows with `N`. If a
+  stream truly threatens a 512 MB Lambda or container cgroup limit, write each flushed
+  chunk straight to Parquet/Arrow IPC on disk (`chunk.write_parquet(...)` or
+  `pyarrow.parquet.ParquetWriter`) instead of appending to `self._chunks`.
 
-Total execution time was 0.742 seconds. For memory-constrained environments (like 512 MB
-AWS Lambda workers or containerized ETL jobs), trading a few hundred milliseconds of CPU
-time for a 4x reduction in peak heap is almost always the right architectural choice.
+Passing an explicit `USER_SCHEMA` on every flush also prevents an all-null chunk from
+inferring `pl.Null` and raising `SchemaError` during `pl.concat`.
 
-## 6. Summary Checklist
+## Summary Checklist
 
 1. **Never concatenate DataFrames in a loop**: `pl.concat` or `pd.concat` in an inner
    loop turns linear $O(N)$ accumulation into quadratic $O(N^2)$ memory copies.
 2. **Default to Columnar Accumulation**: Accumulate into column lists (`dict[str, list]`
-   wrapped in a class with a strict `append()` signature) rather than lists of row
+   wrapped in a class with keyword-only `append(*, ...)`) rather than lists of row
    objects.
 3. **Do not obsess over `slots=True` on singleton accumulators**: `__slots__` saves
-   memory across millions of instances; on a single accumulator instance holding column
+   memory across millions of instances; on one accumulator instance holding column
    lists, the saving is a rounding error.
 4. **Isolate Pydantic to ingress boundaries**: Parse untrusted inputs at the API
    perimeter, then extract scalar values before feeding internal accumulation loops.
-5. **Use Chunked Flush for high-volume streams**: If input size threatens memory limits,
-   flush into Arrow DataFrames in batches of 50k to 100k rows and run `pl.concat` once
-   at the end.
+5. **Use Chunked Flush—or Parquet sinks—for high-volume streams**: In-memory 50k-row
+   flushes eliminate the Python-heap/Arrow overlap spike; for strict container RSS
+   caps, flush chunks to Parquet/IPC on disk with an explicit `pl.Schema`.
+
+::: {.callout-note}
+Download and run the full benchmark suite (with wall-clock timing cleanly separated
+from `tracemalloc` profiling) via
+[benchmark_accumulation.py](benchmark_accumulation.py)
+(`uv run benchmark_accumulation.py`).
+:::

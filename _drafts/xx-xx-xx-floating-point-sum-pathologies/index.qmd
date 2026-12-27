@@ -1,13 +1,14 @@
 ---
 categories: [Performance]
-date: "2026-12-12"
-date-modified: "2026-12-12"
-description: "Why np.sum() and built-in sum() drop precision on real-world numerical sequences, 5 verified floating-point pathologies, and how to build an exact compensated bucket accumulator in Numba."
+date: "2026-12-27"
+date-modified: "2026-12-27"
+description: "Why np.sum() and built-in sum() drop precision on real-world numerical sequences, 5 verified floating-point pathologies, and how to build a high-accuracy compensated bucket accumulator in Numba."
 draft: true
 format-links: [html]
 image: cover.webp
+resources: ["*.py"]
 title: "Catastrophic Cancellation: 5 Ways to Break Floating-Point Summation in Python"
-toc-depth: 2
+toc-depth: 3
 ---
 
 ![IEEE-754 exponent buckets arranged in a logarithmic staircase for compensated summation](cover.webp){width="98%"
@@ -29,56 +30,77 @@ Where did the ten million ones go?
 
 Floating-point numbers are not real numbers. They are discrete 64-bit approximations
 defined by IEEE-754. In standard double precision (`float64`), you get 53 bits of
-significand—roughly 15 to 17 significant decimal digits.
+significand (mantissa)—roughly 15 to 17 significant decimal digits.
 
 At a magnitude of $10^{16}$, the distance to the next representable float—the Unit
-in the Last Place, or $\text{ulp}(10^{16})$—is exactly $2.0$. Adding $1.0$ to
-$10^{16}$ rounds straight back down to $10^{16}$. The one falls off the bottom of the
-mantissa.
+in the Last Place, or `math.ulp(1e16)`—is exactly `2.0`. Adding `1.0` to `1e16` lands
+exact halfway between `1e16` and `1e16 + 2.0`, so IEEE-754 round-half-to-even rounds
+straight back down to `1e16`. The one falls off the bottom of the mantissa.
 
-When a standard accumulator visits `1e16` first, every single subsequent `1.0` is
+When a standard accumulator visits `1e16` first, every subsequent `1.0` is
 silently erased. When `-1e16` arrives at the end, the accumulator subtracts it and
-lands on `0.0`.
+returns `0.0`.
 
-Neither Python's built-in `sum()` nor NumPy's pairwise `np.sum()` are immune to
-mantissa truncation. Here are five verified pathological sequences that break standard
-accumulators, why each one fails, and how to build a compensated accumulator in Numba
-that matches `math.fsum` bit-for-bit while running up to 13 times faster.
+::: {.callout-note}
+**Python 3.12+ nuance:** CPython upgraded built-in `sum()` to Neumaier summation
+*only for exact built-in Python `float` objects* (`PyFloat_CheckExact`). Run
+`sum([1e16] + [1.0] * 1000 + [-1e16])` on a plain `list` and you get `1000.0`. Iterate
+over a NumPy array of `np.float64` scalars and CPython bypasses that fast path, falling
+back to naive addition (`0.0`).
+:::
+
+Neither Python's built-in `sum()` (on NumPy scalars) nor NumPy's pairwise `np.sum()`
+are immune to mantissa truncation. Here are five verified pathological sequences that
+break standard accumulators—the same failure mode that shows up in offsetting swap
+legs, gross-to-net P&L reconciliation, and Monte Carlo control variates—plus a
+compensated Numba accumulator that nails all five while running 13.3× faster than
+`math.fsum()`.
 
 ## 5 Verified Summation Pathologies
 
 Each of the following cases isolates a distinct failure mode in standard floating-point
 accumulation, from naive left-to-right loops to pairwise reduction trees.
 
-### 1. The Swallowed Addend (Naive Accumulator Collapse)
+### 1. The Swallowed Addend
 
 ```python
+import numpy as np
+
+
 def generate_avalanche(n: int = 10_000_000) -> np.ndarray:
-    return np.array([1e16] + [1.0] * n + [-1e16], dtype=np.float64)
+    arr = np.ones(n + 2, dtype=np.float64)
+    arr[0] = 1e16
+    arr[-1] = -1e16
+    return arr
 ```
 
-In a linear left-to-right accumulator like Python's `sum()`, order is everything:
+In a linear left-to-right accumulator like `sum(arr)` on a NumPy array, order is
+everything:
 
 - **Sequential order**: `sum(arr)` returns `0.0`. The `1e16` absorbs all $n$ ones
   before encountering `-1e16`. Total error: $10,000,000.0$ ($100\%$ loss).
-- **NumPy pairwise sum**: `np.sum(arr)` fares better, returning `9,999,990.0`. NumPy
-  breaks arrays into 128-element leaf blocks and sums them in a binary tree.
-  Blocks that do not contain `1e16` sum to `128.0` before being merged, preserving
-  most of the total. Even so, the first block loses 10 ones.
-- **Randomly shuffled**: `np.random.shuffle(arr)` causes `sum(arr)` to return roughly
-  `6,194,474.0`. The exact value depends on where the positive and negative anchors
-  land relative to each other.
+- **NumPy pairwise sum**: `np.sum(arr)` fares better, returning `9,999,990.0` (the
+  exact residual depends on SIMD lane width / CPU ISA). NumPy breaks arrays into
+  128-element leaf blocks and sums them in a binary tree. Blocks that do not contain
+  `1e16` sum to `128.0` before being merged, preserving most of the total. Even so, the
+  first block loses 10 ones.
+- **Randomly shuffled**: shuffling with `np.random.default_rng(42).shuffle(arr)` causes
+  `sum(arr)` to return a run-dependent partial total (~6.2M on one draw) depending on
+  where the positive and negative anchors land relative to each other.
 
-### 2. The Kahan Killer ($|X| > |S|$)
+### 2. The Kahan Killer
 
 Classic Kahan summation tracks lost low-order bits in a running compensation variable
-`c`:
+`c`. In real arithmetic, `((s + y) - s) - y` would always equal zero—but in floating
+point, `t - s` recovers only the high-order bits of `y` that survived rounding into
+`s`, leaving `-c` equal to the dropped tail:
 
 ```python
 def kahan_sum(arr: np.ndarray) -> float:
     s = 0.0
     c = 0.0
-    for x in arr:
+    for raw in arr:
+        x = float(raw)
         y = x - c
         t = s + y
         c = (t - s) - y  # <1>
@@ -90,7 +112,7 @@ def kahan_sum(arr: np.ndarray) -> float:
    `(t - s)` cancels to $x$, leaving $c = x - y = 0.0$.
 
 To break Kahan summation, feed it an alternating sequence where a tiny payload is
-interleaved with large values:
+interleaved with large values ($|x| > |s|$):
 
 ```python
 def generate_kahan_killer(n: int = 10_000_000) -> np.ndarray:
@@ -109,14 +131,16 @@ When `s = 1e-10` and `x = 1e16`, the new sum `t` becomes `1e16`. Kahan calculate
 
 Kahan summation returns `0.0`, losing the entire payload.
 
-To fix this, Neumaier modified the error calculation to inspect the relative
-magnitudes of $s$ and $x$:
+To fix this, Neumaier inspects the relative magnitudes of $s$ and $x$, accumulates the
+signed rounding residuals into `c += ...`, and adds the total correction back once at
+the end (`s + c`):
 
 ```python
 def neumaier_sum(arr: np.ndarray) -> float:
     s = 0.0
     c = 0.0
-    for x in arr:
+    for raw in arr:
+        x = float(raw)
         t = s + x
         if abs(s) >= abs(x):
             c += (s - t) + x
@@ -131,7 +155,7 @@ def neumaier_sum(arr: np.ndarray) -> float:
 On the Kahan Killer sequence, Neumaier returns `0.00100000000013`, preserving the
 payload.
 
-### 3. The Precision Annihilator (Upper Mantissa Cancellation)
+### 3. The Precision Annihilator
 
 What happens when two large numbers cancel down to their Unit in the Last Place?
 
@@ -139,46 +163,51 @@ At $10^{16}$, the ULP is $2.0$. Construct a sequence where $10^{16} + 2.0$,
 $-10^{16}$, and $-2.0$ cancel, alongside a tiny payload of $10^{-5}$:
 
 ```python
-def generate_precision_annihilator(n: int = 2_500_000) -> np.ndarray:
+def generate_precision_annihilator(
+    n: int = 2_500_000, seed: int = 42
+) -> np.ndarray:
+    rng = np.random.default_rng(seed)
     arr = np.empty(n * 4, dtype=np.float64)
     arr[0::4] = 1e16 + 2.0
     arr[1::4] = -1e16
     arr[2::4] = -2.0
     arr[3::4] = 1e-5
-    np.random.shuffle(arr)
+    rng.shuffle(arr)
     return arr
 ```
 
 The mathematically exact sum is $2,500,000 \times 10^{-5} = 25.0$.
 
 When shuffled, NumPy's pairwise summation completely derails. Pairwise reduction
-accumulates intermediate partial sums that misalign mantissas, producing `212,992.0`—an
-error of over four orders of magnitude.
+accumulates intermediate partial sums that misalign mantissas, producing errors of
+four or more orders of magnitude (e.g., `212,992.0`).
 
 Kahan summation returns `0.0`, dropping the fraction every time $10^{16}$ enters the
 accumulator. Neumaier tracks it closely (`24.99999994`), while Python's `math.fsum`
 and our bucket accumulator return `25.0` to the last bit.
 
-### 4. The Subnormal Survivor (IEEE-754 Denormals)
+### 4. The Subnormal Survivor
 
 The smallest positive normalized float64 is $2^{-1022} \approx 2.22 \times 10^{-308}$.
-Below that lie subnormal (denormalized) floats, extending down to
-$5 \times 10^{-324}$.
+Below that lie **subnormal** (denormalized) floats—values that trade leading
+significand bits for gradual underflow down to $2^{-1074} \approx 4.940656 \times
+10^{-324}$ (which Python prints in shortest decimal form as `5e-324`):
 
 ```python
-def generate_subnormal_survivor() -> np.ndarray:
+def generate_subnormal_survivor(seed: int = 42) -> np.ndarray:
+    rng = np.random.default_rng(seed)
     arr = np.array([1e16] + [5e-324] * 1000 + [-1e16], dtype=np.float64)
-    np.random.shuffle(arr)
+    rng.shuffle(arr)
     return arr
 ```
 
-The mathematical sum is $1000 \times 5 \times 10^{-324} \approx 4.94 \times 10^{-321}$.
+The mathematical sum is $1000 \times 2^{-1074} \approx 4.94 \times 10^{-321}$.
 
 NumPy's `np.sum()` returns `0.0`. Pairwise reduction folds subnormals into
-intermediate sums where they underflow or get truncated against normal values.
+intermediate sums where they are absorbed during tree merges against `±1e16`.
 Neumaier and `math.fsum` recover the exact `4.94e-321`.
 
-### 5. The Exponent Staircase (200 Decades of Dynamic Range)
+### 5. The Exponent Staircase
 
 A common myth is that summing numbers across wide dynamic ranges causes accumulators
 to "overflow to infinity." That is not what happens. The maximum double-precision
@@ -188,13 +217,17 @@ overflow.
 The real failure is mantissa smearing across wide exponent gaps:
 
 ```python
-def generate_exponent_staircase() -> np.ndarray:
+import math
+
+
+def generate_exponent_staircase(seed: int = 42) -> np.ndarray:
+    rng = np.random.default_rng(seed)
     staircase = [10.0**i for i in range(-100, 100)] + [
         -(10.0**i) for i in range(-100, 100)
     ]
     staircase += [math.pi] * 1000
     arr = np.array(staircase, dtype=np.float64)
-    np.random.shuffle(arr)
+    rng.shuffle(arr)
     return arr
 ```
 
@@ -219,9 +252,10 @@ Only algorithms that isolate terms by exponent can resolve this sequence.
 
 ## The Solution: Exponent-Binned Bucket Sum in Numba
 
-To combine the speed of compiled code with exact precision across all five
-pathologies, we can combine **exponent binning** (`math.frexp`) with **Neumaier 2Sum
-compensation**:
+To combine compiled speed with high precision across all five pathologies, we pair
+**exponent binning** (`math.frexp(val)`, which splits `val` into `(mantissa, exp)` with
+$0.5 \le |\text{mantissa}| < 1$) with **Neumaier 2Sum compensation** for 1D `float64`
+arrays:
 
 ```python
 import math
@@ -229,73 +263,96 @@ import numpy as np
 from numba import njit
 
 
+@njit(fastmath=False)
+def _neumaier_step(
+    total: float, comp: float, val: float
+) -> tuple[float, float]:
+    t = total + val
+    if abs(total) >= abs(val):
+        comp += (total - t) + val
+    else:
+        comp += (val - t) + total
+    return t, comp
+
+
 @njit(fastmath=False)  # <1>
 def numba_bucket_sum(arr: np.ndarray) -> float:
-    OFFSET = 1100
-    MAX_BUCKETS = 2200
-    totals = np.zeros(MAX_BUCKETS, dtype=np.float64)
-    compensations = np.zeros(MAX_BUCKETS, dtype=np.float64)
+    offset = 1100
+    max_buckets = 2200
+    totals = np.zeros(max_buckets, dtype=np.float64)
+    compensations = np.zeros(max_buckets, dtype=np.float64)
+    has_non_finite = False
+    non_finite_acc = 0.0
 
-    # Phase 1: Bin addends by binary exponent
+    # Phase 1: Bin finite addends by binary exponent
     for i in range(len(arr)):
         val = arr[i]
         if val == 0.0:
             continue
+        if not math.isfinite(val):  # <2>
+            has_non_finite = True
+            non_finite_acc += val
+            continue
 
         _, exp = math.frexp(val)
-        idx = exp + OFFSET
+        idx = exp + offset
 
         # Neumaier 2Sum within each bucket
-        t = totals[idx] + val
-        if abs(totals[idx]) >= abs(val):
-            compensations[idx] += (totals[idx] - t) + val
-        else:
-            compensations[idx] += (val - t) + totals[idx]
-        totals[idx] = t
+        t, comp = _neumaier_step(totals[idx], compensations[idx], val)
+        if not math.isfinite(t):
+            has_non_finite = True
+            non_finite_acc += t
+            continue
+        totals[idx], compensations[idx] = t, comp
+
+    if has_non_finite:
+        return non_finite_acc
 
     # Phase 2: Reduce buckets from smallest magnitude to largest
     final_total = 0.0
     final_comp = 0.0
 
-    for i in range(MAX_BUCKETS):
-        vals = (compensations[i], totals[i])
-        for j in range(2):
-            v = vals[j]
-            if v == 0.0:
-                continue
-            t = final_total + v
-            if abs(final_total) >= abs(v):
-                final_comp += (final_total - t) + v
-            else:
-                final_comp += (v - t) + final_total
-            final_total = t
+    for i in range(max_buckets):
+        for v in (compensations[i], totals[i]):
+            if v != 0.0:
+                final_total, final_comp = _neumaier_step(
+                    final_total, final_comp, v
+                )
 
     return final_total + final_comp
 ```
 
-1. `fastmath=False` is strictly mandatory. Enabling `fastmath=True` allows LLVM's
-   algebraic reassociation optimization to assume $(s - t) + x \equiv 0$, deleting
-   the compensation calculation entirely.
+1. Mandatory; see *The Fastmath Trap* below.
+2. Accumulating non-finite values (and bucket overflows) preserves IEEE-754 semantics
+   (`+inf + -inf = nan`, `+inf + nan = nan`, `[1e308, 1e308] = +inf`) and prevents
+   `math.frexp` from producing an unspecified exponent inside `@njit`. Note also that
+   unlike Shewchuk's full expansion (`math.fsum`), one compensation slot per bucket is
+   not a formal superaccumulator: a crafted 3-element input like
+   `[1.0, 2**-53, 2**-106]` can still double-round in Phase 2 (`1.0` vs. `math.fsum`'s
+   correctly rounded `1.0 + 2**-52`), and order within a bucket is not bit-invariant.
 
 ### Why Bucket Summing Works
 
-1. **Phase 1 isolates orders of magnitude**: Double precision exponents range from
-   $-1073$ (subnormal min) to $+1024$. `OFFSET = 1100` maps every float into a unique
-   bucket. All numbers in a single bucket satisfy $0.5 \times 2^{\text{exp}} \le |x| <
-   2^{\text{exp}}$. Their magnitudes differ by at most a factor of 2. Inside any single
-   bucket, catastrophic cancellation between disparate scales cannot occur.
+1. **Phase 1 isolates orders of magnitude**: `math.frexp` exponents for `float64`
+   range from $-1073$ (minimum subnormal) to $+1024$. Adding `offset = 1100` maps every
+   finite float cleanly into `[27, 2124] < 2200`. Incoming addends in one bucket
+   satisfy $0.5 \times 2^{\text{exp}} \le |x| < 2^{\text{exp}}$—within a factor of 2 of
+   each other—eliminating cross-scale cancellation.
 2. **Phase 2 orders the reduction**: In the final pass, buckets are processed in
    ascending order of exponent (from $10^{-324}$ up to $10^{308}$). Small terms are
    summed first, eliminating the swallowed addend pathology entirely.
 
 ### The Fastmath Trap
 
-It is tempting to decorate Numba functions with `fastmath=True` out of habit. In
-compensated summation, that breaks correctness:
+::: {.callout-warning}
+Never pass `fastmath=True` to any JIT function that relies on rounding-error residuals
+(2Sum, Kahan, Neumaier). LLVM's algebraic reassociation assumes real-number identities
+like $(s - (s + x)) + x \equiv 0$ and deletes your compensation logic as dead code.
+:::
 
 ```python
 @njit(fastmath=True)
-def neumaier_fast(arr):
+def neumaier_fast(arr: np.ndarray) -> float:
     s = 0.0
     c = 0.0
     for i in range(len(arr)):
@@ -313,47 +370,58 @@ arr = np.array([1e16, 1.0, -1e16], dtype=np.float64)
 print(neumaier_fast(arr))  # 0.0
 ```
 
-Under `fastmath=True`, LLVM's instruction reordering assumes standard arithmetic
-identities: $(s - (s + x)) + x \equiv 0$. The optimizer eliminates the compensation
-logic as dead code. Always set `fastmath=False` when precision compensation is
-intended.
-
 ## Measured Performance & Accuracy
 
 We measured execution times on an Apple M2 Pro (10 cores, aarch64, Linux) running
-Python 3.13.18, NumPy 2.5.3, and Numba 0.67.0.
+Python 3.13.18, NumPy 2.5.3, and Numba 0.67.0 on standard-normal `float64` arrays
+(`rng.standard_normal(N)`).
 
-Benchmarks were pinned to cores 0–4 (`taskset -c 0-4`), with parallel Numba
-configured to 5 threads. Each timing reflects the minimum of 5 runs.
+Benchmarks reflect the minimum of 5 runs after JIT compilation warmup (note: first-call
+Numba compilation takes ~300–600 ms unless `cache=True` is set). The `@njit` kernels
+run single-threaded (`numba_neumaier` is `neumaier_fast` above with `fastmath=False`).
+The 35.2 KB bucket buffer stays inside Apple M2's 128 KB P-core L1D cache at large `N`
+(it spills to L2 on 32 KB L1D x86-64 CPUs), and scanning all 2,200 buckets per call
+adds a fixed overhead that dominates for tiny arrays (`N < ~10k`).
+
+At $N = 10\text{M}$ (`80 MB`), `np.sum()` finishes in `1.78 ms` (~45 GB/s)—memory
+bandwidth bound. `numba_bucket_sum` pays a **$13.9\times$ tax vs `np.sum()`** (from the
+per-element `libm` `frexp` call, data-dependent branching, and single-threaded loop),
+while running **$13.3\times$ faster than `math.fsum(arr)`** (part of which comes from
+avoiding `math.fsum`'s CPython iterator boxing overhead over NumPy scalars).
 
 ### Accuracy Matrix
 
-| Scenario                        | True Total     | `builtin sum`           | `np.sum`                | Kahan                   | Neumaier                | `numba_bucket_sum` |
-| :------------------------------ | :------------- | :---------------------- | :---------------------- | :---------------------- | :---------------------- | :----------------- |
-| **Sequential Avalanche** (10M)  | `10,000,000.0` | ❌ `0.0`                | ⚠️ `9,999,990.0`        | ✅ Exact                | ✅ Exact                | ✅ **Exact**       |
-| **Kahan Killer** (30M)          | `0.001`        | ❌ `0.0`                | ❌ `0.0`                | ❌ `0.0`                | ✅ `0.001`              | ✅ **Exact**       |
-| **Precision Annihilator** (10M) | `25.0`         | ❌ `510.0`              | ❌ `212,992.0`          | ❌ `0.0`                | ⚠️ `24.9999999`         | ✅ **Exact**       |
-| **Subnormal Survivor** (1002)   | `4.94e-321`    | ⚠️ `2.17e-321`          | ❌ `0.0`                | ⚠️ `2.17e-321`          | ✅ Exact                | ✅ **Exact**       |
-| **Exponent Staircase** (1200)   | `3141.59265`   | ❌ $-1.7\times 10^{83}$ | ❌ $-1.2\times 10^{83}$ | ❌ $-4.6\times 10^{82}$ | ❌ $-5.4\times 10^{67}$ | ✅ **Exact**       |
+| Scenario                        | True Total     | Builtin Sum (ndarray)   | NumPy Sum               | Kahan                   | Neumaier                | Bucket Sum   |
+| :------------------------------ | :------------- | :---------------------- | :---------------------- | :---------------------- | :---------------------- | :----------- |
+| **Sequential Avalanche** (10M)  | `10,000,000.0` | ❌ `0.0`                | ⚠️ `9,999,990.0`        | ✅ Exact                | ✅ Exact                | ✅ **Exact** |
+| **Kahan Killer** (30M)          | `0.001`        | ❌ `0.0`                | ❌ `0.0`                | ❌ `0.0`                | ⚠️ `~0.001`             | ✅ **Exact** |
+| **Precision Annihilator** (10M) | `25.0`         | ❌ `510.0`              | ❌ `212,992.0`          | ❌ `0.0`                | ⚠️ `24.9999999`         | ✅ **Exact** |
+| **Subnormal Survivor** (1002)   | `4.94e-321`    | ⚠️ `2.17e-321`          | ❌ `0.0`                | ⚠️ `2.17e-321`          | ✅ Exact                | ✅ **Exact** |
+| **Exponent Staircase** (1400)   | `3141.59265`   | ❌ $-1.7\times 10^{83}$ | ❌ $-1.2\times 10^{83}$ | ❌ $-4.6\times 10^{82}$ | ❌ $-5.4\times 10^{67}$ | ✅ **Exact** |
 
 ### Execution Speed
 
-| Implementation           | 1 Million Floats | 10 Million Floats | Exactness Guarantee                |
-| :----------------------- | :--------------- | :---------------- | :--------------------------------- |
-| **`np.sum()`**           | 0.17 ms          | 1.78 ms           | ❌ Fails boundaries and subnormals |
-| **`numba_neumaier()`**   | 1.16 ms          | 11.58 ms          | ⚠️ Fails extreme dynamic range     |
-| **`numba_bucket_sum()`** | 2.49 ms          | 24.66 ms          | ✅ Exact across all tests          |
-| **`math.fsum()`**        | 32.57 ms         | 328.77 ms         | ✅ Exact (Shewchuk full-expansion) |
-| **`builtin sum()`**      | 40.06 ms         | 400.81 ms         | ❌ Numerically fragile, slowest    |
+| Implementation           | 1 Million Floats | 10 Million Floats | Accuracy Guarantee                    |
+| :----------------------- | :--------------- | :---------------- | :------------------------------------ |
+| **`np.sum()`**           | 0.17 ms          | 1.78 ms           | ❌ Fails boundaries and subnormals    |
+| **`numba_neumaier()`**   | 1.16 ms          | 11.58 ms          | ⚠️ Fails extreme dynamic range        |
+| **`numba_bucket_sum()`** | 2.49 ms          | 24.66 ms          | ✅ Exact across all 5 pathologies     |
+| **`math.fsum()`**        | 32.57 ms         | 328.77 ms         | ✅ Correctly rounded (Shewchuk)       |
+| **`builtin sum()`**      | 40.06 ms         | 400.81 ms         | ❌ Numerically fragile on ndarrays    |
 
 ## Practical Takeaways
 
-1. **`math.fsum` is the reference oracle**: For general Python scripts and one-off
-   analyses, use `math.fsum()`. It implements Shewchuk's multi-component expansion
-   algorithm and guarantees correctly rounded results.
-2. **`numba_bucket_sum` for hot numeric pipelines**: When exactness is required
-   inside high-throughput simulation loops, JIT pipelines, or Monte Carlo runs,
-   the bucket sum runs **$13.3\times$ faster than `math.fsum`** without giving up
-   numerical accuracy.
+1. **`math.fsum` is the reference oracle**: For general Python scripts, small arrays,
+   or strict half-ULP correct rounding, use `math.fsum()`. For accounting/ledger P&L
+   reconciliation, prefer fixed-point `int64` (cents/bps) or `decimal.Decimal`.
+2. **`numba_bucket_sum` for large numeric pipelines**: When high precision across wide
+   dynamic ranges is needed on large arrays (`N >= 10k`) inside JIT loops, the bucket
+   sum runs **$13.3\times$ faster than `math.fsum(ndarray)`** (at a $13.9\times$ cost
+   vs `np.sum()`).
 3. **Beware of `fastmath` in numeric routines**: Never use `fastmath=True` on
-   algorithms that rely on rounding error residuals (2Sum, Kahan, Neumaier).
+   algorithms that rely on rounding-error residuals (2Sum, Kahan, Neumaier).
+
+::: {.callout-note}
+Download and run all five pathologies, `numba_neumaier`, and the benchmark suite
+locally with [bucket_sum.py](bucket_sum.py) (`uv run bucket_sum.py`).
+:::

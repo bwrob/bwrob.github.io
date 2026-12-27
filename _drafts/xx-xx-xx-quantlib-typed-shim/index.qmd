@@ -1,13 +1,14 @@
 ---
 categories: [Python Recipes]
-date: "2026-12-12"
-date-modified: "2026-12-12"
+date: "2026-12-27"
+date-modified: "2026-12-27"
 description: "Why SWIG-generated C++ bindings lack static typing, how to build a PEP 561 typed shim around QuantLib, and the reality of stubgen and MonkeyType for C extensions."
 draft: true
 format-links: [html]
 image: cover.webp
+resources: ["*.py"]
 title: "Type-Safe QuantLib: Adding PEP 561 Stub Shims to SWIG C++ Extensions"
-toc-depth: 2
+toc-depth: 3
 ---
 
 ![Translucent type-checking adapter shim bridging a C++ pricing engine and Python modules](cover.webp){width="98%"
@@ -21,13 +22,14 @@ bindings using SWIG (Simplified Wrapper and Interface Generator).
 While SWIG connects Python to compiled C++ routines, it leaves a major gap in
 modern Python codebases: **it generates completely untyped Python wrappers**.
 
-Inspect the installed `QuantLib-Python` wheel (version 1.44) and you will find no
-`py.typed` marker file and no `.pyi` stubs. Every constructor and method signature
-in `QuantLib.py` is defined with unannotated `*args`. Static type checkers like
-`pyrefly`, `mypy`, and `pyright` cannot verify your calls.
+Inspect the installed `QuantLib` wheel (version 1.44; the modern PyPI distribution,
+replacing legacy `QuantLib-Python`) and you will find no `py.typed` marker file and no
+`.pyi` stubs. Every constructor and method signature in `QuantLib.py` is defined with
+unannotated `*args`. Static type checkers like `pyrefly`, `mypy`, and `pyright` cannot
+verify your calls.
 
 If you pass a Python `datetime.date` where QuantLib expects a `ql.Date`, or pass a
-raw string into an overloaded payoff constructor, your type checker stays silent.
+raw string into an overloaded payoff constructor, your type checker won't complain.
 The error only appears at runtime as a cryptic SWIG exception:
 
 ```text
@@ -45,150 +47,105 @@ pattern**, creating an ergonomic, fully typed interface over legacy C++ extensio
 
 ## The Architecture of a Typed Shim
 
-Instead of modifying upstream C++ SWIG interface files (`.i`) or patching installed
-wheels in your virtual environment, wrap the library in a dedicated local package—such
-as `ql_shim/`:
+Instead of modifying upstream C++ SWIG interface files (`.i` definitions) or patching
+installed wheels in your virtual environment, wrap the library in a dedicated package—
+such as `ql_shim/`:
 
 ```text
 ql_shim/
-├── py.typed           # PEP 561 marker signaling typing support
+├── py.typed           # PEP 561 marker (required when distributed in site-packages)
 ├── __init__.py        # Runtime delegation to compiled QuantLib
 └── __init__.pyi       # Static type signatures for type checkers
 ```
 
-The empty `py.typed` file tells PEP 561-compliant type checkers that this package
-provides inline type information.
+For a local workspace package, type checkers already pick up `__init__.pyi` on their
+search path; adding the empty `py.typed` marker ensures PEP 561-compliant checkers
+also trust the stubs once `ql_shim` is packaged and installed in `site-packages`.
+
+Why a runtime re-export shim (`ql_shim`) instead of a stub-only `typings/QuantLib/`
+directory or `QuantLib-stubs` package? Stub-only overrides preserve nominal identity
+with `import QuantLib`, but shadow the entire QuantLib namespace unless you add a
+wildcard `__getattr__` escape hatch. A `ql_shim` package acts as an explicit import
+allowlist for approved desk instruments—with **zero per-call runtime overhead**
+(`ql_shim.Date is QuantLib.Date` at runtime; note that importing `ql_shim` still loads
+`_QuantLib.so`, so lightweight orchestration modules should gate type-only imports
+behind `if TYPE_CHECKING:`).
 
 ### The Runtime Re-Export Layer
 
 Python executes `__init__.py` at runtime. It imports the compiled objects from
-the untyped third-party library and exposes them through `__all__`:
+the untyped third-party library (silencing the untyped import once inside the shim)
+and exposes them through `__all__`:
 
 ```python
-# ql_shim/__init__.py
+# ql_shim/__init__.py (core slice; full 16-symbol list in ql_shim_demo.py)
 from QuantLib import (
-    Actual365Fixed,
-    AnalyticEuropeanEngine,
-    BlackConstantVol,
-    BlackScholesMertonProcess,
-    BlackVolTermStructureHandle,
     Date,
     EuropeanExercise,
-    FlatForward,
-    NullCalendar,
     Option,
     PlainVanillaPayoff,
-    QuoteHandle,
     Settings,
-    SimpleQuote,
     VanillaOption,
-    YieldTermStructureHandle,
 )
 
 __all__ = [
-    "Actual365Fixed",
-    "AnalyticEuropeanEngine",
-    "BlackConstantVol",
-    "BlackScholesMertonProcess",
-    "BlackVolTermStructureHandle",
     "Date",
     "EuropeanExercise",
-    "FlatForward",
-    "NullCalendar",
     "Option",
     "PlainVanillaPayoff",
-    "QuoteHandle",
     "Settings",
-    "SimpleQuote",
     "VanillaOption",
-    "YieldTermStructureHandle",
 ]
 ```
 
 ### The Static Type Stub Layer
 
-Type checkers look for `__init__.pyi`. When present, they read the stub file and
-completely ignore `__init__.py`.
+A `.pyi` ("Python interface") stub file contains only type signatures—`...` is valid
+Python stub syntax (`Ellipsis`), meaning the runtime implementation lives in
+`__init__.py`. When `__init__.pyi` is present, type checkers read it and ignore
+`__init__.py`.
+
+Here is the core slice of `ql_shim/__init__.pyi` showing every typing mechanism you
+need (the remaining Black-Scholes market-data handles follow the exact same 2-line
+pattern in [ql_shim_demo.py](ql_shim_demo.py)):
 
 ```python
 # ql_shim/__init__.pyi
-from typing import ClassVar
+import datetime as dt
+from typing import ClassVar, Final, Literal, overload
+
+type OptionType = Literal[1, -1]
+
+
+class PricingEngine: ...
 
 
 class Date:
-    def __init__(self, day: int, month: int, year: int) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, serial: int, /) -> None: ...
+    @overload
+    def __init__(self, day: int, month: int, year: int, /) -> None: ...
+    @staticmethod
+    def from_date(d: dt.date, /) -> Date: ...
     def dayOfMonth(self) -> int: ...
     def month(self) -> int: ...
     def year(self) -> int: ...
 
 
 class Option:
-    Call: ClassVar[int]
-    Put: ClassVar[int]
+    Call: ClassVar[Final[Literal[1]]]
+    Put: ClassVar[Final[Literal[-1]]]
 
 
 class PlainVanillaPayoff:
-    def __init__(self, type: int, strike: float) -> None: ...  # noqa: A002
+    def __init__(self, option_type: OptionType, strike: float, /) -> None: ...
     def strike(self) -> float: ...
 
 
 class EuropeanExercise:
-    def __init__(self, date: Date) -> None: ...
-
-
-class Actual365Fixed:
-    def __init__(self) -> None: ...
-
-
-class NullCalendar:
-    def __init__(self) -> None: ...
-
-
-class SimpleQuote:
-    def __init__(self, value: float) -> None: ...
-    def value(self) -> float: ...
-
-
-class QuoteHandle:
-    def __init__(self, quote: SimpleQuote) -> None: ...
-
-
-class YieldTermStructureHandle:
-    def __init__(self, term_structure: FlatForward) -> None: ...
-
-
-class FlatForward:
-    def __init__(
-        self, referenceDate: Date, forward: float, dayCounter: Actual365Fixed
-    ) -> None: ...
-
-
-class BlackVolTermStructureHandle:
-    def __init__(self, vol: BlackConstantVol) -> None: ...
-
-
-class BlackConstantVol:
-    def __init__(
-        self,
-        referenceDate: Date,
-        calendar: NullCalendar,
-        volatility: float,
-        dayCounter: Actual365Fixed,
-    ) -> None: ...
-
-
-class BlackScholesMertonProcess:
-    def __init__(
-        self,
-        s0: QuoteHandle,
-        dividendTS: YieldTermStructureHandle,
-        riskFreeTS: YieldTermStructureHandle,
-        volTS: BlackVolTermStructureHandle,
-    ) -> None: ...
-
-
-class AnalyticEuropeanEngine:
-    def __init__(self, process: BlackScholesMertonProcess) -> None: ...
+    def __init__(self, date: Date, /) -> None: ...
 
 
 class Settings:
@@ -200,44 +157,57 @@ class Settings:
 
 class VanillaOption:
     def __init__(
-        self, payoff: PlainVanillaPayoff, exercise: EuropeanExercise
+        self, payoff: PlainVanillaPayoff, exercise: EuropeanExercise, /
     ) -> None: ...
-    def setPricingEngine(self, engine: AnalyticEuropeanEngine) -> None: ...
+    def setPricingEngine(self, engine: PricingEngine, /) -> None: ...
     def NPV(self) -> float: ...
 ```
 
-Two architectural details in this stub require attention:
+Three architectural details in this stub require attention:
 
 1. **Why `__init__.pyi` must not import classes from `QuantLib`**: A stub can import
-   types from typed packages (like `typing.ClassVar`). But if `__init__.pyi` wrote
-   `from QuantLib import Date`, the type checker would resolve `Date` back to
-   QuantLib's unannotated SWIG wrapper where `__init__(self, *args)` accepts
-   anything. The stub must define the class contracts directly.
-2. **Matching parameter names despite linter shadowing**: In `PlainVanillaPayoff`,
-   the first parameter is named `type`. Python linters flag this as shadowing the
-   builtin `type`. However, the stub must preserve `type` because SWIG supports
-   keyword arguments by name: `PlainVanillaPayoff(type=ql.Option.Call, strike=130.0)`.
-   If you rename the parameter in the stub to `option_type`, type-checked keyword calls
-   will fail.
-3. **Runtime-accurate constants and singletons**: `ql.Option.Call` is an integer
-   constant (`1`), so the stub declares it as `ClassVar[int]`. Similarly,
-   `Settings.instance()` is a static method returning the singleton `Settings`
-   instance where `evaluationDate` is modified directly.
+   types from typed packages (like `typing.ClassVar` or `datetime`). But if
+   `__init__.pyi` wrote `from QuantLib import Date`, the type checker would resolve
+   `Date` back to QuantLib's unannotated SWIG wrapper where `__init__(self, *args)`
+   accepts anything. The stub must define the class contracts directly.
+2. **Positional-only `/` matches SWIG `*args` wrappers**: Standard PyPI `QuantLib`
+   wheels are not compiled with SWIG `-keyword` support, so calling
+   `ql.Date(day=8, month=5, year=2015)` crashes at runtime with `TypeError`. Adding
+   `/` makes keyword calls a static error too—and lets us name parameters cleanly
+   (`option_type` instead of shadowing builtin `type`).
+3. **Read-only constants and narrowed option types**: `ql.Option.Call` (`1`) and
+   `ql.Option.Put` (`-1`) are typed as `ClassVar[Final[Literal[...]]]` with
+   `type OptionType = Literal[1, -1]`, rejecting arbitrary integers like
+   `PlainVanillaPayoff(42, 130.0)` at check time.
+
+::: {.callout-note}
+**Scaling trade-offs:** Because `ql_shim.Date` and `QuantLib.Date` are distinct nominal
+classes to a type checker, passing a `ql_shim.Date` into an unshimmed `QuantLib` or ORE
+helper will fail type-checking even though they are identical at runtime. Guard
+`Settings.instance().evaluationDate` with a `try`/`finally` context manager at the
+valuation-batch boundary (in default single-session builds it is process-global and
+not thread-safe), and run `mypy.stubtest` or smoke contract tests on `QuantLib`
+upgrades to catch stub drift.
+:::
 
 ## Automated Stubs: Static vs. Runtime Generation
 
 Writing stubs by hand for thousands of QuantLib classes is tedious. Can existing
 tooling generate them automatically?
 
+| Approach              |     Parameter Types?      |    Works on C Extensions?     | Maintenance Effort      |
+| :-------------------- | :-----------------------: | :---------------------------: | :---------------------- |
+| **Hand-curated shim** |            Yes            |              Yes              | Low for small slices    |
+| **`mypy stubgen`**    | No (`*args`/`Incomplete`) |       Method names only       | Automated               |
+| **`MonkeyType`**      |            No             | No (`site-packages`/`*args`)  | Automated (Python only) |
+
 ### Static Scraping with Mypy Stubgen
 
-`stubgen` (shipped with `mypy`) can inspect compiled C extensions and SWIG modules:
+`stubgen` (bundled with `mypy`) can inspect compiled C extensions and SWIG modules:
 
-```{.console .termynal title="bash" type-delay="40" line-delay="300"}
-$ uv run --with mypy stubgen -p QuantLib
-Processed 1 package
----> 100%
-Generated out/QuantLib/QuantLib.pyi and _QuantLib.pyi
+```bash
+uv run --with QuantLib --with mypy stubgen -p QuantLib
+# Processed 1 package -> out/QuantLib/QuantLib.pyi and _QuantLib.pyi
 ```
 
 On QuantLib 1.44, this generates 1.1 MB of stubs across `QuantLib.pyi` and
@@ -252,9 +222,9 @@ class Date:
     def dayOfMonth(self): ...
 ```
 
-`stubgen` reflects SWIG's generic `*args` fallback and populates return types with
-`Incomplete`. It provides a useful catalog of class and method names, but it does
-not provide parameter type safety.
+`stubgen` reflects SWIG's generic `*args` fallback, leaves method return types
+unannotated, and marks dynamic attributes as `Incomplete`. It provides a useful
+catalog of class and method names, not parameter type safety.
 
 ### Why Runtime Call Tracers Cannot Inspect C Extensions
 
@@ -262,28 +232,21 @@ A common suggestion is using runtime tracers like
 [`MonkeyType`](https://github.com/Instagram/MonkeyType) to record concrete types
 during test runs:
 
-```{.console .termynal title="bash" type-delay="35" line-delay="280"}
-# Tracing tests with MonkeyType
-$ uv run --with QuantLib --with monkeytype \
-  --with pytest monkeytype run -m pytest
----> 100%
-<b>12 passed in 0.42s</b>
+```bash
+uv run --with QuantLib --with monkeytype --with pytest monkeytype run -m pytest
+uv run --with monkeytype monkeytype stub QuantLib
+# No traces found for module QuantLib
 ```
 
-Trying to generate stubs from those recorded traces immediately fails:
+This fails for three structural reasons:
 
-```{.console .termynal title="bash" type-delay="40" line-delay="300"}
-$ uv run --with monkeytype monkeytype stub QuantLib
-<b>No traces found for module QuantLib</b>
-```
-
-This failure happens for two structural reasons:
-
-- **SWIG architecture**: The root `QuantLib` package is a thin loader (`__init__.py`).
-  The actual classes live in `QuantLib.QuantLib` and compiled `_QuantLib`.
-- **C-extension boundary**: MonkeyType hooks into Python execution via `sys.setprofile`.
-  When execution enters compiled `.so` extension functions (`_QuantLib.Date_swiginit`),
-  Python's profiler sees no Python stack frames or argument values.
+- **Third-party filtering**: MonkeyType's `DefaultConfig.code_filter()` skips
+  `site-packages` by default.
+- **SWIG proxy layout**: The root `QuantLib` package re-exports from
+  `QuantLib.QuantLib`, whose Python methods take opaque `*args`.
+- **C-extension boundary**: MonkeyType hooks Python execution via `sys.setprofile`,
+  which does not expose typed C++ overload frames inside compiled `.so` shared
+  libraries (`_QuantLib`).
 
 MonkeyType is designed to trace **your application code**—for instance, tracing your
 internal pricing functions to generate stubs for your own modules—not to infer the
@@ -295,11 +258,30 @@ actually use.
 
 ## Putting the Shim into Practice: Option Valuation
 
-With `ql_shim/` in place, pricing an option looks like idiomatic, type-safe Python:
+QuantLib splits valuation into four layers: **instrument** (`VanillaOption`), **market
+handles** (`QuoteHandle` / term structures, which let desks relink curves without
+rebuilding instruments), **stochastic process** (`BlackScholesMertonProcess`), and
+**pricing engine** (`AnalyticEuropeanEngine`).
+
+With `ql_shim/` in place, pricing a European call (with an `evaluation_date` context
+manager guarding global state) looks like idiomatic, type-safe Python:
 
 ```python
 # pricing.py
+from collections.abc import Iterator
+from contextlib import contextmanager
 import ql_shim as ql
+
+
+@contextmanager
+def evaluation_date(target: ql.Date) -> Iterator[None]:
+    settings = ql.Settings.instance()
+    previous = settings.evaluationDate
+    settings.evaluationDate = target
+    try:
+        yield
+    finally:
+        settings.evaluationDate = previous
 
 
 def price_european_call(
@@ -311,40 +293,37 @@ def price_european_call(
     rate: float,
     dividend: float,
 ) -> float:
-    # 1. Set global valuation date
-    ql.Settings.instance().evaluationDate = eval_date
+    with evaluation_date(eval_date):
+        payoff = ql.PlainVanillaPayoff(ql.Option.Call, strike)
+        exercise = ql.EuropeanExercise(maturity_date)
+        option = ql.VanillaOption(payoff, exercise)
 
-    # 2. Define payoff and exercise terms
-    payoff = ql.PlainVanillaPayoff(ql.Option.Call, strike)
-    exercise = ql.EuropeanExercise(maturity_date)
-    option = ql.VanillaOption(payoff, exercise)
+        day_counter = ql.Actual365Fixed()
+        calendar = ql.NullCalendar()  # calendar-day ACT/365F smoke test
 
-    # 3. Market data handles
-    day_counter = ql.Actual365Fixed()
-    calendar = ql.NullCalendar()
+        spot_handle = ql.QuoteHandle(ql.SimpleQuote(spot))
+        # FlatForward defaults to continuous compounding; fixed eval_date
+        # pins the curve (use settlementDays=0 if rolling evaluationDate).
+        rate_ts = ql.YieldTermStructureHandle(
+            ql.FlatForward(eval_date, rate, day_counter)
+        )
+        div_ts = ql.YieldTermStructureHandle(
+            ql.FlatForward(eval_date, dividend, day_counter)
+        )
+        vol_ts = ql.BlackVolTermStructureHandle(
+            ql.BlackConstantVol(eval_date, calendar, vol, day_counter)
+        )
 
-    spot_handle = ql.QuoteHandle(ql.SimpleQuote(spot))
-    rate_ts = ql.YieldTermStructureHandle(
-        ql.FlatForward(eval_date, rate, day_counter)
-    )
-    div_ts = ql.YieldTermStructureHandle(
-        ql.FlatForward(eval_date, dividend, day_counter)
-    )
-    vol_ts = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(eval_date, calendar, vol, day_counter)
-    )
-
-    # 4. Black-Scholes process and analytic engine
-    process = ql.BlackScholesMertonProcess(
-        spot_handle, div_ts, rate_ts, vol_ts
-    )
-    engine = ql.AnalyticEuropeanEngine(process)
-    option.setPricingEngine(engine)
-
-    return option.NPV()
+        process = ql.BlackScholesMertonProcess(
+            spot_handle, div_ts, rate_ts, vol_ts
+        )
+        option.setPricingEngine(ql.AnalyticEuropeanEngine(process))
+        return option.NPV()  # Net Present Value
 ```
 
-Running this with standard market inputs:
+Running this classic Black-Scholes smoke test (note QuantLib's `(day, month, year)`
+argument order vs. Python's `datetime.date(year, month, day)`—or convert cleanly via
+`ql.Date.from_date(dt.date(2015, 5, 8))`):
 
 ```python
 if __name__ == "__main__":
@@ -386,11 +365,12 @@ price = price_european_call(
 )
 ```
 
-Without the shim, this passes all linting and crashes during production evaluation.
-With `ql_shim`, running `pyrefly check` catches the defect instantly:
+Without the shim, this passes linting and crashes during production evaluation.
+With `ql_shim` alongside `pricing.py` and `bad_call.py`, running `pyrefly check`
+catches the defect instantly:
 
 ```{.console .termynal title="bash" type-delay="40" line-delay="260"}
-$ uv run pyrefly check bad_call.py
+$ uv run --with pyrefly pyrefly check bad_call.py
 <b>ERROR</b> Argument `date` is not assignable to parameter `eval_date`
   with type `Date` in function `pricing.price_european_call`
   --> bad_call.py:12:15
@@ -400,5 +380,13 @@ $ uv run pyrefly check bad_call.py
  INFO 1 error
 ```
 
-A 50-line typed shim gives you IDE autocompletion, eliminates runtime SWIG crashes,
-and lets static analyzers verify quantitative pipelines without touching upstream C++.
+A ~150-line typed shim (for this vanilla call slice) gives you IDE autocompletion,
+eliminates runtime SWIG crashes, and lets static analyzers verify quantitative
+pipelines without touching upstream C++.
+
+::: {.callout-note}
+Download and run the self-contained demo script
+[ql_shim_demo.py](ql_shim_demo.py) (`uv run ql_shim_demo.py`), which generates the
+three-file `ql_shim/` package in a temporary workspace, verifies
+`ql_shim.Date is QuantLib.Date`, and runs the Black-Scholes smoke test.
+:::

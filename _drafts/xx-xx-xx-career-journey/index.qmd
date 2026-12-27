@@ -1,13 +1,13 @@
 ---
 categories: [Career]
-date: "2026-12-12"
-date-modified: "2026-12-12"
-description: "Notes on quitting a pure math PhD, surviving COM and Murex, beating naive C++ with Halley's method in Python, and building strict guardrails for quants and coding agents."
+date: "2026-12-27"
+date-modified: "2026-12-27"
+description: "Notes on quitting a pure math PhD, surviving COM and Murex, matching legacy C++ with Halley's method in Python, and building strict guardrails for quants and coding agents."
 draft: true
 format-links: [html]
 image: cover.webp
-title: "From Besov Spaces to Agent Harnesses: How a Pen-and-Paper Mathematician Learned to Ship Software"
-toc-depth: 2
+title: "From Besov Spaces to Agent Harnesses: How a Pen-and-Paper Mathematician Learned to Build Software"
+toc-depth: 3
 ---
 
 ![Mathematical wave manifolds transitioning into modular dark-mode risk architecture](cover.webp){width="98%"
@@ -18,7 +18,7 @@ doctoral research on non-local evolution equations, a peer-reviewed paper on fra
 Euler alignment systems in Besov spaces backed by the Simons Foundation—and I sucked at
 computers.
 
-My entire intellectual life up to that point lived on chalkboards and legal pads. I
+My entire intellectual life up to that point took place on chalkboards and legal pads. I
 cared about functional and harmonic analysis, unbounded fractional Laplacian operators,
 and mathematical hydrodynamics. A computer was just a typewriter that compiled $\LaTeX$
 and occasionally fetched PDFs from arXiv.
@@ -32,7 +32,14 @@ Eight years later, I spend my days as the de facto tech lead for a hybrid team o
 quants and software engineers at a global bank, architecting C++ and Python risk
 orchestration engines, maintaining open-source developer tooling like
 [zenith](https://github.com/bwrob/zenith), and teaching software engineering back at my
-alma mater. Here is what the road between those two points actually looked like.
+alma mater. This post traces the road between those two points.
+
+| Years        | Company       | Role                       | Core Stack              | Defining Lesson                                      |
+| :----------- | :------------ | :------------------------- | :---------------------- | :--------------------------------------------------- |
+| 2018–2022    | Credit Suisse | QuantStrats (Front Office) | F#, C++, C#, COM        | Code reviews by career engineers beat solo scripts   |
+| 2022–2023    | BNY Mellon    | Market Risk Model Dev      | C++, Murex, Python      | Better algorithms erase naive C++'s lead             |
+| 2023–2024    | Syberry       | Backend / Risk Consultant  | Python, Dagster, Axioma | Concurrent I/O and hard boundaries survive burnout   |
+| 2024–Present | DXC Luxoft    | Tech Lead (G-SIB Risk)     | Python, QuantLib, ORE   | Deterministic guardrails unlock quant + agent squads |
 
 ## Act I: F#, COM, and Trial by Code Review (Credit Suisse, 2018–2022)
 
@@ -56,7 +63,7 @@ Then reality hit: the bank-wide valuation library was a polyglot beast spanning 
 Learning C++ on a live front-office codebase is hard enough. Learning COM in 2019 is
 another sport entirely. COM is the binary glue that lets Excel trader sheets and .NET
 services talk to compiled C++ pricing engines. It is not standard C++, modern learning
-resources barely exist, and a single reference-counting mistake or interface mismatch
+resources barely exist, and one reference-counting mistake or interface mismatch
 rewards you with a cryptic hexadecimal `HRESULT` and a crashed process.
 
 Two experiences during those first two years turned me from a math grad who could write
@@ -64,27 +71,28 @@ scripts into someone who cared about systems:
 
 1. **The Monthly Tactical CAV Crucible**: One of the junior team's flagship
    responsibilities was running the monthly bank-wide **Tactical Collateral-Adjusted
-   Valuation (CAV)** process. It was a massive cross-system exercise that pulled
-   persisted trade evaluations from across the bank to compute collateral valuation
-   adjustments. Our ten-person team rotated through two hot-seat roles every month: the
-   *Runner* (lead debugger responsible for keeping the pipeline moving and diagnosing
-   broken upstream feeds) and the *Coordinator* (who managed operational communications
-   and sign-offs), while the rest of the team dissected valuation breaks. Nothing
-   teaches you how distributed financial data fails in the real world faster than being
-   the Runner when upstream evaluations don't reconcile.
-2. **Shipping C# Under Developer Scrutiny**: In my second year, I started contributing
+   Valuation (CAV)** process—adjusting trade values for funding and collateral terms
+   (CSA conventions). Our ten-person team rotated through two hot-seat
+   roles every month: the *Runner* (lead debugger keeping the pipeline moving and
+   diagnosing broken upstream feeds) and the *Coordinator* (managing operational
+   communications and sign-offs), while the rest of the team dissected valuation breaks.
+   Being the Runner when upstream evaluations don't reconcile teaches you how
+   distributed financial data fails faster than any textbook.
+2. **Writing C# Under Developer Scrutiny**: In my second year, I started contributing
    fixed-income market data and credit curve builders to a Risk Management System (RMS)
    written in **C#**. Unlike scratch quant scripts, the RMS was owned by a dedicated
    software engineering team. Quants were allowed to commit business logic directly, but
    every pull request had to pass uncompromising code reviews from career software
    engineers. Having my code torn apart over naming, coupling, exception handling, and
-   testability was the single best engineering education I could have asked for.
+   testability was the best engineering education I could have asked for.
 
 After my first year and a half, I settled into a dedicated desk split: two-thirds of my
-time with **Structured Notes** and one-third with **Longevity Derivatives**. I refitted
-credit curve models from IBOR discounting to OIS in F# ahead of the LIBOR transition,
-wired compounding-rate financing into trader pricing sheets, and migrated legacy 32-bit
-longevity derivatives tools to 64-bit execution environments.
+time with **Structured Notes** (customized debt instruments with embedded derivatives)
+and one-third with **Longevity Derivatives** (contracts hedging human life-expectancy
+risk). I migrated the discounting curves inside credit curve models from legacy
+interbank offered rates (IBOR) to overnight index swaps (OIS) in F# ahead of the LIBOR
+transition, wired compounding-rate financing into trader pricing sheets, and migrated
+legacy 32-bit longevity derivatives tools to 64-bit execution environments.
 
 ## Act II: Murex Red Tape and Halley's Method (BNY Mellon, 2022–2023)
 
@@ -93,45 +101,49 @@ compensation. Front-office quant openings in Poland had dried up, and you could 
 sense behind the scenes that something was structurally wrong at Credit Suisse. I took a
 Senior Specialist role in Middle Office Market Risk Model Development at BNY Mellon.
 
-Moving from front-office pricing—where you can spend weeks staring at a single exotic
+Moving from front-office pricing—where you can spend weeks staring at one exotic
 payoff—to portfolio-wide **Market Risk** was a breath of fresh air. Thinking about how
 an entire book behaves under stress, working on a **C++ Filtered Historical Simulation
 (FHS)** engine, and designing a methodology to reconcile OIS and LIBOR interest rate
 sensitivities between Front Office and Middle Office curve conventions gave me a much
-wider lens on quantitative finance.
+wider view of quantitative finance.
 
 The flip side was Middle Office bureaucracy and vendor lock-in. A huge chunk of the role
-revolved around "ongoing performance monitoring" of **Murex** models. Changing a
-discounting setup in Murex took weeks of procedural tickets. Running Market Risk RWA
-projections for the **CCAR** stress test felt less like quantitative engineering and
-more like executing a manual checklist under four-eyes supervision. I missed building
-real production software.
+revolved around "ongoing performance monitoring" of **Murex** (a third-party trading and
+risk platform). Changing a discounting setup in Murex took weeks of procedural tickets,
+and running Market Risk risk-weighted asset (RWA) projections for the Federal Reserve's
+Comprehensive Capital Analysis and Review (**CCAR**) stress test felt less like
+quantitative engineering and more like executing a manual checklist under four-eyes
+(dual-approval) supervision. I missed building real production software.
 
 Still, that year marked a major turning point in my stack: it was where I started using
 **Python** seriously.
 
 Up to that point, I disliked Python. Coming from `F#`, `C#`, and `C++`, untyped
-scripting Python felt like building a bridge out of wet cardboard—no compiler, no
-interfaces, no structural guarantees.
+scripting Python felt like building a bridge out of wet cardboard—lacking a compiler,
+interfaces, and structural guarantees.
 
 Then I was asked to re-implement a legacy **C++ implied volatility surface builder** in
 Python.
 
 Conventional wisdom says rewriting a numerical C++ routine in Python will tank
 throughput. When I opened the legacy C++ source code, however, I found three things: it
-ran on a single thread, it recomputed invariant quantities inside tight loops, and it
+ran on one thread, it recomputed invariant quantities inside tight loops, and it
 relied on a primitive root-finding algorithm to invert option prices.
 
-In my Python rewrite, I stripped out the redundant allocations, replaced the naive
-root-finder with **Halley's method**—using second-derivative curvature information
-(vega and vomma) for cubic convergence—and wrapped the independent surface slices in
-standard `multiprocessing`.
+In my Python rewrite, I hoisted loop-invariant calculations out of the inner loop,
+replaced the naive root-finder with **Halley's method**—using first- and
+second-derivative curvature information (vega and vomma, the first and second
+sensitivities to volatility) for cubic local convergence, guarded with bracketing
+fallback in the deep wings (far out-of-the-money strikes where derivatives flatten out
+and root-finders diverge)—and wrapped the batch of volatility slices in standard
+`multiprocessing` to sidestep the GIL across CPU cores.
 
 The Python implementation matched the native C++ throughput. That project cured my
 snobbery about interpreted languages overnight: a better numerical algorithm and basic
-parallelism in Python will beat naive, single-threaded C++ every day of the week.
+multi-core parallelism in Python can erase the lead of naive, single-threaded C++.
 
-## Act III: the Greenfield Crucible (Syberry, 2023–2024)
+## Act III: Concurrent APIs, Dagster, and Burnout (Syberry, 2023–2024)
 
 Hungry for real software engineering again, I took a gamble in late 2023 when a software
 consultancy, Syberry, reached out about a greenfield project: building the market risk
@@ -142,21 +154,22 @@ combination of consultancy pressure and a toxic client environment pushed me to 
 of burnout and nearly broke me mentally. When my one-year contract came up for renewal,
 I refused to sign the extension—having already quietly signed my next role.
 
-Technically, however, my learning curve went vertical.
+Technically, however, my learning curve went vertical:
 
-I started with small tickets, and within a few weeks I was handed ownership of the
-platform's integration layer with **SimCorp Axioma**. The existing prototype code was
-crude and completely serial. Worse, Axioma's REST API followed a synchronous
-request-response pattern where server-side risk calculations were evaluated lazily,
-meaning naive sequential calls stalled the entire pipeline.
-
-I re-architected the integration layer around concurrent execution, cutting wait times
-dramatically. Every week, I sat on technical calls with Axioma's specialists to debug
-factor-model discrepancies and file upstream bug reports, while working directly with
-the hedge fund's Chief Risk Officer (CRO) to translate cross-asset VaR, stress testing,
-and OTC product booking requirements into concrete engineering specs for our developer
-team. Alongside the API layer, I built `Dagster` pipelines ingesting and transforming
-multi-asset portfolio data into `PostgreSQL` and `DuckDB` on `AWS`.
+- **Concurrent Vendor Integration**: Within weeks I owned the integration layer with
+  **SimCorp Axioma** (a third-party portfolio risk and factor-model platform). The
+  existing prototype ran sequentially against Axioma's blocking REST API, stalling the
+  pipeline while waiting on each on-demand server-side calculation. Re-architecting the
+  client around bounded concurrent I/O cut batch wait times dramatically.
+- **Risk Modeling & Spec Translation**: Every week, I sat on technical calls with
+  Axioma's specialists to debug factor-model discrepancies and file upstream bug
+  reports, while working directly with the hedge fund's Chief Risk Officer (CRO) to
+  translate cross-asset Value at Risk (VaR), stress testing, and over-the-counter (OTC)
+  product booking requirements into concrete engineering specs.
+- **Modern Data Pipelines**: Alongside the API layer, I built `Dagster`
+  data-orchestration pipelines ingesting and transforming multi-asset portfolio data
+  into `PostgreSQL` (for operational state and serving tables) and `DuckDB` (for fast
+  analytical transforms) on `AWS`.
 
 It was a hard education in modern Python backend engineering—and it proved to me that I
 could hold my own as a pure software engineer, not just a quant who writes code.
@@ -164,8 +177,9 @@ could hold my own as a pure software engineer, not just a quant who writes code.
 ## Act IV: Risk Orchestrators and Agent Harnesses (DXC Luxoft, 2024–Present)
 
 In September 2024, I joined DXC Luxoft as a Senior Software Developer consulting for a
-G-SIB bank's Risk & Compliance division. Culturally, it was the opposite of the previous
-year: high trust, zero micromanagement, and room to do deep work.
+Global Systemically Important Bank's (G-SIB) Risk & Compliance division. Culturally, it
+was the opposite of the previous year: high trust, zero micromanagement, and room to do
+deep work.
 
 The overarching program at the bank is migrating Market Risk and Counterparty Credit
 Risk (CCR) away from a legacy vendor platform onto **Acadia's Open Source Risk Engine
@@ -179,11 +193,11 @@ benchmark.
 
 Over several months, the two of us built an internal callable-bond benchmark engine on
 top of **QuantLib** and extended the C++ `QuantLib` layer inside `ORE` (exposed to
-Python via `SWIG`) to support the exact features present in the bank's inventory—such
-as time-dependent Hull-White parameterization and call notice periods for callable and
-convertible bonds.
+Python via `SWIG`, a C++-to-Python wrapper generator) to support the exact features
+present in the bank's inventory—such as time-dependent Hull-White parameterization and
+call notice periods for callable and convertible bonds.
 
-### When a Benchmark Becomes the Production Architecture
+### Turning a Benchmark into the Production Architecture
 
 We built that benchmark cleanly enough that it didn't stay a validation tool. It grew
 into a production **Risk Orchestrator** library.
@@ -193,16 +207,32 @@ is only the starting line; what matters is computing **scenario P&L** (the delta
 base and shocked valuations) across thousands of simulated market shocks quickly and
 reliably.
 
-We designed the orchestrator around a single, engine-agnostic contract:
+We designed the orchestrator around one engine-agnostic contract:
 
 - **Uniform Inputs**: Callers supply one canonical schema for market data, portfolio
   positions, and run configurations.
-- **Bloomberg-to-Portfolio Translator**: An ingestion layer built with `Pydantic`,
-  `Polars`, and `Pandera` translates raw Bloomberg fixed-income data into our canonical
-  portfolio JSON, injecting domain assumptions and business logic on the fly.
-- **Dynamic Engine Routing**: Based on configuration and product coverage, the adapter
-  transparently routes sub-portfolios either to our custom `QuantLib` engine or into
-  `ORE` via its `SWIG` wrapper.
+- **Bloomberg-to-Portfolio Translator**: An ingestion layer separates tabular work from
+  nested contracts—`Polars` handles raw Bloomberg fixed-income transforms, `Pandera`
+  validates the DataFrame schemas, and `Pydantic` enforces the canonical portfolio JSON
+  (a natural fit for nested call schedules and git-diffable audit snapshots), applying
+  explicit, auditable override rules instead of silent defaults.
+- **Dynamic Engine Routing**: Based on configuration and product coverage, a thin typed
+  adapter isolates the untyped `SWIG` bindings and routes bespoke or newly extended
+  instruments to our custom `QuantLib` engine while standard positions run through
+  `ORE`, guarded by reconciliation checks on base net present value (NPV) and scenario
+  P&L.
+
+```{mermaid}
+%%| fig-width: 6.5
+flowchart LR
+    B["Bloomberg Raw Data"] --> T["Translator<br/>Polars · Pandera · Pydantic"]
+    T --> C["Canonical Portfolio JSON"]
+    C --> R{"Engine Router"}
+    R --> QL["Custom QuantLib"]
+    R --> ORE["ORE (SWIG)"]
+    QL --> REC["Reconciliation &<br/>Scenario P&L"]
+    ORE --> REC
+```
 
 ### Solving the Quant-to-Production Gap with an Agent Harness
 
@@ -213,31 +243,40 @@ library.
 If you have ever led a hybrid team of quants and software engineers, you know the
 classic friction: quants know the stochastic calculus and bond conventions inside out,
 but they don't always write production-grade Python. And this year, our team shifted
-heavily toward **AI-agent-assisted development** (building a cross-tool harness
-bridging `Devin` and `Codex`).
+heavily toward **AI-agent-assisted development** (using shared repo instructions,
+skills, and CI gates across `Devin` and `Codex`).
 
 Give a coding agent—or a busy quant using one—a permissive Python repository, and you
 will drown in `Any` types, untyped dictionaries, and subtle regressions during code
 review.
 
 To keep review quality high without becoming a human linter, I built a deterministic
-**agent harness** around our codebase:
+**agent harness**—the rules, context docs, and automated checks wrapping a coding
+agent—around our codebase:
 
 - **Tight Context & Skills**: A concise `AGENTS.md`, domain skills, and specialized
   subagents so agents understand our valuation contracts before touching code.
 - **Deterministic Gates & Bespoke Linting**: Fast static checks, a custom
-  project-specific linter enforcing our domain invariants, and strict documentation
-  standards powered by `Zensical`.
+  project-specific linter enforcing our domain invariants, golden base-NPV and
+  scenario-P&L regression checks, and strict documentation builds powered by
+  `Zensical`.
 
-Remember how I hated Python in 2022 because it lacked the compile-time safety of `F#`,
-`C#`, and `C++`? It turns out I didn't hate Python. I just hated Python without a
-compiler's guardrails.
+> Remember how I hated Python in 2022 because it lacked the compile-time safety of `F#`,
+> `C#`, and `C++`? **It turns out I didn't hate Python. I just hated Python without a
+> compiler's guardrails.**
 
 That realization is what led me to open-source
 **[zenith](https://github.com/bwrob/zenith)** (`uvx zenith-template`)—an opinionated
-template for Python 3.12+ projects that wires up sub-2-second Rust-native quality gates
-(`uv`, `Ruff`, `Pyrefly`, `Tach`, `complexipy`, `rumdl`, `Zensical`), 100% test
-coverage, and a ready-made AI agent harness out of the box.
+template for Python 3.12+ projects built on `uv` that wires up sub-2-second Rust-native
+static gates (`Ruff` for linting, `Pyrefly` for typing, `Tach` for module boundaries,
+`complexipy` for complexity, `rumdl` for Markdown), `Zensical` docs, high-coverage test
+baselines, and a ready-made AI agent harness out of the box.
+
+::: {.callout-tip}
+If you're a student or early-career developer reading that list, don't adopt all seven
+tools at once. Start with `uv`, `Ruff`, and a type checker (`Pyrefly` or `mypy`)—those
+three give you 80% of the safety for 20% of the setup.
+:::
 
 ## Epilogue: Back at the Blackboard
 
