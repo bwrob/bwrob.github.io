@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "rich>=14.0.0,<15",
+# ]
+# ///
 """A collection of functions to calculate Fibonacci numbers."""
 
 from functools import cache

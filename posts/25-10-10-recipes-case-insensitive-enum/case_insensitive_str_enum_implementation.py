@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Case-insensitive string enum implementation.
 
 This module provides a `CaseInsensitiveStrEnum` class that extends the standard

@@ -1,3 +1,10 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "pydantic>=2.11.7,<3",
+#     "rich>=14.0.0,<15",
+# ]
+# ///
 # ruff: noqa: ANN401
 # pyright: reportAny=false, reportExplicitAny=false
 """Tree walker for Pydantic models.

@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-27">
+<meta name="description" content="Practical Pydantic patterns for validating, normalizing, and serializing a nested portfolio of equity option instruments.">
+
+<title>Pydantic Patterns for an Options Portfolio – bwrob.dev</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<link href="../../branding/favicon.webp" rel="icon">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-81e3b423a0166449f254f820838926fa.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-3bf8146076d9129865c47bffd1bcab3e.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-2218bfb288f9780fe3a40c0cc63cae08.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-a13b31870240d47811357c5e8c0b6e1b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<script src="../../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
+
+
+<link rel="stylesheet" href="../../css/palette.css">
+<link rel="stylesheet" href="../../css/styles.css">
+<meta property="og:title" content="bwrob.dev">
+<meta property="og:description" content="bwrob personal and professional blog">
+<meta property="og:image" content="https://bwrob.dev/posts/26-12-27-pydantic-patterns/cover.webp">
+<meta property="og:site_name" content="bwrob.dev">
+<meta name="twitter:title" content="bwrob.dev">
+<meta name="twitter:description" content="bwrob personal and professional blog">
+<meta name="twitter:image" content="https://bwrob.dev/posts/26-12-27-pydantic-patterns/cover.webp">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-dark"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = true;
+    const darkModeDefault = authorPrefersDark;
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../branding/logo_full.webp" alt="" class="navbar-logo light-content">
+    <img src="../../branding/logo_full.webp" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">bwrob.dev</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> <i class="bi bi-cpu" role="img">
+</i> 
+<span class="menu-text">posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../resume/index.html"> <i class="bi bi-file-earmark-text" role="img">
+</i> 
+<span class="menu-text">resume</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../teaching/index.html"> <i class="bi bi-tablet-landscape" role="img">
+</i> 
+<span class="menu-text">teaching</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../hobbies/index.html"> <i class="bi bi-controller" role="img">
+</i> 
+<span class="menu-text">hobbies</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../quant-jobs-watch/"> <i class="bi bi-briefcase" role="img">
+</i> 
+<span class="menu-text">quant jobs</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-tools" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+      <i class="bi bi-boxes" role="img">
+</i> 
+ <span class="menu-text">tools</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="nav-menu-tools">    
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/zenith/"><i class="bi bi-terminal" role="img">
+</i> 
+ <span class="dropdown-text">zenith</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/sus-inspector/"><i class="bi bi-search" role="img">
+</i> 
+ <span class="dropdown-text">sus-inspector</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="https://bwrob.github.io/debug-dojo/"><i class="bi bi-bug" role="img">
+</i> 
+ <span class="dropdown-text">debug-dojo</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/bartoszmwroblewski/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/bwrob/"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="../../index.xml"> <i class="bi bi-rss" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Pydantic Patterns for an Options Portfolio</h1>
+                  <div>
+        <div class="description">
+          Practical Pydantic patterns for validating, normalizing, and serializing a nested portfolio of equity option instruments.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">Python Recipes</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 27, 2026</p>
+      </div>
+    </div>
+    
+      <div>
+      <div class="quarto-title-meta-heading">Modified</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date-modified">December 27, 2026</p>
+      </div>
+    </div>
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#dataclasses-vs.-runtime-validation" id="toc-dataclasses-vs.-runtime-validation" class="nav-link active" data-scroll-target="#dataclasses-vs.-runtime-validation">Dataclasses vs.&nbsp;Runtime Validation</a></li>
+  <li><a href="#strict-defaults-in-a-shared-base-model" id="toc-strict-defaults-in-a-shared-base-model" class="nav-link" data-scroll-target="#strict-defaults-in-a-shared-base-model">Strict Defaults in a Shared Base Model</a></li>
+  <li><a href="#discriminated-unions-over-nullable-fields" id="toc-discriminated-unions-over-nullable-fields" class="nav-link" data-scroll-target="#discriminated-unions-over-nullable-fields">Discriminated Unions Over Nullable Fields</a></li>
+  <li><a href="#reusable-field-constraints-with-annotated" id="toc-reusable-field-constraints-with-annotated" class="nav-link" data-scroll-target="#reusable-field-constraints-with-annotated">Reusable Field Constraints with Annotated</a></li>
+  <li><a href="#specializing-variants-with-generic-base-models" id="toc-specializing-variants-with-generic-base-models" class="nav-link" data-scroll-target="#specializing-variants-with-generic-base-models">Specializing Variants with Generic Base Models</a></li>
+  <li><a href="#wire-normalization-and-cross-field-validators" id="toc-wire-normalization-and-cross-field-validators" class="nav-link" data-scroll-target="#wire-normalization-and-cross-field-validators">Wire Normalization and Cross-Field Validators</a></li>
+  <li><a href="#serializing-derived-properties-as-computed-fields" id="toc-serializing-derived-properties-as-computed-fields" class="nav-link" data-scroll-target="#serializing-derived-properties-as-computed-fields">Serializing Derived Properties as Computed Fields</a></li>
+  <li><a href="#parsing-and-serializing-the-full-portfolio" id="toc-parsing-and-serializing-the-full-portfolio" class="nav-link" data-scroll-target="#parsing-and-serializing-the-full-portfolio">Parsing and Serializing the Full Portfolio</a></li>
+  <li><a href="#when-to-reach-for-polars-instead" id="toc-when-to-reach-for-polars-instead" class="nav-link" data-scroll-target="#when-to-reach-for-polars-instead">When to Reach for Polars Instead</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+
+
+
+
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="cover.webp" class="nolightbox img-fluid figure-img" style="width:98.0%"></p>
+<figcaption>Schema gateway routing options into European, American, and Bermudan cards</figcaption>
+</figure>
+</div>
+<p>Institutional <strong>risk engines</strong> sit behind trading desks and portfolio managers: you send them a book of positions plus market data over an HTTP/REST API, and they return valuations, Greeks, Value-at-Risk, and stress P&amp;L. Platforms like Axioma Risk handle everything from plain cash equities to bespoke over-the-counter (OTC) derivatives— privately negotiated contracts whose payoffs and exercise schedules do not fit standard exchange templates.</p>
+<p>That flexibility creates a familiar integration trade-off. Thin Python wrappers like <a href="https://github.com/Qontigo/axioma-py"><code>axioma-py</code></a> keep a huge REST surface easy to maintain, so endpoints such as <code>BulkAPI</code>, <code>PortfoliosAPI</code>, and <code>EntitiesAPI</code> naturally pass <code>dict</code> payloads and return <code>.json()</code> responses (routing generic paths like <code>/entities/{typeName1}/{typeName2}</code>). In day-to-day scripts booking OTC derivatives, though, untyped dicts mean no autocomplete and no client-side checks—a misspelled nested <code>camelCase</code> key shows up only as an HTTP 400, so I kept the instance’s Swagger UI open on my second monitor.</p>
+<p>Later I ended up on the other side of the counter, designing the public API for an internal risk engine that priced hundreds of thousands of bonds and derivatives. I wanted callers to get autocomplete, local validation, and clear error messages without constantly checking docs. When payloads are flat and uniform, a Polars <code>DataFrame</code> is hard to beat, but a mixed derivatives book refuses to sit in neat rows and columns.</p>
+<p>To see how Pydantic keeps ragged trees strict and self-documenting, we will build an equity options <code>Portfolio</code> step by step—routing European expiries, American windows, and multi-leg OTC Bermudan schedules through two levels of discriminated unions:</p>
+<div class="cell" data-fig-width="6.5" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    P["Portfolio&lt;br/&gt;(instruments: tuple[Instrument, ...])"]
+    EO["EuropeanOption"]
+    AO["AmericanOption"]
+    BO["BermudanOption&lt;br/&gt;(exercise: tuple[Exercise, ...])"]
+    EE["EuropeanExercise&lt;br/&gt;(strike, expiry)"]
+    AE["AmericanExercise&lt;br/&gt;(strike, window_start, window_end)"]
+
+    P --&gt;|"instrument_type = 'european_option'"| EO
+    P --&gt;|"instrument_type = 'american_option'"| AO
+    P --&gt;|"instrument_type = 'bermudan_option'"| BO
+    EO --&gt; EE
+    AO --&gt; AE
+    BO --&gt;|"exercise_type = 'european'"| EE
+    BO --&gt;|"exercise_type = 'american'"| AE
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Prerequisites</strong>: Python 3.12+ and <a href="https://docs.astral.sh/uv/"><code>uv</code></a>—dependencies are declared in <a href="pydantic_options_portfolio.py"><code>pydantic_options_portfolio.py</code></a>. Each section below shows only the new code; all live examples run against that module.</p>
+</div>
+</div>
+</div>
+<section id="dataclasses-vs.-runtime-validation" class="level2">
+<h2 class="anchored" data-anchor-id="dataclasses-vs.-runtime-validation">Dataclasses vs.&nbsp;Runtime Validation</h2>
+<p>Syntactically, a Pydantic model looks like a standard Python <code>@dataclass</code> with runtime validation attached. You declare fields using type annotations, and the class wires up initialization, representation, and equality without boilerplate.</p>
+<p>The difference is what happens at runtime. In the <code>OptionData</code> dataclass from <a href="../../teaching/2025-python-academy/25-12-04-python-academy-class-anatomy/#modern-python-data-classes">Class Mechanics &amp; Anatomy</a>, type hints are passive notes for your editor and static type checker—Python itself never enforces them:</p>
+<div id="dataclass-vs-pydantic" class="cell" data-execution_count="2">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1"><a href="#annotated-cell-1-1" aria-label="1"></a><span class="im">import</span> datetime <span class="im">as</span> dt</span>
+<span id="annotated-cell-1-2"><a href="#annotated-cell-1-2" aria-label="2"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
+<span id="annotated-cell-1-3"><a href="#annotated-cell-1-3" aria-label="3"></a></span>
+<span id="annotated-cell-1-4"><a href="#annotated-cell-1-4" aria-label="4"></a><span class="im">from</span> pydantic <span class="im">import</span> BaseModel, PositiveFloat, ValidationError</span>
+<span id="annotated-cell-1-5"><a href="#annotated-cell-1-5" aria-label="5"></a></span>
+<span id="annotated-cell-1-6"><a href="#annotated-cell-1-6" aria-label="6"></a></span>
+<span id="annotated-cell-1-7"><a href="#annotated-cell-1-7" aria-label="7"></a><span class="at">@dataclass</span></span>
+<span id="annotated-cell-1-8"><a href="#annotated-cell-1-8" aria-label="8"></a><span class="kw">class</span> OptionData:</span>
+<span id="annotated-cell-1-9"><a href="#annotated-cell-1-9" aria-label="9"></a>    strike: <span class="bu">float</span></span>
+<span id="annotated-cell-1-10"><a href="#annotated-cell-1-10" aria-label="10"></a>    expiry: dt.date</span>
+<span id="annotated-cell-1-11"><a href="#annotated-cell-1-11" aria-label="11"></a></span>
+<span id="annotated-cell-1-12"><a href="#annotated-cell-1-12" aria-label="12"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-13" class="code-annotation-target"><a href="#annotated-cell-1-13" aria-label="13"></a>bad_dataclass <span class="op">=</span> OptionData(strike<span class="op">=-</span><span class="fl">100.0</span>, expiry<span class="op">=</span><span class="st">"not-a-date"</span>)</span>
+<span id="annotated-cell-1-14"><a href="#annotated-cell-1-14" aria-label="14"></a><span class="bu">print</span>(<span class="ss">f"Dataclass accepted invalid state: </span><span class="sc">{</span>bad_dataclass<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="annotated-cell-1-15"><a href="#annotated-cell-1-15" aria-label="15"></a></span>
+<span id="annotated-cell-1-16"><a href="#annotated-cell-1-16" aria-label="16"></a></span>
+<span id="annotated-cell-1-17"><a href="#annotated-cell-1-17" aria-label="17"></a><span class="kw">class</span> OptionModel(BaseModel):</span>
+<span id="annotated-cell-1-18"><a href="#annotated-cell-1-18" aria-label="18"></a>    strike: PositiveFloat</span>
+<span id="annotated-cell-1-19"><a href="#annotated-cell-1-19" aria-label="19"></a>    expiry: dt.date</span>
+<span id="annotated-cell-1-20"><a href="#annotated-cell-1-20" aria-label="20"></a></span>
+<span id="annotated-cell-1-21"><a href="#annotated-cell-1-21" aria-label="21"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-1-22" class="code-annotation-target"><a href="#annotated-cell-1-22" aria-label="22"></a>valid_option <span class="op">=</span> OptionModel(strike<span class="op">=</span><span class="fl">150.0</span>, expiry<span class="op">=</span><span class="st">"2027-06-18"</span>)</span>
+<span id="annotated-cell-1-23"><a href="#annotated-cell-1-23" aria-label="23"></a><span class="bu">print</span>(<span class="ss">f"Parsed Pydantic model: </span><span class="sc">{</span>valid_option<span class="sc">!r}</span><span class="ss">"</span>)</span>
+<span id="annotated-cell-1-24"><a href="#annotated-cell-1-24" aria-label="24"></a></span>
+<span id="annotated-cell-1-25"><a href="#annotated-cell-1-25" aria-label="25"></a><span class="cf">try</span>:</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-1-26" class="code-annotation-target"><a href="#annotated-cell-1-26" aria-label="26"></a>    OptionModel(strike<span class="op">=-</span><span class="fl">100.0</span>, expiry<span class="op">=</span><span class="st">"not-a-date"</span>)</span>
+<span id="annotated-cell-1-27"><a href="#annotated-cell-1-27" aria-label="27"></a><span class="cf">except</span> ValidationError <span class="im">as</span> exc:</span>
+<span id="annotated-cell-1-28"><a href="#annotated-cell-1-28" aria-label="28"></a>    <span class="bu">print</span>(exc)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-annotation">
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-1" data-code-lines="13" data-code-annotation="1"><code>@dataclass</code> stores <code>-100.0</code> and <code>"not-a-date"</code> verbatim without raising an error, pushing the failure downstream into pricing or serialization code.</span>
+</dd>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-1" data-code-lines="22" data-code-annotation="2"><code>BaseModel</code> parses compatible wire formats—converting the ISO string <code>"2027-06-18"</code> into a native <code>datetime.date</code>—while checking <code>PositiveFloat</code>.</span>
+</dd>
+<dt data-target-cell="annotated-cell-1" data-target-annotation="3">3</dt>
+<dd>
+<span data-code-cell="annotated-cell-1" data-code-lines="26" data-code-annotation="3">Invalid inputs fail at the boundary with a structured <code>ValidationError</code> listing every offending field in one pass.</span>
+</dd>
+</dl>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Dataclass accepted invalid state: OptionData(strike=-100.0, expiry='not-a-date')
+Parsed Pydantic model: OptionModel(strike=150.0, expiry=datetime.date(2027, 6, 18))
+2 validation errors for OptionModel
+strike
+  Input should be greater than 0 [type=greater_than, input_value=-100.0, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.14/v/greater_than
+expiry
+  Input should be a valid date or datetime, invalid character in year [type=date_from_datetime_parsing, input_value='not-a-date', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/date_from_datetime_parsing</code></pre>
+</div>
+</div>
+</section>
+<section id="strict-defaults-in-a-shared-base-model" class="level2">
+<h2 class="anchored" data-anchor-id="strict-defaults-in-a-shared-base-model">Strict Defaults in a Shared Base Model</h2>
+<p>Inheriting directly from <code>BaseModel</code> across a domain codebase leaves too many doors open. Out of the box, Pydantic models are mutable, ignore unexpected payload keys, accept empty strings, and allow <code>NaN</code> or <code>inf</code> inside <code>float</code> fields.</p>
+<p>A better habit is defining one project-wide <code>Model</code> base class that locks down strict defaults once:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-2"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-2-1"><a href="#annotated-cell-2-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> BaseModel, ConfigDict</span>
+<span id="annotated-cell-2-2"><a href="#annotated-cell-2-2" aria-label="2"></a></span>
+<span id="annotated-cell-2-3"><a href="#annotated-cell-2-3" aria-label="3"></a></span>
+<span id="annotated-cell-2-4"><a href="#annotated-cell-2-4" aria-label="4"></a><span class="kw">class</span> Model(BaseModel):</span>
+<span id="annotated-cell-2-5"><a href="#annotated-cell-2-5" aria-label="5"></a>    <span class="co">"""Base Pydantic model with strict shared validation defaults."""</span></span>
+<span id="annotated-cell-2-6"><a href="#annotated-cell-2-6" aria-label="6"></a></span>
+<span id="annotated-cell-2-7"><a href="#annotated-cell-2-7" aria-label="7"></a>    model_config <span class="op">=</span> ConfigDict(</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-2-8" class="code-annotation-target"><a href="#annotated-cell-2-8" aria-label="8"></a>        frozen<span class="op">=</span><span class="va">True</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-2-9" class="code-annotation-target"><a href="#annotated-cell-2-9" aria-label="9"></a>        str_strip_whitespace<span class="op">=</span><span class="va">True</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-2-10" class="code-annotation-target"><a href="#annotated-cell-2-10" aria-label="10"></a>        str_min_length<span class="op">=</span><span class="dv">1</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="4" onclick="event.preventDefault();">4</a><span id="annotated-cell-2-11" class="code-annotation-target"><a href="#annotated-cell-2-11" aria-label="11"></a>        extra<span class="op">=</span><span class="st">"forbid"</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="5" onclick="event.preventDefault();">5</a><span id="annotated-cell-2-12" class="code-annotation-target"><a href="#annotated-cell-2-12" aria-label="12"></a>        allow_inf_nan<span class="op">=</span><span class="va">False</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-2" data-target-annotation="6" onclick="event.preventDefault();">6</a><span id="annotated-cell-2-13" class="code-annotation-target"><a href="#annotated-cell-2-13" aria-label="13"></a>        use_attribute_docstrings<span class="op">=</span><span class="va">True</span>,</span>
+<span id="annotated-cell-2-14"><a href="#annotated-cell-2-14" aria-label="14"></a>    )</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-2" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="8" data-code-annotation="1">Freezes instances after construction so callers cannot mutate an attribute and bypass validators.</span>
+</dd>
+<dt data-target-cell="annotated-cell-2" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="9" data-code-annotation="2">Strips leading and trailing whitespace before length or pattern checks run, turning <code>"   "</code> into <code>""</code>.</span>
+</dd>
+<dt data-target-cell="annotated-cell-2" data-target-annotation="3">3</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="10" data-code-annotation="3">Rejects empty strings globally; blank strings in financial payloads almost always signal missing upstream data, and the rare model that allows them can opt out locally.</span>
+</dd>
+<dt data-target-cell="annotated-cell-2" data-target-annotation="4">4</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="11" data-code-annotation="4">Fails fast on unmapped input keys—catching misspelled field names like <code>stirke</code> instead of silently dropping them.</span>
+</dd>
+<dt data-target-cell="annotated-cell-2" data-target-annotation="5">5</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="12" data-code-annotation="5">Rejects <code>float("nan")</code> and <code>float("inf")</code>, which break JSON compliance and poison downstream risk aggregations (<code>PositiveFloat</code> otherwise accepts <code>inf</code>).</span>
+</dd>
+<dt data-target-cell="annotated-cell-2" data-target-annotation="6">6</dt>
+<dd>
+<span data-code-cell="annotated-cell-2" data-code-lines="13" data-code-annotation="6">Pulls PEP 257 attribute docstrings straight into each field’s JSON Schema <code>description</code>, keeping code comments and OpenAPI docs in sync.</span>
+</dd>
+</dl>
+<p>Notice we leave <code>strict=False</code> (Pydantic’s default) at the wire boundary so ISO date strings parse into <code>dt.date</code> objects. Because of lax mode, Pydantic also coerces <code>True</code> to <code>1</code>/<code>1.0</code> and <code>"150.0"</code> to <code>150.0</code> on <code>PositiveInt</code>/<code>PositiveFloat</code>. Use <code>StrictInt</code> or <code>StrictFloat</code> on fields where you must reject booleans and numeric strings outright.</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Bridging camelCase Wire Payloads
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Most Java and .NET risk engines exchange <code>camelCase</code> JSON (<code>underlyingAmount</code>), while Python code expects <code>snake_case</code> (<code>underlying_amount</code>). Adding <code>alias_generator</code> and <code>validate_by_name=True</code> on a subclass merges with <code>Model</code>’s <code>model_config</code> (keeping <code>frozen=True</code> and <code>extra="forbid"</code>), accepts both naming styles on input, and serializes back to <code>camelCase</code> on request:</p>
+<div id="camel-case-alias-demo" class="cell" data-execution_count="3">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> ConfigDict, PositiveInt</span>
+<span id="cb2-2"><a href="#cb2-2" aria-label="2"></a><span class="im">from</span> pydantic.alias_generators <span class="im">import</span> to_camel</span>
+<span id="cb2-3"><a href="#cb2-3" aria-label="3"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-label="4"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-label="5"></a><span class="kw">class</span> WireModel(Model):</span>
+<span id="cb2-6"><a href="#cb2-6" aria-label="6"></a>    model_config <span class="op">=</span> ConfigDict(</span>
+<span id="cb2-7"><a href="#cb2-7" aria-label="7"></a>        alias_generator<span class="op">=</span>to_camel,</span>
+<span id="cb2-8"><a href="#cb2-8" aria-label="8"></a>        validate_by_name<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb2-9"><a href="#cb2-9" aria-label="9"></a>    )</span>
+<span id="cb2-10"><a href="#cb2-10" aria-label="10"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-label="11"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-label="12"></a><span class="kw">class</span> TradeTicket(WireModel):</span>
+<span id="cb2-13"><a href="#cb2-13" aria-label="13"></a>    underlying_amount: PositiveInt</span>
+<span id="cb2-14"><a href="#cb2-14" aria-label="14"></a></span>
+<span id="cb2-15"><a href="#cb2-15" aria-label="15"></a></span>
+<span id="cb2-16"><a href="#cb2-16" aria-label="16"></a>from_wire <span class="op">=</span> TradeTicket.model_validate({<span class="st">"underlyingAmount"</span>: <span class="dv">100</span>})</span>
+<span id="cb2-17"><a href="#cb2-17" aria-label="17"></a>from_python <span class="op">=</span> TradeTicket(underlying_amount<span class="op">=</span><span class="dv">100</span>)</span>
+<span id="cb2-18"><a href="#cb2-18" aria-label="18"></a><span class="bu">print</span>(from_wire <span class="op">==</span> from_python, from_wire.model_dump_json(by_alias<span class="op">=</span><span class="va">True</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>True {"underlyingAmount":100}</code></pre>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="discriminated-unions-over-nullable-fields" class="level2">
+<h2 class="anchored" data-anchor-id="discriminated-unions-over-nullable-fields">Discriminated Unions Over Nullable Fields</h2>
+<p>Options differ first in <em>when</em> the holder can exercise them. A European contract locks exercise to one expiry date, while an American contract opens a continuous window between two dates.</p>
+<p>Instead of cramming <code>expiry</code>, <code>window_start</code>, and <code>window_end</code> onto one class full of nullable <code>date | None</code> fields, model each style explicitly and join them in a <strong>discriminated union</strong>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="im">from</span> enum <span class="im">import</span> StrEnum, auto</span>
+<span id="annotated-cell-3-2"><a href="#annotated-cell-3-2" aria-label="2"></a><span class="im">from</span> typing <span class="im">import</span> Annotated, Literal</span>
+<span id="annotated-cell-3-3"><a href="#annotated-cell-3-3" aria-label="3"></a></span>
+<span id="annotated-cell-3-4"><a href="#annotated-cell-3-4" aria-label="4"></a><span class="im">from</span> pydantic <span class="im">import</span> Field</span>
+<span id="annotated-cell-3-5"><a href="#annotated-cell-3-5" aria-label="5"></a></span>
+<span id="annotated-cell-3-6"><a href="#annotated-cell-3-6" aria-label="6"></a></span>
+<span id="annotated-cell-3-7"><a href="#annotated-cell-3-7" aria-label="7"></a><span class="kw">class</span> ExerciseType(StrEnum):</span>
+<span id="annotated-cell-3-8"><a href="#annotated-cell-3-8" aria-label="8"></a>    <span class="co">"""Supported option exercise styles."""</span></span>
+<span id="annotated-cell-3-9"><a href="#annotated-cell-3-9" aria-label="9"></a></span>
+<span id="annotated-cell-3-10"><a href="#annotated-cell-3-10" aria-label="10"></a>    european <span class="op">=</span> auto()</span>
+<span id="annotated-cell-3-11"><a href="#annotated-cell-3-11" aria-label="11"></a>    american <span class="op">=</span> auto()</span>
+<span id="annotated-cell-3-12"><a href="#annotated-cell-3-12" aria-label="12"></a></span>
+<span id="annotated-cell-3-13"><a href="#annotated-cell-3-13" aria-label="13"></a></span>
+<span id="annotated-cell-3-14"><a href="#annotated-cell-3-14" aria-label="14"></a><span class="kw">class</span> EuropeanExercise(Model):</span>
+<span id="annotated-cell-3-15"><a href="#annotated-cell-3-15" aria-label="15"></a>    <span class="co">"""European exercise terms: exercisable only on `expiry` at `strike`."""</span></span>
+<span id="annotated-cell-3-16"><a href="#annotated-cell-3-16" aria-label="16"></a></span>
+<span id="annotated-cell-3-17"><a href="#annotated-cell-3-17" aria-label="17"></a>    exercise_type: Literal[ExerciseType.european] <span class="op">=</span> (</span>
+<span id="annotated-cell-3-18"><a href="#annotated-cell-3-18" aria-label="18"></a>        ExerciseType.european</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-3-19" class="code-annotation-target"><a href="#annotated-cell-3-19" aria-label="19"></a>    )</span>
+<span id="annotated-cell-3-20"><a href="#annotated-cell-3-20" aria-label="20"></a>    <span class="co">"""Exercise style discriminator."""</span></span>
+<span id="annotated-cell-3-21"><a href="#annotated-cell-3-21" aria-label="21"></a>    strike: PositiveFloat</span>
+<span id="annotated-cell-3-22"><a href="#annotated-cell-3-22" aria-label="22"></a>    <span class="co">"""Strike price in the option's currency."""</span></span>
+<span id="annotated-cell-3-23"><a href="#annotated-cell-3-23" aria-label="23"></a>    expiry: MarketDate</span>
+<span id="annotated-cell-3-24"><a href="#annotated-cell-3-24" aria-label="24"></a>    <span class="co">"""Single date on which the option may be exercised."""</span></span>
+<span id="annotated-cell-3-25"><a href="#annotated-cell-3-25" aria-label="25"></a></span>
+<span id="annotated-cell-3-26"><a href="#annotated-cell-3-26" aria-label="26"></a></span>
+<span id="annotated-cell-3-27"><a href="#annotated-cell-3-27" aria-label="27"></a><span class="kw">class</span> AmericanExercise(Model):</span>
+<span id="annotated-cell-3-28"><a href="#annotated-cell-3-28" aria-label="28"></a>    <span class="co">"""American exercise terms: exercisable on any date in the window."""</span></span>
+<span id="annotated-cell-3-29"><a href="#annotated-cell-3-29" aria-label="29"></a></span>
+<span id="annotated-cell-3-30"><a href="#annotated-cell-3-30" aria-label="30"></a>    exercise_type: Literal[ExerciseType.american] <span class="op">=</span> ExerciseType.american</span>
+<span id="annotated-cell-3-31"><a href="#annotated-cell-3-31" aria-label="31"></a>    <span class="co">"""Exercise style discriminator."""</span></span>
+<span id="annotated-cell-3-32"><a href="#annotated-cell-3-32" aria-label="32"></a>    strike: PositiveFloat</span>
+<span id="annotated-cell-3-33"><a href="#annotated-cell-3-33" aria-label="33"></a>    <span class="co">"""Strike price in the option's currency."""</span></span>
+<span id="annotated-cell-3-34"><a href="#annotated-cell-3-34" aria-label="34"></a>    window_start: MarketDate</span>
+<span id="annotated-cell-3-35"><a href="#annotated-cell-3-35" aria-label="35"></a>    <span class="co">"""First permitted exercise date (inclusive)."""</span></span>
+<span id="annotated-cell-3-36"><a href="#annotated-cell-3-36" aria-label="36"></a>    window_end: MarketDate</span>
+<span id="annotated-cell-3-37"><a href="#annotated-cell-3-37" aria-label="37"></a>    <span class="co">"""Last permitted exercise date (inclusive)."""</span></span>
+<span id="annotated-cell-3-38"><a href="#annotated-cell-3-38" aria-label="38"></a></span>
+<span id="annotated-cell-3-39"><a href="#annotated-cell-3-39" aria-label="39"></a></span>
+<span id="annotated-cell-3-40"><a href="#annotated-cell-3-40" aria-label="40"></a><span class="bu">type</span> Exercise <span class="op">=</span> Annotated[</span>
+<span id="annotated-cell-3-41"><a href="#annotated-cell-3-41" aria-label="41"></a>    EuropeanExercise <span class="op">|</span> AmericanExercise,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-3" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-3-42" class="code-annotation-target"><a href="#annotated-cell-3-42" aria-label="42"></a>    Field(discriminator<span class="op">=</span><span class="st">"exercise_type"</span>),</span>
+<span id="annotated-cell-3-43"><a href="#annotated-cell-3-43" aria-label="43"></a>]</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-3" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-3" data-code-lines="19" data-code-annotation="1"><code>StrEnum</code> with <code>auto()</code> produces lowercase strings (<code>"european"</code>, <code>"american"</code>) that match raw JSON strings directly; pinning <code>exercise_type</code> to a <code>Literal[...]</code> constant gives each variant a fixed tag in Python and JSON.</span>
+</dd>
+<dt data-target-cell="annotated-cell-3" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-3" data-code-lines="42" data-code-annotation="2">Python 3.12’s <code>type</code> statement declares a type alias, and <code>Annotated</code> attaches <code>Field(discriminator="exercise_type")</code> metadata so Pydantic dispatches straight on that tag rather than trying <code>EuropeanExercise</code> and <code>AmericanExercise</code> in order.</span>
+</dd>
+</dl>
+<p>Compared with a plain <code>EuropeanExercise | AmericanExercise</code> union, the discriminator buys three practical wins:</p>
+<ul>
+<li><strong>Faster validation</strong>: <code>pydantic-core</code> jumps straight to the matching schema via a tag lookup instead of attempting—and discarding—failed parses on every other branch.</li>
+<li><strong>Self-describing JSON</strong>: serialized payloads include <code>"exercise_type": "american"</code>, so downstream services and generated OpenAPI clients never have to guess variants by inspecting which keys happen to be present.</li>
+<li><strong>Targeted validation errors</strong>: if an American payload omits <code>window_end</code>, Pydantic reports only the missing field on <code>AmericanExercise</code> instead of noisy errors for <code>EuropeanExercise.expiry</code> as well. Because <code>Exercise</code> is a type alias rather than a <code>BaseModel</code>, wrap it in <code>TypeAdapter(Exercise)</code> to validate it directly:</li>
+</ul>
+<div id="exercise-error-demo" class="cell" data-execution_count="4">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> TypeAdapter</span>
+<span id="cb4-2"><a href="#cb4-2" aria-label="2"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-label="3"></a>exercise_adapter <span class="op">=</span> TypeAdapter(Exercise)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-label="4"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-label="5"></a><span class="cf">try</span>:</span>
+<span id="cb4-6"><a href="#cb4-6" aria-label="6"></a>    exercise_adapter.validate_python(</span>
+<span id="cb4-7"><a href="#cb4-7" aria-label="7"></a>        {</span>
+<span id="cb4-8"><a href="#cb4-8" aria-label="8"></a>            <span class="st">"exercise_type"</span>: <span class="st">"american"</span>,</span>
+<span id="cb4-9"><a href="#cb4-9" aria-label="9"></a>            <span class="st">"strike"</span>: <span class="fl">105.0</span>,</span>
+<span id="cb4-10"><a href="#cb4-10" aria-label="10"></a>            <span class="st">"window_start"</span>: <span class="st">"2027-01-15"</span>,</span>
+<span id="cb4-11"><a href="#cb4-11" aria-label="11"></a>        }</span>
+<span id="cb4-12"><a href="#cb4-12" aria-label="12"></a>    )</span>
+<span id="cb4-13"><a href="#cb4-13" aria-label="13"></a><span class="cf">except</span> ValidationError <span class="im">as</span> exc:</span>
+<span id="cb4-14"><a href="#cb4-14" aria-label="14"></a>    <span class="bu">print</span>(exc)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>1 validation error for tagged-union[EuropeanExercise,function-after[validate_window(), AmericanExercise]]
+american.window_end
+  Field required [type=missing, input_value={'exercise_type': 'americ...ow_start': '2027-01-15'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing</code></pre>
+</div>
+</div>
+</section>
+<section id="reusable-field-constraints-with-annotated" class="level2">
+<h2 class="anchored" data-anchor-id="reusable-field-constraints-with-annotated">Reusable Field Constraints with Annotated</h2>
+<p>Before splitting instruments by exercise style, notice how much every equity option shares: a payoff direction (<code>call</code> or <code>put</code>), a contract identifier, a settlement currency, an underlying equity identifier, a share multiplier, and the underlying’s quoting currency.</p>
+<p>Notice too that <code>instrument_identifier</code> and <code>underlying_identifier</code> obey the same identifier rules. Rather than duplicating <code>Field(pattern=...)</code> on every identifier attribute across the codebase, package the constraint once using <code>typing.Annotated</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-5"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-5-1"><a href="#annotated-cell-5-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> PositiveInt</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-5" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-5-2" class="code-annotation-target"><a href="#annotated-cell-5-2" aria-label="2"></a><span class="im">from</span> pydantic_extra_types.currency_code <span class="im">import</span> Currency</span>
+<span id="annotated-cell-5-3"><a href="#annotated-cell-5-3" aria-label="3"></a></span>
+<span id="annotated-cell-5-4"><a href="#annotated-cell-5-4" aria-label="4"></a></span>
+<span id="annotated-cell-5-5"><a href="#annotated-cell-5-5" aria-label="5"></a><span class="kw">class</span> OptionRight(StrEnum):</span>
+<span id="annotated-cell-5-6"><a href="#annotated-cell-5-6" aria-label="6"></a>    <span class="co">"""Option payoff direction."""</span></span>
+<span id="annotated-cell-5-7"><a href="#annotated-cell-5-7" aria-label="7"></a></span>
+<span id="annotated-cell-5-8"><a href="#annotated-cell-5-8" aria-label="8"></a>    call <span class="op">=</span> auto()</span>
+<span id="annotated-cell-5-9"><a href="#annotated-cell-5-9" aria-label="9"></a>    put <span class="op">=</span> auto()</span>
+<span id="annotated-cell-5-10"><a href="#annotated-cell-5-10" aria-label="10"></a></span>
+<span id="annotated-cell-5-11"><a href="#annotated-cell-5-11" aria-label="11"></a></span>
+<span id="annotated-cell-5-12"><a href="#annotated-cell-5-12" aria-label="12"></a><span class="bu">type</span> SecurityId <span class="op">=</span> Annotated[</span>
+<span id="annotated-cell-5-13"><a href="#annotated-cell-5-13" aria-label="13"></a>    <span class="bu">str</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-5" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-5-14" class="code-annotation-target"><a href="#annotated-cell-5-14" aria-label="14"></a>    Field(pattern<span class="op">=</span><span class="vs">r"</span><span class="dv">^</span><span class="pp">[A-Za-z0-9._-]</span><span class="op">+</span><span class="dv">$</span><span class="vs">"</span>),</span>
+<span id="annotated-cell-5-15"><a href="#annotated-cell-5-15" aria-label="15"></a>]</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-5" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-5" data-code-lines="14" data-code-annotation="1"><code>SecurityId</code> centralizes the character-set rule for security identifiers so every ID field validates uniformly; when an exchange symbol format changes, one alias updates the whole schema.</span>
+</dd>
+<dt data-target-cell="annotated-cell-5" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-5" data-code-lines="2" data-code-annotation="2"><code>Currency</code> from <code>pydantic-extra-types</code> validates ISO 4217 three-letter currency codes (<code>"USD"</code>, <code>"EUR"</code>) without maintaining a custom enum.</span>
+</dd>
+</dl>
+</section>
+<section id="specializing-variants-with-generic-base-models" class="level2">
+<h2 class="anchored" data-anchor-id="specializing-variants-with-generic-base-models">Specializing Variants with Generic Base Models</h2>
+<p>Now consider how concrete options differ across a portfolio:</p>
+<ul>
+<li>A <code>EuropeanOption</code> wraps one <code>EuropeanExercise</code>.</li>
+<li>An <code>AmericanOption</code> wraps one <code>AmericanExercise</code>.</li>
+<li>An OTC <code>BermudanOption</code> contains a <em>schedule</em> of discrete exercise dates or windows: <code>tuple[Exercise, ...]</code>.</li>
+</ul>
+<p>If <code>_BaseOption</code> declared <code>exercise: Exercise | tuple[Exercise, ...]</code>, every subclass would inherit that wide union unless it narrowed the field, and shared methods on <code>_BaseOption</code> would lose track of how <code>instrument_type</code> and <code>exercise</code> pair up. Keeping <code>_BaseOption</code> private (leading underscore) signals that callers instantiate only concrete variants, and Python 3.12’s PEP 695 generic class syntax lets it parameterize both slots cleanly:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-6"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-6-1"><a href="#annotated-cell-6-1" aria-label="1"></a><span class="kw">class</span> InstrumentType(StrEnum):</span>
+<span id="annotated-cell-6-2"><a href="#annotated-cell-6-2" aria-label="2"></a>    <span class="co">"""Supported equity option types used as discriminated-union tags."""</span></span>
+<span id="annotated-cell-6-3"><a href="#annotated-cell-6-3" aria-label="3"></a></span>
+<span id="annotated-cell-6-4"><a href="#annotated-cell-6-4" aria-label="4"></a>    european_option <span class="op">=</span> auto()</span>
+<span id="annotated-cell-6-5"><a href="#annotated-cell-6-5" aria-label="5"></a>    american_option <span class="op">=</span> auto()</span>
+<span id="annotated-cell-6-6"><a href="#annotated-cell-6-6" aria-label="6"></a>    bermudan_option <span class="op">=</span> auto()</span>
+<span id="annotated-cell-6-7"><a href="#annotated-cell-6-7" aria-label="7"></a></span>
+<span id="annotated-cell-6-8"><a href="#annotated-cell-6-8" aria-label="8"></a></span>
+<span id="annotated-cell-6-9"><a href="#annotated-cell-6-9" aria-label="9"></a><span class="kw">class</span> _BaseOption[</span>
+<span id="annotated-cell-6-10"><a href="#annotated-cell-6-10" aria-label="10"></a>    T: InstrumentType,</span>
+<span id="annotated-cell-6-11"><a href="#annotated-cell-6-11" aria-label="11"></a>    E: Exercise <span class="op">|</span> <span class="bu">tuple</span>[Exercise, ...],</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-6" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-6-12" class="code-annotation-target"><a href="#annotated-cell-6-12" aria-label="12"></a>](</span>
+<span id="annotated-cell-6-13"><a href="#annotated-cell-6-13" aria-label="13"></a>    Model</span>
+<span id="annotated-cell-6-14"><a href="#annotated-cell-6-14" aria-label="14"></a>):</span>
+<span id="annotated-cell-6-15"><a href="#annotated-cell-6-15" aria-label="15"></a>    <span class="co">"""Common schema shared by all equity option instruments."""</span></span>
+<span id="annotated-cell-6-16"><a href="#annotated-cell-6-16" aria-label="16"></a></span>
+<span id="annotated-cell-6-17"><a href="#annotated-cell-6-17" aria-label="17"></a>    instrument_type: T</span>
+<span id="annotated-cell-6-18"><a href="#annotated-cell-6-18" aria-label="18"></a>    option_right: OptionRight</span>
+<span id="annotated-cell-6-19"><a href="#annotated-cell-6-19" aria-label="19"></a>    exercise: E</span>
+<span id="annotated-cell-6-20"><a href="#annotated-cell-6-20" aria-label="20"></a>    instrument_identifier: SecurityId</span>
+<span id="annotated-cell-6-21"><a href="#annotated-cell-6-21" aria-label="21"></a>    <span class="co">"""Option contract identifier (ISIN, FIGI, collapsed OCC symbol, or ID)."""</span></span>
+<span id="annotated-cell-6-22"><a href="#annotated-cell-6-22" aria-label="22"></a>    instrument_currency: Currency</span>
+<span id="annotated-cell-6-23"><a href="#annotated-cell-6-23" aria-label="23"></a>    underlying_identifier: SecurityId</span>
+<span id="annotated-cell-6-24"><a href="#annotated-cell-6-24" aria-label="24"></a>    underlying_amount: PositiveInt</span>
+<span id="annotated-cell-6-25"><a href="#annotated-cell-6-25" aria-label="25"></a>    underlying_currency: Currency</span>
+<span id="annotated-cell-6-26"><a href="#annotated-cell-6-26" aria-label="26"></a></span>
+<span id="annotated-cell-6-27"><a href="#annotated-cell-6-27" aria-label="27"></a></span>
+<span id="annotated-cell-6-28"><a href="#annotated-cell-6-28" aria-label="28"></a><span class="kw">class</span> EuropeanOption(</span>
+<span id="annotated-cell-6-29"><a href="#annotated-cell-6-29" aria-label="29"></a>    _BaseOption[</span>
+<span id="annotated-cell-6-30"><a href="#annotated-cell-6-30" aria-label="30"></a>        Literal[InstrumentType.european_option], EuropeanExercise</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-6" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-6-31" class="code-annotation-target"><a href="#annotated-cell-6-31" aria-label="31"></a>    ]</span>
+<span id="annotated-cell-6-32"><a href="#annotated-cell-6-32" aria-label="32"></a>):</span>
+<span id="annotated-cell-6-33"><a href="#annotated-cell-6-33" aria-label="33"></a>    instrument_type: Literal[InstrumentType.european_option] <span class="op">=</span> (</span>
+<span id="annotated-cell-6-34"><a href="#annotated-cell-6-34" aria-label="34"></a>        InstrumentType.european_option</span>
+<span id="annotated-cell-6-35"><a href="#annotated-cell-6-35" aria-label="35"></a>    )</span>
+<span id="annotated-cell-6-36"><a href="#annotated-cell-6-36" aria-label="36"></a>    exercise: EuropeanExercise</span>
+<span id="annotated-cell-6-37"><a href="#annotated-cell-6-37" aria-label="37"></a></span>
+<span id="annotated-cell-6-38"><a href="#annotated-cell-6-38" aria-label="38"></a></span>
+<span id="annotated-cell-6-39"><a href="#annotated-cell-6-39" aria-label="39"></a><span class="kw">class</span> AmericanOption(</span>
+<span id="annotated-cell-6-40"><a href="#annotated-cell-6-40" aria-label="40"></a>    _BaseOption[Literal[InstrumentType.american_option], AmericanExercise]</span>
+<span id="annotated-cell-6-41"><a href="#annotated-cell-6-41" aria-label="41"></a>):</span>
+<span id="annotated-cell-6-42"><a href="#annotated-cell-6-42" aria-label="42"></a>    instrument_type: Literal[InstrumentType.american_option] <span class="op">=</span> (</span>
+<span id="annotated-cell-6-43"><a href="#annotated-cell-6-43" aria-label="43"></a>        InstrumentType.american_option</span>
+<span id="annotated-cell-6-44"><a href="#annotated-cell-6-44" aria-label="44"></a>    )</span>
+<span id="annotated-cell-6-45"><a href="#annotated-cell-6-45" aria-label="45"></a>    exercise: AmericanExercise</span>
+<span id="annotated-cell-6-46"><a href="#annotated-cell-6-46" aria-label="46"></a></span>
+<span id="annotated-cell-6-47"><a href="#annotated-cell-6-47" aria-label="47"></a></span>
+<span id="annotated-cell-6-48"><a href="#annotated-cell-6-48" aria-label="48"></a><span class="kw">class</span> BermudanOption(</span>
+<span id="annotated-cell-6-49"><a href="#annotated-cell-6-49" aria-label="49"></a>    _BaseOption[Literal[InstrumentType.bermudan_option], <span class="bu">tuple</span>[Exercise, ...]]</span>
+<span id="annotated-cell-6-50"><a href="#annotated-cell-6-50" aria-label="50"></a>):</span>
+<span id="annotated-cell-6-51"><a href="#annotated-cell-6-51" aria-label="51"></a>    instrument_type: Literal[InstrumentType.bermudan_option] <span class="op">=</span> (</span>
+<span id="annotated-cell-6-52"><a href="#annotated-cell-6-52" aria-label="52"></a>        InstrumentType.bermudan_option</span>
+<span id="annotated-cell-6-53"><a href="#annotated-cell-6-53" aria-label="53"></a>    )</span>
+<span id="annotated-cell-6-54"><a href="#annotated-cell-6-54" aria-label="54"></a>    <span class="co"># Allow a 1-leg schedule for OTC wrappers that book a single Bermudan date.</span></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-6" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-6-55" class="code-annotation-target"><a href="#annotated-cell-6-55" aria-label="55"></a>    exercise: <span class="bu">tuple</span>[Exercise, ...] <span class="op">=</span> Field(min_length<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="annotated-cell-6-56"><a href="#annotated-cell-6-56" aria-label="56"></a></span>
+<span id="annotated-cell-6-57"><a href="#annotated-cell-6-57" aria-label="57"></a></span>
+<span id="annotated-cell-6-58"><a href="#annotated-cell-6-58" aria-label="58"></a><span class="bu">type</span> Instrument <span class="op">=</span> Annotated[</span>
+<span id="annotated-cell-6-59"><a href="#annotated-cell-6-59" aria-label="59"></a>    EuropeanOption <span class="op">|</span> AmericanOption <span class="op">|</span> BermudanOption,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-6" data-target-annotation="4" onclick="event.preventDefault();">4</a><span id="annotated-cell-6-60" class="code-annotation-target"><a href="#annotated-cell-6-60" aria-label="60"></a>    Field(discriminator<span class="op">=</span><span class="st">"instrument_type"</span>),</span>
+<span id="annotated-cell-6-61"><a href="#annotated-cell-6-61" aria-label="61"></a>]</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-6" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-6" data-code-lines="12" data-code-annotation="1">Type parameters <code>T</code> and <code>E</code> are bounded to <code>InstrumentType</code> and <code>Exercise | tuple[Exercise, ...]</code>, giving static type checkers and Pydantic exact types on <code>_BaseOption</code>.</span>
+</dd>
+<dt data-target-cell="annotated-cell-6" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-6" data-code-lines="31" data-code-annotation="2">Each concrete class binds <code>T</code> to its <code>Literal</code> tag and <code>E</code> to its exact exercise shape, re-declaring both fields to attach the default tag value and <code>Field(min_length=1)</code> so Python callers do not have to pass <code>instrument_type</code> manually.</span>
+</dd>
+<dt data-target-cell="annotated-cell-6" data-target-annotation="3">3</dt>
+<dd>
+<span data-code-cell="annotated-cell-6" data-code-lines="55" data-code-annotation="3">Using an immutable <code>tuple[Exercise, ...]</code> with <code>Field(min_length=1)</code> matches <code>frozen=True</code> (unlike a mutable <code>list</code>) and forbids empty Bermudan schedules.</span>
+</dd>
+<dt data-target-cell="annotated-cell-6" data-target-annotation="4">4</dt>
+<dd>
+<span data-code-cell="annotated-cell-6" data-code-lines="60" data-code-annotation="4">A second discriminated union at the instrument level lets containers parse mixed option books by <code>instrument_type</code>, while nested Bermudan entries still dispatch on <code>exercise_type</code>.</span>
+</dd>
+</dl>
+</section>
+<section id="wire-normalization-and-cross-field-validators" class="level2">
+<h2 class="anchored" data-anchor-id="wire-normalization-and-cross-field-validators">Wire Normalization and Cross-Field Validators</h2>
+<p>Type annotations and <code>Field</code> constraints verify individual shapes, but market data has quirks and multi-field business rules that structural types alone cannot express. Pydantic splits custom validators by <em>timing</em>—whether logic runs <strong>before</strong> or <strong>after</strong> Pydantic’s inner type parser—and by <em>scope</em>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 21%">
+<col style="width: 7%">
+<col style="width: 24%">
+<col style="width: 46%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Validator</th>
+<th style="text-align: left;">Timing</th>
+<th style="text-align: left;">Scope</th>
+<th style="text-align: left;">Used for here</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>BeforeValidator</code></td>
+<td style="text-align: left;">Before</td>
+<td style="text-align: left;">Reusable type</td>
+<td style="text-align: left;">Parse compact <code>YYYYMMDD</code> wire dates</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>AfterValidator</code></td>
+<td style="text-align: left;">After</td>
+<td style="text-align: left;">Reusable type</td>
+<td style="text-align: left;">Uppercase validated <code>SecurityId</code> text</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>@field_validator</code></td>
+<td style="text-align: left;">After</td>
+<td style="text-align: left;">Single model field</td>
+<td style="text-align: left;">Sort &amp; check Bermudan schedule overlap</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>@model_validator</code></td>
+<td style="text-align: left;">After</td>
+<td style="text-align: left;">Whole model (<code>self</code>)</td>
+<td style="text-align: left;">Window ordering &amp; no-quanto policy</td>
+</tr>
+</tbody>
+</table>
+<section id="before-and-after-validators" class="level3">
+<h3 class="anchored" data-anchor-id="before-and-after-validators">Before and After Validators</h3>
+<p>Market feeds often send compact <code>YYYYMMDD</code> dates as integers (<code>20270618</code>) or flat strings (<code>"20270618"</code>), while security identifiers arrive in inconsistent casing (<code>"us0378331005"</code>). Both belong on <code>Annotated</code> aliases, on opposite sides of Pydantic’s core parser:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-7"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-7-1"><a href="#annotated-cell-7-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> AfterValidator, BeforeValidator</span>
+<span id="annotated-cell-7-2"><a href="#annotated-cell-7-2" aria-label="2"></a></span>
+<span id="annotated-cell-7-3"><a href="#annotated-cell-7-3" aria-label="3"></a>_COMPACT_DATE_LEN <span class="op">=</span> <span class="dv">8</span></span>
+<span id="annotated-cell-7-4"><a href="#annotated-cell-7-4" aria-label="4"></a></span>
+<span id="annotated-cell-7-5"><a href="#annotated-cell-7-5" aria-label="5"></a></span>
+<span id="annotated-cell-7-6"><a href="#annotated-cell-7-6" aria-label="6"></a><span class="kw">def</span> _parse_compact_date(value: <span class="bu">object</span>) <span class="op">-&gt;</span> <span class="bu">object</span>:</span>
+<span id="annotated-cell-7-7"><a href="#annotated-cell-7-7" aria-label="7"></a>    <span class="co">"""Accept compact YYYYMMDD strings or ints alongside ISO dates."""</span></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-7-8" class="code-annotation-target"><a href="#annotated-cell-7-8" aria-label="8"></a>    <span class="cf">if</span> <span class="bu">isinstance</span>(value, <span class="bu">int</span>) <span class="kw">and</span> <span class="kw">not</span> <span class="bu">isinstance</span>(value, <span class="bu">bool</span>):</span>
+<span id="annotated-cell-7-9"><a href="#annotated-cell-7-9" aria-label="9"></a>        text <span class="op">=</span> <span class="bu">str</span>(value)</span>
+<span id="annotated-cell-7-10"><a href="#annotated-cell-7-10" aria-label="10"></a>        <span class="cf">if</span> <span class="bu">len</span>(text) <span class="op">!=</span> _COMPACT_DATE_LEN:</span>
+<span id="annotated-cell-7-11"><a href="#annotated-cell-7-11" aria-label="11"></a>            msg <span class="op">=</span> <span class="ss">f"Expected an 8-digit YYYYMMDD date integer, got </span><span class="sc">{</span>value<span class="sc">!r}</span><span class="ss">."</span></span>
+<span id="annotated-cell-7-12"><a href="#annotated-cell-7-12" aria-label="12"></a>            <span class="cf">raise</span> <span class="pp">ValueError</span>(msg)</span>
+<span id="annotated-cell-7-13"><a href="#annotated-cell-7-13" aria-label="13"></a>        <span class="cf">return</span> dt.date.fromisoformat(text)</span>
+<span id="annotated-cell-7-14"><a href="#annotated-cell-7-14" aria-label="14"></a>    <span class="cf">if</span> <span class="bu">isinstance</span>(value, <span class="bu">str</span>):</span>
+<span id="annotated-cell-7-15"><a href="#annotated-cell-7-15" aria-label="15"></a>        stripped <span class="op">=</span> value.strip()</span>
+<span id="annotated-cell-7-16"><a href="#annotated-cell-7-16" aria-label="16"></a>        <span class="cf">if</span> (</span>
+<span id="annotated-cell-7-17"><a href="#annotated-cell-7-17" aria-label="17"></a>            <span class="bu">len</span>(stripped) <span class="op">==</span> _COMPACT_DATE_LEN</span>
+<span id="annotated-cell-7-18"><a href="#annotated-cell-7-18" aria-label="18"></a>            <span class="kw">and</span> stripped.isascii()</span>
+<span id="annotated-cell-7-19"><a href="#annotated-cell-7-19" aria-label="19"></a>            <span class="kw">and</span> stripped.isdigit()</span>
+<span id="annotated-cell-7-20"><a href="#annotated-cell-7-20" aria-label="20"></a>        ):</span>
+<span id="annotated-cell-7-21"><a href="#annotated-cell-7-21" aria-label="21"></a>            <span class="cf">return</span> dt.date.fromisoformat(stripped)</span>
+<span id="annotated-cell-7-22"><a href="#annotated-cell-7-22" aria-label="22"></a>        <span class="cf">return</span> stripped</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-7-23" class="code-annotation-target"><a href="#annotated-cell-7-23" aria-label="23"></a>    <span class="cf">return</span> value</span>
+<span id="annotated-cell-7-24"><a href="#annotated-cell-7-24" aria-label="24"></a></span>
+<span id="annotated-cell-7-25"><a href="#annotated-cell-7-25" aria-label="25"></a></span>
+<span id="annotated-cell-7-26"><a href="#annotated-cell-7-26" aria-label="26"></a><span class="bu">type</span> MarketDate <span class="op">=</span> Annotated[</span>
+<span id="annotated-cell-7-27"><a href="#annotated-cell-7-27" aria-label="27"></a>    dt.date,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-7-28" class="code-annotation-target"><a href="#annotated-cell-7-28" aria-label="28"></a>    BeforeValidator(_parse_compact_date),</span>
+<span id="annotated-cell-7-29"><a href="#annotated-cell-7-29" aria-label="29"></a>]</span>
+<span id="annotated-cell-7-30"><a href="#annotated-cell-7-30" aria-label="30"></a></span>
+<span id="annotated-cell-7-31"><a href="#annotated-cell-7-31" aria-label="31"></a><span class="bu">type</span> SecurityId <span class="op">=</span> Annotated[</span>
+<span id="annotated-cell-7-32"><a href="#annotated-cell-7-32" aria-label="32"></a>    <span class="bu">str</span>,</span>
+<span id="annotated-cell-7-33"><a href="#annotated-cell-7-33" aria-label="33"></a>    Field(pattern<span class="op">=</span><span class="vs">r"</span><span class="dv">^</span><span class="pp">[A-Za-z0-9._-]</span><span class="op">+</span><span class="dv">$</span><span class="vs">"</span>),</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-7" data-target-annotation="4" onclick="event.preventDefault();">4</a><span id="annotated-cell-7-34" class="code-annotation-target"><a href="#annotated-cell-7-34" aria-label="34"></a>    AfterValidator(<span class="bu">str</span>.upper),</span>
+<span id="annotated-cell-7-35"><a href="#annotated-cell-7-35" aria-label="35"></a>]</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div id="before-and-after-validators" class="cell" data-execution_count="5">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="bu">print</span>(TypeAdapter(MarketDate).validate_python(<span class="dv">20270618</span>))</span>
+<span id="cb6-2"><a href="#cb6-2" aria-label="2"></a><span class="bu">print</span>(TypeAdapter(SecurityId).validate_python(<span class="st">"us0378331005"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>2027-06-18
+US0378331005</code></pre>
+</div>
+</div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-7" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-7" data-code-lines="8" data-code-annotation="1">In Python, <code>bool</code> subclasses <code>int</code>; excluding <code>bool</code> ensures <code>_parse_compact_date</code> does not treat <code>True</code> as an integer. Non-8-digit integers raise <code>ValueError</code> right away so values like <code>0</code> or <code>86400</code> never reach Pydantic’s Unix-timestamp coercion and silently become 1970 dates.</span>
+</dd>
+<dt data-target-cell="annotated-cell-7" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-7" data-code-lines="23" data-code-annotation="2">Standard ISO strings (<code>"2027-06-18"</code>), <code>dt.date</code> instances, and malformed strings pass through stripped so Pydantic’s native <code>dt.date</code> validator handles them. Checking <code>isascii() and isdigit()</code> skips Unicode digits like Arabic-Indic numerals.</span>
+</dd>
+<dt data-target-cell="annotated-cell-7" data-target-annotation="3">3</dt>
+<dd>
+<span data-code-cell="annotated-cell-7" data-code-lines="28" data-code-annotation="3"><code>BeforeValidator</code> <em>must</em> run first here because Pydantic’s <code>dt.date</code> parser rejects <code>20270618</code> with <code>date_from_datetime_inexact</code> (not midnight UTC).</span>
+</dd>
+<dt data-target-cell="annotated-cell-7" data-target-annotation="4">4</dt>
+<dd>
+<span data-code-cell="annotated-cell-7" data-code-lines="34" data-code-annotation="4"><code>AfterValidator(str.upper)</code> runs <em>after</em> <code>Field(pattern=...)</code> validates the string; when used as a field on <code>Model</code>, <code>str_strip_whitespace=True</code> also trims padding first (standalone <code>TypeAdapter(SecurityId)</code> does not inherit <code>Model</code>’s config).</span>
+</dd>
+</dl>
+<p>Notice <code>MarketDate</code> deliberately avoids checking <code>&gt;= date.today()</code>: keeping date validation pure lets historical backtests and T+1 risk replays deserialize expired trades deterministically. Similarly, <code>PositiveFloat</code> strikes fit equities (limited liability), whereas rates or commodity schemas must allow zero or negative strikes.</p>
+</section>
+<section id="field-and-model-validators" class="level3">
+<h3 class="anchored" data-anchor-id="field-and-model-validators">Field and Model Validators</h3>
+<p>Cross-field rules run in <code>mode="after"</code>, once every attribute contains its validated Python type. Three methods enforce our domain rules (<code>AmericanExercise.validate_window</code>, <code>_BaseOption.is_not_quanto</code>, and <code>BermudanOption.validate_schedule</code>):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-9"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-9-1"><a href="#annotated-cell-9-1" aria-label="1"></a><span class="im">from</span> itertools <span class="im">import</span> pairwise</span>
+<span id="annotated-cell-9-2"><a href="#annotated-cell-9-2" aria-label="2"></a><span class="im">from</span> typing <span class="im">import</span> NamedTuple, Self</span>
+<span id="annotated-cell-9-3"><a href="#annotated-cell-9-3" aria-label="3"></a></span>
+<span id="annotated-cell-9-4"><a href="#annotated-cell-9-4" aria-label="4"></a><span class="im">from</span> pydantic <span class="im">import</span> field_validator, model_validator</span>
+<span id="annotated-cell-9-5"><a href="#annotated-cell-9-5" aria-label="5"></a></span>
+<span id="annotated-cell-9-6"><a href="#annotated-cell-9-6" aria-label="6"></a></span>
+<span id="annotated-cell-9-7"><a href="#annotated-cell-9-7" aria-label="7"></a><span class="kw">class</span> ExerciseSpan(NamedTuple):</span>
+<span id="annotated-cell-9-8"><a href="#annotated-cell-9-8" aria-label="8"></a>    <span class="co">"""Inclusive date bounds for an exercise entry."""</span></span>
+<span id="annotated-cell-9-9"><a href="#annotated-cell-9-9" aria-label="9"></a></span>
+<span id="annotated-cell-9-10"><a href="#annotated-cell-9-10" aria-label="10"></a>    start: dt.date</span>
+<span id="annotated-cell-9-11"><a href="#annotated-cell-9-11" aria-label="11"></a>    end: dt.date</span>
+<span id="annotated-cell-9-12"><a href="#annotated-cell-9-12" aria-label="12"></a></span>
+<span id="annotated-cell-9-13"><a href="#annotated-cell-9-13" aria-label="13"></a></span>
+<span id="annotated-cell-9-14"><a href="#annotated-cell-9-14" aria-label="14"></a><span class="kw">def</span> _exercise_span(exercise: Exercise) <span class="op">-&gt;</span> ExerciseSpan:</span>
+<span id="annotated-cell-9-15"><a href="#annotated-cell-9-15" aria-label="15"></a>    <span class="co">"""Return inclusive `(start, end)` dates for an exercise entry."""</span></span>
+<span id="annotated-cell-9-16"><a href="#annotated-cell-9-16" aria-label="16"></a>    <span class="cf">match</span> exercise:</span>
+<span id="annotated-cell-9-17"><a href="#annotated-cell-9-17" aria-label="17"></a>        <span class="cf">case</span> EuropeanExercise(expiry<span class="op">=</span>expiry):</span>
+<span id="annotated-cell-9-18"><a href="#annotated-cell-9-18" aria-label="18"></a>            <span class="cf">return</span> ExerciseSpan(expiry, expiry)</span>
+<span id="annotated-cell-9-19"><a href="#annotated-cell-9-19" aria-label="19"></a>        <span class="cf">case</span> AmericanExercise(window_start<span class="op">=</span>start, window_end<span class="op">=</span>end):</span>
+<span id="annotated-cell-9-20"><a href="#annotated-cell-9-20" aria-label="20"></a>            <span class="cf">return</span> ExerciseSpan(start, end)</span>
+<span id="annotated-cell-9-21"><a href="#annotated-cell-9-21" aria-label="21"></a></span>
+<span id="annotated-cell-9-22"><a href="#annotated-cell-9-22" aria-label="22"></a></span>
+<span id="annotated-cell-9-23"><a href="#annotated-cell-9-23" aria-label="23"></a><span class="kw">class</span> AmericanExercise(Model):</span>
+<span id="annotated-cell-9-24"><a href="#annotated-cell-9-24" aria-label="24"></a>    <span class="co"># ... existing fields ...</span></span>
+<span id="annotated-cell-9-25"><a href="#annotated-cell-9-25" aria-label="25"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-9" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-9-26" class="code-annotation-target"><a href="#annotated-cell-9-26" aria-label="26"></a>    <span class="at">@model_validator</span>(mode<span class="op">=</span><span class="st">"after"</span>)</span>
+<span id="annotated-cell-9-27"><a href="#annotated-cell-9-27" aria-label="27"></a>    <span class="kw">def</span> validate_window(<span class="va">self</span>) <span class="op">-&gt;</span> Self:</span>
+<span id="annotated-cell-9-28"><a href="#annotated-cell-9-28" aria-label="28"></a>        <span class="cf">if</span> <span class="va">self</span>.window_end <span class="op">&lt;=</span> <span class="va">self</span>.window_start:</span>
+<span id="annotated-cell-9-29"><a href="#annotated-cell-9-29" aria-label="29"></a>            msg <span class="op">=</span> <span class="ss">f"Invalid window </span><span class="sc">{</span><span class="va">self</span><span class="sc">.</span>window_start<span class="sc">}</span><span class="ss">-</span><span class="sc">{</span><span class="va">self</span><span class="sc">.</span>window_end<span class="sc">}</span><span class="ss">."</span></span>
+<span id="annotated-cell-9-30"><a href="#annotated-cell-9-30" aria-label="30"></a>            <span class="cf">raise</span> <span class="pp">ValueError</span>(msg)</span>
+<span id="annotated-cell-9-31"><a href="#annotated-cell-9-31" aria-label="31"></a>        <span class="cf">return</span> <span class="va">self</span></span>
+<span id="annotated-cell-9-32"><a href="#annotated-cell-9-32" aria-label="32"></a></span>
+<span id="annotated-cell-9-33"><a href="#annotated-cell-9-33" aria-label="33"></a></span>
+<span id="annotated-cell-9-34"><a href="#annotated-cell-9-34" aria-label="34"></a><span class="kw">class</span> _BaseOption[T: InstrumentType, E: Exercise <span class="op">|</span> <span class="bu">tuple</span>[Exercise, ...]](</span>
+<span id="annotated-cell-9-35"><a href="#annotated-cell-9-35" aria-label="35"></a>    Model</span>
+<span id="annotated-cell-9-36"><a href="#annotated-cell-9-36" aria-label="36"></a>):</span>
+<span id="annotated-cell-9-37"><a href="#annotated-cell-9-37" aria-label="37"></a>    <span class="co"># ... existing fields ...</span></span>
+<span id="annotated-cell-9-38"><a href="#annotated-cell-9-38" aria-label="38"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-9" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-9-39" class="code-annotation-target"><a href="#annotated-cell-9-39" aria-label="39"></a>    <span class="at">@model_validator</span>(mode<span class="op">=</span><span class="st">"after"</span>)</span>
+<span id="annotated-cell-9-40"><a href="#annotated-cell-9-40" aria-label="40"></a>    <span class="kw">def</span> is_not_quanto(<span class="va">self</span>) <span class="op">-&gt;</span> Self:</span>
+<span id="annotated-cell-9-41"><a href="#annotated-cell-9-41" aria-label="41"></a>        <span class="cf">if</span> <span class="va">self</span>.instrument_currency <span class="op">!=</span> <span class="va">self</span>.underlying_currency:</span>
+<span id="annotated-cell-9-42"><a href="#annotated-cell-9-42" aria-label="42"></a>            msg <span class="op">=</span> (</span>
+<span id="annotated-cell-9-43"><a href="#annotated-cell-9-43" aria-label="43"></a>                <span class="st">"Cross-currency (quanto/composite) options are forbidden by "</span></span>
+<span id="annotated-cell-9-44"><a href="#annotated-cell-9-44" aria-label="44"></a>                <span class="ss">f"policy. Policy violation for </span><span class="sc">{</span><span class="va">self</span><span class="sc">.</span>instrument_identifier<span class="sc">}</span><span class="ss">."</span></span>
+<span id="annotated-cell-9-45"><a href="#annotated-cell-9-45" aria-label="45"></a>            )</span>
+<span id="annotated-cell-9-46"><a href="#annotated-cell-9-46" aria-label="46"></a>            <span class="cf">raise</span> <span class="pp">ValueError</span>(msg)</span>
+<span id="annotated-cell-9-47"><a href="#annotated-cell-9-47" aria-label="47"></a>        <span class="cf">return</span> <span class="va">self</span></span>
+<span id="annotated-cell-9-48"><a href="#annotated-cell-9-48" aria-label="48"></a></span>
+<span id="annotated-cell-9-49"><a href="#annotated-cell-9-49" aria-label="49"></a></span>
+<span id="annotated-cell-9-50"><a href="#annotated-cell-9-50" aria-label="50"></a><span class="kw">class</span> BermudanOption(</span>
+<span id="annotated-cell-9-51"><a href="#annotated-cell-9-51" aria-label="51"></a>    _BaseOption[Literal[InstrumentType.bermudan_option], <span class="bu">tuple</span>[Exercise, ...]]</span>
+<span id="annotated-cell-9-52"><a href="#annotated-cell-9-52" aria-label="52"></a>):</span>
+<span id="annotated-cell-9-53"><a href="#annotated-cell-9-53" aria-label="53"></a>    <span class="co"># ... existing fields ...</span></span>
+<span id="annotated-cell-9-54"><a href="#annotated-cell-9-54" aria-label="54"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-9" data-target-annotation="3" onclick="event.preventDefault();">3</a><span id="annotated-cell-9-55" class="code-annotation-target"><a href="#annotated-cell-9-55" aria-label="55"></a>    <span class="at">@field_validator</span>(<span class="st">"exercise"</span>, mode<span class="op">=</span><span class="st">"after"</span>)</span>
+<span id="annotated-cell-9-56"><a href="#annotated-cell-9-56" aria-label="56"></a>    <span class="at">@classmethod</span></span>
+<span id="annotated-cell-9-57"><a href="#annotated-cell-9-57" aria-label="57"></a>    <span class="kw">def</span> validate_schedule(</span>
+<span id="annotated-cell-9-58"><a href="#annotated-cell-9-58" aria-label="58"></a>        cls, value: <span class="bu">tuple</span>[Exercise, ...]</span>
+<span id="annotated-cell-9-59"><a href="#annotated-cell-9-59" aria-label="59"></a>    ) <span class="op">-&gt;</span> <span class="bu">tuple</span>[Exercise, ...]:</span>
+<span id="annotated-cell-9-60"><a href="#annotated-cell-9-60" aria-label="60"></a>        ordered <span class="op">=</span> <span class="bu">tuple</span>(<span class="bu">sorted</span>(value, key<span class="op">=</span>_exercise_span))</span>
+<span id="annotated-cell-9-61"><a href="#annotated-cell-9-61" aria-label="61"></a>        <span class="cf">for</span> prev, curr <span class="kw">in</span> pairwise(ordered):</span>
+<span id="annotated-cell-9-62"><a href="#annotated-cell-9-62" aria-label="62"></a>            prev_end <span class="op">=</span> _exercise_span(prev).end</span>
+<span id="annotated-cell-9-63"><a href="#annotated-cell-9-63" aria-label="63"></a>            curr_start <span class="op">=</span> _exercise_span(curr).start</span>
+<span id="annotated-cell-9-64"><a href="#annotated-cell-9-64" aria-label="64"></a>            <span class="cf">if</span> curr_start <span class="op">&lt;=</span> prev_end:</span>
+<span id="annotated-cell-9-65"><a href="#annotated-cell-9-65" aria-label="65"></a>                msg <span class="op">=</span> (</span>
+<span id="annotated-cell-9-66"><a href="#annotated-cell-9-66" aria-label="66"></a>                    <span class="st">"Overlapping or duplicate exercise dates in Bermudan "</span></span>
+<span id="annotated-cell-9-67"><a href="#annotated-cell-9-67" aria-label="67"></a>                    <span class="ss">f"schedule: </span><span class="sc">{</span>prev_end<span class="sc">}</span><span class="ss"> and </span><span class="sc">{</span>curr_start<span class="sc">}</span><span class="ss">."</span></span>
+<span id="annotated-cell-9-68"><a href="#annotated-cell-9-68" aria-label="68"></a>                )</span>
+<span id="annotated-cell-9-69"><a href="#annotated-cell-9-69" aria-label="69"></a>                <span class="cf">raise</span> <span class="pp">ValueError</span>(msg)</span>
+<span id="annotated-cell-9-70"><a href="#annotated-cell-9-70" aria-label="70"></a>        <span class="cf">return</span> ordered</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-9" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-9" data-code-lines="26" data-code-annotation="1"><code>@model_validator(mode="after")</code> is a normal method receiving the constructed <code>self</code> instance (<code>Self</code> refers to the subclass type) with <code>window_start</code> and <code>window_end</code> already parsed into <code>dt.date</code> objects.</span>
+</dd>
+<dt data-target-cell="annotated-cell-9" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-9" data-code-lines="39" data-code-annotation="2">Putting <code>is_not_quanto</code> on <code>_BaseOption</code> enforces the currency policy across <code>EuropeanOption</code>, <code>AmericanOption</code>, and <code>BermudanOption</code> automatically; notice <code>self.instrument_identifier</code> is already uppercased by <code>SecurityId</code> when the error message formats.</span>
+</dd>
+<dt data-target-cell="annotated-cell-9" data-target-annotation="3">3</dt>
+<dd>
+<span data-code-cell="annotated-cell-9" data-code-lines="55" data-code-annotation="3"><code>@field_validator("exercise", mode="after")</code> uses <code>@classmethod</code> (<code>cls, value</code>) because it transforms the field value before model construction finishes. Here it sorts entries with <code>ExerciseSpan</code> (a <code>NamedTuple</code>) and <code>itertools.pairwise</code>, failing if an American window touches or overlaps another date.</span>
+</dd>
+</dl>
+<p>Submitting an unsorted Bermudan schedule whose European date lands inside an American window now fails with a clear domain diagnostic:</p>
+<div id="domain-validator-failures" class="cell" data-execution_count="6">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-10"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-10-1"><a href="#annotated-cell-10-1" aria-label="1"></a><span class="cf">try</span>:</span>
+<span id="annotated-cell-10-2"><a href="#annotated-cell-10-2" aria-label="2"></a>    BermudanOption(</span>
+<span id="annotated-cell-10-3"><a href="#annotated-cell-10-3" aria-label="3"></a>        option_right<span class="op">=</span><span class="st">"put"</span>,</span>
+<span id="annotated-cell-10-4"><a href="#annotated-cell-10-4" aria-label="4"></a>        instrument_identifier<span class="op">=</span><span class="st">"otc-sap-berm-bad"</span>,</span>
+<span id="annotated-cell-10-5"><a href="#annotated-cell-10-5" aria-label="5"></a>        instrument_currency<span class="op">=</span><span class="st">"EUR"</span>,</span>
+<span id="annotated-cell-10-6"><a href="#annotated-cell-10-6" aria-label="6"></a>        underlying_identifier<span class="op">=</span><span class="st">"de0007164600"</span>,</span>
+<span id="annotated-cell-10-7"><a href="#annotated-cell-10-7" aria-label="7"></a>        underlying_amount<span class="op">=</span><span class="dv">500</span>,</span>
+<span id="annotated-cell-10-8"><a href="#annotated-cell-10-8" aria-label="8"></a>        underlying_currency<span class="op">=</span><span class="st">"EUR"</span>,</span>
+<span id="annotated-cell-10-9"><a href="#annotated-cell-10-9" aria-label="9"></a>        exercise<span class="op">=</span>(</span>
+<span id="annotated-cell-10-10"><a href="#annotated-cell-10-10" aria-label="10"></a>            {</span>
+<span id="annotated-cell-10-11"><a href="#annotated-cell-10-11" aria-label="11"></a>                <span class="st">"exercise_type"</span>: <span class="st">"european"</span>,</span>
+<span id="annotated-cell-10-12"><a href="#annotated-cell-10-12" aria-label="12"></a>                <span class="st">"strike"</span>: <span class="fl">210.0</span>,</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-10" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-10-13" class="code-annotation-target"><a href="#annotated-cell-10-13" aria-label="13"></a>                <span class="st">"expiry"</span>: <span class="st">"20270910"</span>,</span>
+<span id="annotated-cell-10-14"><a href="#annotated-cell-10-14" aria-label="14"></a>            },</span>
+<span id="annotated-cell-10-15"><a href="#annotated-cell-10-15" aria-label="15"></a>            {</span>
+<span id="annotated-cell-10-16"><a href="#annotated-cell-10-16" aria-label="16"></a>                <span class="st">"exercise_type"</span>: <span class="st">"american"</span>,</span>
+<span id="annotated-cell-10-17"><a href="#annotated-cell-10-17" aria-label="17"></a>                <span class="st">"strike"</span>: <span class="fl">215.0</span>,</span>
+<span id="annotated-cell-10-18"><a href="#annotated-cell-10-18" aria-label="18"></a>                <span class="st">"window_start"</span>: <span class="st">"2027-09-01"</span>,</span>
+<span id="annotated-cell-10-19"><a href="#annotated-cell-10-19" aria-label="19"></a>                <span class="st">"window_end"</span>: <span class="st">"2027-09-15"</span>,</span>
+<span id="annotated-cell-10-20"><a href="#annotated-cell-10-20" aria-label="20"></a>            },</span>
+<span id="annotated-cell-10-21"><a href="#annotated-cell-10-21" aria-label="21"></a>        ),</span>
+<span id="annotated-cell-10-22"><a href="#annotated-cell-10-22" aria-label="22"></a>    )</span>
+<span id="annotated-cell-10-23"><a href="#annotated-cell-10-23" aria-label="23"></a><span class="cf">except</span> ValidationError <span class="im">as</span> exc:</span>
+<span id="annotated-cell-10-24"><a href="#annotated-cell-10-24" aria-label="24"></a>    <span class="bu">print</span>(exc)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-annotation">
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-10" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-10" data-code-lines="13" data-code-annotation="1">Even though the caller listed <code>"20270910"</code> before the September window, sorting by <code>_exercise_span</code> places the window first and catches that <code>2027-09-10 &lt;= 2027-09-15</code>.</span>
+</dd>
+</dl>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>1 validation error for BermudanOption
+exercise
+  Value error, Overlapping or duplicate exercise dates in Bermudan schedule: 2027-09-15 and 2027-09-10. [type=value_error, input_value=({'exercise_type': 'europ...dow_end': '2027-09-15'}), input_type=tuple]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error</code></pre>
+</div>
+</div>
+</section>
+</section>
+<section id="serializing-derived-properties-as-computed-fields" class="level2">
+<h2 class="anchored" data-anchor-id="serializing-derived-properties-as-computed-fields">Serializing Derived Properties as Computed Fields</h2>
+<p>Downstream risk reports and API consumers frequently ask for derived attributes—such as an option’s <code>final_expiry</code>, regardless of whether the contract has one European date, an American window, or a multi-leg Bermudan schedule.</p>
+<p>A plain Python <code>@property</code> works in memory, but vanishes whenever you dump the model to a <code>dict</code>, serialize it to JSON, or export its JSON Schema. Stacking <code>@computed_field</code> above <code>@property</code> includes the derived value in serialization and schema generation. Because <code>_BaseOption</code> already constrains <code>self.exercise</code> via its generic parameter <code>E</code>, we can write <code>final_expiry</code> once on the base class instead of overriding it on all three concrete option classes:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="annotated-cell-11"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-11-1"><a href="#annotated-cell-11-1" aria-label="1"></a><span class="im">from</span> pydantic <span class="im">import</span> computed_field</span>
+<span id="annotated-cell-11-2"><a href="#annotated-cell-11-2" aria-label="2"></a></span>
+<span id="annotated-cell-11-3"><a href="#annotated-cell-11-3" aria-label="3"></a></span>
+<span id="annotated-cell-11-4"><a href="#annotated-cell-11-4" aria-label="4"></a><span class="kw">class</span> _BaseOption[T: InstrumentType, E: Exercise <span class="op">|</span> <span class="bu">tuple</span>[Exercise, ...]](</span>
+<span id="annotated-cell-11-5"><a href="#annotated-cell-11-5" aria-label="5"></a>    Model</span>
+<span id="annotated-cell-11-6"><a href="#annotated-cell-11-6" aria-label="6"></a>):</span>
+<span id="annotated-cell-11-7"><a href="#annotated-cell-11-7" aria-label="7"></a>    <span class="co"># ... existing fields ...</span></span>
+<span id="annotated-cell-11-8"><a href="#annotated-cell-11-8" aria-label="8"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-11" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-11-9" class="code-annotation-target"><a href="#annotated-cell-11-9" aria-label="9"></a>    <span class="at">@computed_field</span></span>
+<span id="annotated-cell-11-10"><a href="#annotated-cell-11-10" aria-label="10"></a>    <span class="at">@property</span></span>
+<span id="annotated-cell-11-11"><a href="#annotated-cell-11-11" aria-label="11"></a>    <span class="kw">def</span> final_expiry(<span class="va">self</span>) <span class="op">-&gt;</span> dt.date:</span>
+<span id="annotated-cell-11-12"><a href="#annotated-cell-11-12" aria-label="12"></a>        <span class="co">"""Latest date on which the option can be exercised."""</span></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-11" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-11-13" class="code-annotation-target"><a href="#annotated-cell-11-13" aria-label="13"></a>        <span class="cf">match</span> <span class="va">self</span>.exercise:</span>
+<span id="annotated-cell-11-14"><a href="#annotated-cell-11-14" aria-label="14"></a>            <span class="cf">case</span> <span class="bu">tuple</span>() <span class="im">as</span> schedule:</span>
+<span id="annotated-cell-11-15"><a href="#annotated-cell-11-15" aria-label="15"></a>                <span class="cf">return</span> <span class="bu">max</span>(_exercise_span(ex).end <span class="cf">for</span> ex <span class="kw">in</span> schedule)</span>
+<span id="annotated-cell-11-16"><a href="#annotated-cell-11-16" aria-label="16"></a>            <span class="cf">case</span> exercise:</span>
+<span id="annotated-cell-11-17"><a href="#annotated-cell-11-17" aria-label="17"></a>                <span class="cf">return</span> _exercise_span(exercise).end</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-11" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-11" data-code-lines="9" data-code-annotation="1"><code>@computed_field</code> registers the read-only <code>@property</code> with Pydantic’s serializer and JSON Schema generator while keeping normal attribute access (<code>option.final_expiry</code>).</span>
+</dd>
+<dt data-target-cell="annotated-cell-11" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-11" data-code-lines="13" data-code-annotation="2">Structural pattern matching handles both <code>tuple[Exercise, ...]</code> schedules and single <code>Exercise</code> objects through <code>_exercise_span</code>.</span>
+</dd>
+</dl>
+</section>
+<section id="parsing-and-serializing-the-full-portfolio" class="level2">
+<h2 class="anchored" data-anchor-id="parsing-and-serializing-the-full-portfolio">Parsing and Serializing the Full Portfolio</h2>
+<p>The top-level <code>Portfolio</code> container pairs book metadata with a tuple of polymorphic <code>Instrument</code> entries and a computed <code>currencies</code> summary:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="kw">class</span> Portfolio(Model):</span>
+<span id="cb9-2"><a href="#cb9-2" aria-label="2"></a>    <span class="co">"""Options trading portfolio."""</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-label="3"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-label="4"></a>    name: <span class="bu">str</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-label="5"></a>    manager: <span class="bu">str</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-label="6"></a>    accounting_currency: Currency</span>
+<span id="cb9-7"><a href="#cb9-7" aria-label="7"></a>    instruments: <span class="bu">tuple</span>[Instrument, ...]</span>
+<span id="cb9-8"><a href="#cb9-8" aria-label="8"></a></span>
+<span id="cb9-9"><a href="#cb9-9" aria-label="9"></a>    <span class="at">@computed_field</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-label="10"></a>    <span class="at">@property</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-label="11"></a>    <span class="kw">def</span> currencies(<span class="va">self</span>) <span class="op">-&gt;</span> <span class="bu">tuple</span>[Currency, ...]:</span>
+<span id="cb9-12"><a href="#cb9-12" aria-label="12"></a>        <span class="co">"""Sorted unique settlement currencies across portfolio instruments."""</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-label="13"></a>        <span class="cf">return</span> <span class="bu">tuple</span>(</span>
+<span id="cb9-14"><a href="#cb9-14" aria-label="14"></a>            <span class="bu">sorted</span>({inst.instrument_currency <span class="cf">for</span> inst <span class="kw">in</span> <span class="va">self</span>.instruments})</span>
+<span id="cb9-15"><a href="#cb9-15" aria-label="15"></a>        )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Let’s feed <code>Portfolio</code> a raw JSON payload with padded whitespace, lowercase security identifiers, compact <code>YYYYMMDD</code> dates, and an out-of-order Bermudan schedule mixing an American window with a European date:</p>
+<div id="portfolio-load-and-dump" class="cell" data-execution_count="7">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-13"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-13-1"><a href="#annotated-cell-13-1" aria-label="1"></a>raw_payload <span class="op">=</span> <span class="st">"""</span></span>
+<span id="annotated-cell-13-2"><a href="#annotated-cell-13-2" aria-label="2"></a><span class="st">{</span></span>
+<span id="annotated-cell-13-3"><a href="#annotated-cell-13-3" aria-label="3"></a><span class="st">  "name": "  EU-US Equity Vol Book  ",</span></span>
+<span id="annotated-cell-13-4"><a href="#annotated-cell-13-4" aria-label="4"></a><span class="st">  "manager": "Jane Doe",</span></span>
+<span id="annotated-cell-13-5"><a href="#annotated-cell-13-5" aria-label="5"></a><span class="st">  "accounting_currency": "USD",</span></span>
+<span id="annotated-cell-13-6"><a href="#annotated-cell-13-6" aria-label="6"></a><span class="st">  "instruments": [</span></span>
+<span id="annotated-cell-13-7"><a href="#annotated-cell-13-7" aria-label="7"></a><span class="st">    {</span></span>
+<span id="annotated-cell-13-8"><a href="#annotated-cell-13-8" aria-label="8"></a><span class="st">      "instrument_type": "european_option",</span></span>
+<span id="annotated-cell-13-9"><a href="#annotated-cell-13-9" aria-label="9"></a><span class="st">      "option_right": "call",</span></span>
+<span id="annotated-cell-13-10"><a href="#annotated-cell-13-10" aria-label="10"></a><span class="st">      "instrument_identifier": "aapl-20270618-c200",</span></span>
+<span id="annotated-cell-13-11"><a href="#annotated-cell-13-11" aria-label="11"></a><span class="st">      "instrument_currency": "USD",</span></span>
+<span id="annotated-cell-13-12"><a href="#annotated-cell-13-12" aria-label="12"></a><span class="st">      "underlying_identifier": "us0378331005",</span></span>
+<span id="annotated-cell-13-13"><a href="#annotated-cell-13-13" aria-label="13"></a><span class="st">      "underlying_amount": 100,</span></span>
+<span id="annotated-cell-13-14"><a href="#annotated-cell-13-14" aria-label="14"></a><span class="st">      "underlying_currency": "USD",</span></span>
+<span id="annotated-cell-13-15"><a href="#annotated-cell-13-15" aria-label="15"></a><span class="st">      "exercise": {</span></span>
+<span id="annotated-cell-13-16"><a href="#annotated-cell-13-16" aria-label="16"></a><span class="st">        "exercise_type": "european",</span></span>
+<span id="annotated-cell-13-17"><a href="#annotated-cell-13-17" aria-label="17"></a><span class="st">        "strike": 200.0,</span></span>
+<span id="annotated-cell-13-18"><a href="#annotated-cell-13-18" aria-label="18"></a><span class="st">        "expiry": 20270618</span></span>
+<span id="annotated-cell-13-19"><a href="#annotated-cell-13-19" aria-label="19"></a><span class="st">      }</span></span>
+<span id="annotated-cell-13-20"><a href="#annotated-cell-13-20" aria-label="20"></a><span class="st">    },</span></span>
+<span id="annotated-cell-13-21"><a href="#annotated-cell-13-21" aria-label="21"></a><span class="st">    {</span></span>
+<span id="annotated-cell-13-22"><a href="#annotated-cell-13-22" aria-label="22"></a><span class="st">      "instrument_type": "bermudan_option",</span></span>
+<span id="annotated-cell-13-23"><a href="#annotated-cell-13-23" aria-label="23"></a><span class="st">      "option_right": "call",</span></span>
+<span id="annotated-cell-13-24"><a href="#annotated-cell-13-24" aria-label="24"></a><span class="st">      "instrument_identifier": "otc-sap-berm-01",</span></span>
+<span id="annotated-cell-13-25"><a href="#annotated-cell-13-25" aria-label="25"></a><span class="st">      "instrument_currency": "EUR",</span></span>
+<span id="annotated-cell-13-26"><a href="#annotated-cell-13-26" aria-label="26"></a><span class="st">      "underlying_identifier": "de0007164600",</span></span>
+<span id="annotated-cell-13-27"><a href="#annotated-cell-13-27" aria-label="27"></a><span class="st">      "underlying_amount": 500,</span></span>
+<span id="annotated-cell-13-28"><a href="#annotated-cell-13-28" aria-label="28"></a><span class="st">      "underlying_currency": "EUR",</span></span>
+<span id="annotated-cell-13-29"><a href="#annotated-cell-13-29" aria-label="29"></a><span class="st">      "exercise": [</span></span>
+<span id="annotated-cell-13-30"><a href="#annotated-cell-13-30" aria-label="30"></a><span class="st">        {</span></span>
+<span id="annotated-cell-13-31"><a href="#annotated-cell-13-31" aria-label="31"></a><span class="st">          "exercise_type": "american",</span></span>
+<span id="annotated-cell-13-32"><a href="#annotated-cell-13-32" aria-label="32"></a><span class="st">          "strike": 215.0,</span></span>
+<span id="annotated-cell-13-33"><a href="#annotated-cell-13-33" aria-label="33"></a><span class="st">          "window_start": "2027-09-01",</span></span>
+<span id="annotated-cell-13-34"><a href="#annotated-cell-13-34" aria-label="34"></a><span class="st">          "window_end": "2027-09-15"</span></span>
+<span id="annotated-cell-13-35"><a href="#annotated-cell-13-35" aria-label="35"></a><span class="st">        },</span></span>
+<span id="annotated-cell-13-36"><a href="#annotated-cell-13-36" aria-label="36"></a><span class="st">        {</span></span>
+<span id="annotated-cell-13-37"><a href="#annotated-cell-13-37" aria-label="37"></a><span class="st">          "exercise_type": "european",</span></span>
+<span id="annotated-cell-13-38"><a href="#annotated-cell-13-38" aria-label="38"></a><span class="st">          "strike": 210.0,</span></span>
+<span id="annotated-cell-13-39"><a href="#annotated-cell-13-39" aria-label="39"></a><span class="st">          "expiry": "20270615"</span></span>
+<span id="annotated-cell-13-40"><a href="#annotated-cell-13-40" aria-label="40"></a><span class="st">        }</span></span>
+<span id="annotated-cell-13-41"><a href="#annotated-cell-13-41" aria-label="41"></a><span class="st">      ]</span></span>
+<span id="annotated-cell-13-42"><a href="#annotated-cell-13-42" aria-label="42"></a><span class="st">    }</span></span>
+<span id="annotated-cell-13-43"><a href="#annotated-cell-13-43" aria-label="43"></a><span class="st">  ]</span></span>
+<span id="annotated-cell-13-44"><a href="#annotated-cell-13-44" aria-label="44"></a><span class="st">}</span></span>
+<span id="annotated-cell-13-45"><a href="#annotated-cell-13-45" aria-label="45"></a><span class="st">"""</span></span>
+<span id="annotated-cell-13-46"><a href="#annotated-cell-13-46" aria-label="46"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-13" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-13-47" class="code-annotation-target"><a href="#annotated-cell-13-47" aria-label="47"></a>portfolio <span class="op">=</span> Portfolio.model_validate_json(raw_payload)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-annotation">
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-13" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-13" data-code-lines="47" data-code-annotation="1">When your input is a JSON string or <code>bytes</code>, prefer <code>model_validate_json()</code> over <code>Portfolio.model_validate(json.loads(...))</code>: <code>pydantic-core</code> parses JSON and validates the schema in one Rust pass without materializing intermediate Python dicts. Use <code>Portfolio.model_validate(data)</code> when <code>data</code> is already an in-memory Python <code>dict</code> (such as a decoded vendor SDK response).</span>
+</dd>
+</dl>
+</div>
+</div>
+<p>On the way out, Pydantic separates Python-native dictionary conversion from wire JSON serialization:</p>
+<div id="portfolio-serialization-types" class="cell" data-execution_count="8">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-14"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><a class="code-annotation-anchor" data-target-cell="annotated-cell-14" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-14-1" class="code-annotation-target"><a href="#annotated-cell-14-1" aria-label="1"></a>as_python_dict <span class="op">=</span> portfolio.model_dump()</span>
+<span id="annotated-cell-14-2"><a href="#annotated-cell-14-2" aria-label="2"></a><span class="bu">print</span>(</span>
+<span id="annotated-cell-14-3"><a href="#annotated-cell-14-3" aria-label="3"></a>    <span class="st">"Python dict expiry type:"</span>,</span>
+<span id="annotated-cell-14-4"><a href="#annotated-cell-14-4" aria-label="4"></a>    <span class="bu">type</span>(as_python_dict[<span class="st">"instruments"</span>][<span class="dv">0</span>][<span class="st">"final_expiry"</span>]),</span>
+<span id="annotated-cell-14-5"><a href="#annotated-cell-14-5" aria-label="5"></a>)</span>
+<span id="annotated-cell-14-6"><a href="#annotated-cell-14-6" aria-label="6"></a></span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-14" data-target-annotation="2" onclick="event.preventDefault();">2</a><span id="annotated-cell-14-7" class="code-annotation-target"><a href="#annotated-cell-14-7" aria-label="7"></a>as_json_dict <span class="op">=</span> portfolio.model_dump(mode<span class="op">=</span><span class="st">"json"</span>)</span>
+<span id="annotated-cell-14-8"><a href="#annotated-cell-14-8" aria-label="8"></a><span class="bu">print</span>(</span>
+<span id="annotated-cell-14-9"><a href="#annotated-cell-14-9" aria-label="9"></a>    <span class="st">"JSON-mode expiry value:"</span>, as_json_dict[<span class="st">"instruments"</span>][<span class="dv">0</span>][<span class="st">"final_expiry"</span>]</span>
+<span id="annotated-cell-14-10"><a href="#annotated-cell-14-10" aria-label="10"></a>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-annotation">
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-14" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-14" data-code-lines="1" data-code-annotation="1"><code>model_dump()</code> returns a Python <code>dict</code> preserving rich native types (<code>datetime.date</code>, <code>StrEnum</code> members, tuples) alongside <code>@computed_field</code> values.</span>
+</dd>
+<dt data-target-cell="annotated-cell-14" data-target-annotation="2">2</dt>
+<dd>
+<span data-code-cell="annotated-cell-14" data-code-lines="7" data-code-annotation="2"><code>model_dump(mode="json")</code> converts values into JSON-compatible primitives (<code>str</code>, <code>list</code>, <code>float</code>, <code>int</code>)—useful when passing a validated payload to a legacy SDK that expects plain JSON dicts.</span>
+</dd>
+</dl>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Python dict expiry type: &lt;class 'datetime.date'&gt;
+JSON-mode expiry value: 2027-06-18</code></pre>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Inspect serialized JSON output (<code>model_dump_json</code>)
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<div id="portfolio-serialization-json" class="cell" data-execution_count="9">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a><span class="bu">print</span>(portfolio.model_dump_json(indent<span class="op">=</span><span class="dv">2</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>{
+  "name": "EU-US Equity Vol Book",
+  "manager": "Jane Doe",
+  "accounting_currency": "USD",
+  "instruments": [
+    {
+      "instrument_type": "european_option",
+      "option_right": "call",
+      "exercise": {
+        "exercise_type": "european",
+        "strike": 200.0,
+        "expiry": "2027-06-18"
+      },
+      "instrument_identifier": "AAPL-20270618-C200",
+      "instrument_currency": "USD",
+      "underlying_identifier": "US0378331005",
+      "underlying_amount": 100,
+      "underlying_currency": "USD",
+      "final_expiry": "2027-06-18"
+    },
+    {
+      "instrument_type": "bermudan_option",
+      "option_right": "call",
+      "exercise": [
+        {
+          "exercise_type": "european",
+          "strike": 210.0,
+          "expiry": "2027-06-15"
+        },
+        {
+          "exercise_type": "american",
+          "strike": 215.0,
+          "window_start": "2027-09-01",
+          "window_end": "2027-09-15"
+        }
+      ],
+      "instrument_identifier": "OTC-SAP-BERM-01",
+      "instrument_currency": "EUR",
+      "underlying_identifier": "DE0007164600",
+      "underlying_amount": 500,
+      "underlying_currency": "EUR",
+      "final_expiry": "2027-09-15"
+    }
+  ],
+  "currencies": [
+    "EUR",
+    "USD"
+  ]
+}</code></pre>
+</div>
+</div>
+<p>Notice trimmed strings, uppercased <code>SecurityId</code> values, the sorted Bermudan schedule, each instrument’s <code>final_expiry</code>, and the portfolio’s <code>currencies</code> tuple.</p>
+</div>
+</div>
+</div>
+<section id="exporting-self-documenting-json-schema" class="level3">
+<h3 class="anchored" data-anchor-id="exporting-self-documenting-json-schema">Exporting Self-Documenting JSON Schema</h3>
+<p>Remember <code>use_attribute_docstrings=True</code> on <code>Model</code>? Exporting JSON Schema from our module turns every class docstring, attribute docstring, numeric bound, and union discriminator into OpenAPI metadata automatically:</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Inspect exported JSON Schema &amp; discriminator
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<div id="json-schema-export" class="cell" data-execution_count="10">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-25"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-25-1"><a href="#annotated-cell-25-1" aria-label="1"></a><span class="im">import</span> json</span>
+<span id="annotated-cell-25-2"><a href="#annotated-cell-25-2" aria-label="2"></a></span>
+<span id="annotated-cell-25-3"><a href="#annotated-cell-25-3" aria-label="3"></a><span class="im">from</span> pydantic_options_portfolio <span class="im">import</span> (</span>
+<a class="code-annotation-anchor" data-target-cell="annotated-cell-25" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-25-4" class="code-annotation-target"><a href="#annotated-cell-25-4" aria-label="4"></a>    EuropeanExercise,</span>
+<span id="annotated-cell-25-5"><a href="#annotated-cell-25-5" aria-label="5"></a>    Instrument,</span>
+<span id="annotated-cell-25-6"><a href="#annotated-cell-25-6" aria-label="6"></a>)</span>
+<span id="annotated-cell-25-7"><a href="#annotated-cell-25-7" aria-label="7"></a></span>
+<span id="annotated-cell-25-8"><a href="#annotated-cell-25-8" aria-label="8"></a><span class="bu">print</span>(json.dumps(EuropeanExercise.model_json_schema(), indent<span class="op">=</span><span class="dv">2</span>))</span>
+<span id="annotated-cell-25-9"><a href="#annotated-cell-25-9" aria-label="9"></a><span class="bu">print</span>(</span>
+<span id="annotated-cell-25-10"><a href="#annotated-cell-25-10" aria-label="10"></a>    json.dumps(</span>
+<span id="annotated-cell-25-11"><a href="#annotated-cell-25-11" aria-label="11"></a>        TypeAdapter(Instrument).json_schema()[<span class="st">"discriminator"</span>], indent<span class="op">=</span><span class="dv">2</span></span>
+<span id="annotated-cell-25-12"><a href="#annotated-cell-25-12" aria-label="12"></a>    )</span>
+<span id="annotated-cell-25-13"><a href="#annotated-cell-25-13" aria-label="13"></a>)</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-annotation">
+<dl class="code-annotation-container-grid">
+<dt data-target-cell="annotated-cell-25" data-target-annotation="1">1</dt>
+<dd>
+<span data-code-cell="annotated-cell-25" data-code-lines="4" data-code-annotation="1">Python discards attribute docstrings at runtime, so Pydantic extracts them by parsing the <code>.py</code> module’s AST via <code>inspect.getsource()</code>—import models from a <code>.py</code> file rather than an interactive REPL when generating schemas.</span>
+</dd>
+</dl>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>{
+  "$defs": {
+    "MarketDate": {
+      "format": "date",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "European exercise terms: exercisable only on `expiry` at `strike`.",
+  "properties": {
+    "exercise_type": {
+      "const": "european",
+      "default": "european",
+      "description": "Exercise style discriminator.",
+      "title": "Exercise Type",
+      "type": "string"
+    },
+    "strike": {
+      "description": "Strike price in the option's currency.",
+      "exclusiveMinimum": 0,
+      "title": "Strike",
+      "type": "number"
+    },
+    "expiry": {
+      "$ref": "#/$defs/MarketDate",
+      "description": "Single date on which the option may be exercised."
+    }
+  },
+  "required": [
+    "strike",
+    "expiry"
+  ],
+  "title": "EuropeanExercise",
+  "type": "object"
+}
+{
+  "mapping": {
+    "american_option": "#/$defs/AmericanOption",
+    "bermudan_option": "#/$defs/BermudanOption",
+    "european_option": "#/$defs/EuropeanOption"
+  },
+  "propertyName": "instrument_type"
+}</code></pre>
+</div>
+</div>
+<p>Notice <code>"additionalProperties": false</code> (from <code>extra="forbid"</code>), <code>"exclusiveMinimum": 0</code> (from <code>PositiveFloat</code>), field <code>"description"</code> strings lifted from docstrings, and the explicit OpenAPI <code>discriminator</code> mapping across all three option variants.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>What a Production Booking Schema Still Needs
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The <code>Portfolio</code> schema above stays compact to highlight Pydantic patterns. Before using it for a real trading book, plan for:</p>
+<ul>
+<li><strong>Position size and direction</strong>: separate contract <code>multiplier</code> from signed <code>quantity</code> (long/short lots) instead of overloading <code>underlying_amount</code>, and in larger books split a security master (<code>instrument_id</code> to terms) from dated (<code>as_of_date</code>) portfolio holdings.</li>
+<li><strong>Settlement and symbology</strong>: add <code>settlement_type</code> (<code>physical</code> vs.&nbsp;<code>cash</code>), an explicit <code>id_type</code> tag (so ISIN/FIGI/OCC rules do not collide), and a holiday calendar layer for valid business-day expiries.</li>
+<li><strong>Sub-unit quotes and ticks</strong>: ISO 4217 <code>Currency</code> rejects pence/cent equity quotes like <code>GBX</code>/<code>ZAc</code> (a 100× valuation trap if normalized inconsistently), and exact settlement systems often swap <code>PositiveFloat</code> for <code>Decimal</code>.</li>
+<li><strong>Runtime hooks</strong>: <code>BeforeValidator</code>/<code>AfterValidator</code> bounce out of Rust into Python per field value, and <code>@computed_field</code> recomputes on every access or dump unless paired with <code>@functools.cached_property</code> (safe because <code>frozen=True</code>).</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
+<section id="when-to-reach-for-polars-instead" class="level2">
+<h2 class="anchored" data-anchor-id="when-to-reach-for-polars-instead">When to Reach for Polars Instead</h2>
+<p>Combining a strict base <code>Model</code>, <code>Annotated</code> domain aliases, nested discriminated unions, generic base models, and <code>@computed_field</code> turns deeply nested payloads from a source of Swagger guesswork into an explicit, self-documenting boundary. You validate untrusted inputs once at the edge, work with immutable typed objects inside your core logic, and export accurate OpenAPI / JSON Schemas straight from the classes and docstrings you already wrote.</p>
+<p>Know where to stop, though. Even with <code>pydantic-core</code> executing validation and JSON parsing in Rust, Pydantic still allocates one Python object per model instance (with <code>__dict__</code>, <code>__pydantic_fields_set__</code>, and nested field objects). Compare parsing and valuing 100,000 flat cash-equity rows through a Pydantic <code>Model</code> against loading and validating the same rows in a typed Polars <code>DataFrame</code>:</p>
+<div id="pydantic-vs-polars-benchmark" class="cell" data-execution_count="11">
+<details open="" class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-label="1"></a><span class="im">import</span> io</span>
+<span id="cb14-2"><a href="#cb14-2" aria-label="2"></a><span class="im">import</span> time</span>
+<span id="cb14-3"><a href="#cb14-3" aria-label="3"></a><span class="im">import</span> tracemalloc</span>
+<span id="cb14-4"><a href="#cb14-4" aria-label="4"></a></span>
+<span id="cb14-5"><a href="#cb14-5" aria-label="5"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb14-6"><a href="#cb14-6" aria-label="6"></a></span>
+<span id="cb14-7"><a href="#cb14-7" aria-label="7"></a></span>
+<span id="cb14-8"><a href="#cb14-8" aria-label="8"></a><span class="kw">class</span> StockPosition(Model):</span>
+<span id="cb14-9"><a href="#cb14-9" aria-label="9"></a>    ticker: SecurityId</span>
+<span id="cb14-10"><a href="#cb14-10" aria-label="10"></a>    shares: PositiveInt</span>
+<span id="cb14-11"><a href="#cb14-11" aria-label="11"></a>    price: PositiveFloat</span>
+<span id="cb14-12"><a href="#cb14-12" aria-label="12"></a>    currency: Currency</span>
+<span id="cb14-13"><a href="#cb14-13" aria-label="13"></a></span>
+<span id="cb14-14"><a href="#cb14-14" aria-label="14"></a></span>
+<span id="cb14-15"><a href="#cb14-15" aria-label="15"></a>n_rows <span class="op">=</span> <span class="dv">100_000</span></span>
+<span id="cb14-16"><a href="#cb14-16" aria-label="16"></a>one_row <span class="op">=</span> <span class="st">b'{"ticker":"AAPL","shares":100,"price":215.5,"currency":"USD"}'</span></span>
+<span id="cb14-17"><a href="#cb14-17" aria-label="17"></a>json_array <span class="op">=</span> <span class="st">b"["</span> <span class="op">+</span> <span class="st">b","</span>.join([one_row] <span class="op">*</span> n_rows) <span class="op">+</span> <span class="st">b"]"</span></span>
+<span id="cb14-18"><a href="#cb14-18" aria-label="18"></a>ndjson_bytes <span class="op">=</span> (one_row <span class="op">+</span> <span class="st">b"</span><span class="ch">\n</span><span class="st">"</span>) <span class="op">*</span> n_rows</span>
+<span id="cb14-19"><a href="#cb14-19" aria-label="19"></a></span>
+<span id="cb14-20"><a href="#cb14-20" aria-label="20"></a>stock_adapter <span class="op">=</span> TypeAdapter(<span class="bu">tuple</span>[StockPosition, ...])</span>
+<span id="cb14-21"><a href="#cb14-21" aria-label="21"></a></span>
+<span id="cb14-22"><a href="#cb14-22" aria-label="22"></a><span class="co"># 1. Measure Pydantic latency without tracemalloc overhead.</span></span>
+<span id="cb14-23"><a href="#cb14-23" aria-label="23"></a>t0 <span class="op">=</span> time.perf_counter()</span>
+<span id="cb14-24"><a href="#cb14-24" aria-label="24"></a>positions <span class="op">=</span> stock_adapter.validate_json(json_array)</span>
+<span id="cb14-25"><a href="#cb14-25" aria-label="25"></a>pydantic_mv <span class="op">=</span> <span class="bu">sum</span>(pos.shares <span class="op">*</span> pos.price <span class="cf">for</span> pos <span class="kw">in</span> positions)</span>
+<span id="cb14-26"><a href="#cb14-26" aria-label="26"></a>pydantic_ms <span class="op">=</span> (time.perf_counter() <span class="op">-</span> t0) <span class="op">*</span> <span class="dv">1000</span></span>
+<span id="cb14-27"><a href="#cb14-27" aria-label="27"></a></span>
+<span id="cb14-28"><a href="#cb14-28" aria-label="28"></a><span class="co"># 2. Measure Pydantic peak Python heap in a separate traced pass.</span></span>
+<span id="cb14-29"><a href="#cb14-29" aria-label="29"></a>tracemalloc.start()</span>
+<span id="cb14-30"><a href="#cb14-30" aria-label="30"></a>_ <span class="op">=</span> stock_adapter.validate_json(json_array)</span>
+<span id="cb14-31"><a href="#cb14-31" aria-label="31"></a>_, pydantic_peak_bytes <span class="op">=</span> tracemalloc.get_traced_memory()</span>
+<span id="cb14-32"><a href="#cb14-32" aria-label="32"></a>tracemalloc.stop()</span>
+<span id="cb14-33"><a href="#cb14-33" aria-label="33"></a></span>
+<span id="cb14-34"><a href="#cb14-34" aria-label="34"></a><span class="co"># 3. Measure Polars NDJSON load + vectorized checks + per-currency MV.</span></span>
+<span id="cb14-35"><a href="#cb14-35" aria-label="35"></a>t0 <span class="op">=</span> time.perf_counter()</span>
+<span id="cb14-36"><a href="#cb14-36" aria-label="36"></a>df <span class="op">=</span> pl.read_ndjson(</span>
+<span id="cb14-37"><a href="#cb14-37" aria-label="37"></a>    io.BytesIO(ndjson_bytes),</span>
+<span id="cb14-38"><a href="#cb14-38" aria-label="38"></a>    schema<span class="op">=</span>{</span>
+<span id="cb14-39"><a href="#cb14-39" aria-label="39"></a>        <span class="st">"ticker"</span>: pl.String,</span>
+<span id="cb14-40"><a href="#cb14-40" aria-label="40"></a>        <span class="st">"shares"</span>: pl.Int64,</span>
+<span id="cb14-41"><a href="#cb14-41" aria-label="41"></a>        <span class="st">"price"</span>: pl.Float64,</span>
+<span id="cb14-42"><a href="#cb14-42" aria-label="42"></a>        <span class="st">"currency"</span>: pl.Categorical,</span>
+<span id="cb14-43"><a href="#cb14-43" aria-label="43"></a>    },</span>
+<span id="cb14-44"><a href="#cb14-44" aria-label="44"></a>).<span class="bu">filter</span>(</span>
+<span id="cb14-45"><a href="#cb14-45" aria-label="45"></a>    (pl.col(<span class="st">"shares"</span>) <span class="op">&gt;</span> <span class="dv">0</span>)</span>
+<span id="cb14-46"><a href="#cb14-46" aria-label="46"></a>    <span class="op">&amp;</span> pl.col(<span class="st">"price"</span>).is_finite()</span>
+<span id="cb14-47"><a href="#cb14-47" aria-label="47"></a>    <span class="op">&amp;</span> (pl.col(<span class="st">"price"</span>) <span class="op">&gt;</span> <span class="dv">0</span>)</span>
+<span id="cb14-48"><a href="#cb14-48" aria-label="48"></a>)</span>
+<span id="cb14-49"><a href="#cb14-49" aria-label="49"></a>polars_mv <span class="op">=</span> (</span>
+<span id="cb14-50"><a href="#cb14-50" aria-label="50"></a>    df.group_by(<span class="st">"currency"</span>)</span>
+<span id="cb14-51"><a href="#cb14-51" aria-label="51"></a>    .agg((pl.col(<span class="st">"shares"</span>) <span class="op">*</span> pl.col(<span class="st">"price"</span>)).<span class="bu">sum</span>().alias(<span class="st">"mv"</span>))</span>
+<span id="cb14-52"><a href="#cb14-52" aria-label="52"></a>    .to_dicts()</span>
+<span id="cb14-53"><a href="#cb14-53" aria-label="53"></a>)</span>
+<span id="cb14-54"><a href="#cb14-54" aria-label="54"></a>polars_ms <span class="op">=</span> (time.perf_counter() <span class="op">-</span> t0) <span class="op">*</span> <span class="dv">1000</span></span>
+<span id="cb14-55"><a href="#cb14-55" aria-label="55"></a></span>
+<span id="cb14-56"><a href="#cb14-56" aria-label="56"></a><span class="bu">print</span>(</span>
+<span id="cb14-57"><a href="#cb14-57" aria-label="57"></a>    <span class="ss">f"Pydantic (</span><span class="sc">{</span>n_rows<span class="sc">:,}</span><span class="ss"> rows): </span><span class="sc">{</span>pydantic_ms<span class="sc">:5.1f}</span><span class="ss"> ms "</span></span>
+<span id="cb14-58"><a href="#cb14-58" aria-label="58"></a>    <span class="ss">f"(</span><span class="sc">{</span>pydantic_ms <span class="op">*</span> <span class="dv">1000</span> <span class="op">/</span> n_rows<span class="sc">:.2f}</span><span class="ss"> us/row) | "</span></span>
+<span id="cb14-59"><a href="#cb14-59" aria-label="59"></a>    <span class="ss">f"Peak Python heap: </span><span class="sc">{</span>pydantic_peak_bytes <span class="op">/</span> <span class="dv">1024</span><span class="op">**</span><span class="dv">2</span><span class="sc">:4.1f}</span><span class="ss"> MB | "</span></span>
+<span id="cb14-60"><a href="#cb14-60" aria-label="60"></a>    <span class="ss">f"MV: $</span><span class="sc">{</span>pydantic_mv<span class="sc">:,.0f}</span><span class="ss">"</span></span>
+<span id="cb14-61"><a href="#cb14-61" aria-label="61"></a>)</span>
+<span id="cb14-62"><a href="#cb14-62" aria-label="62"></a><span class="bu">print</span>(</span>
+<span id="cb14-63"><a href="#cb14-63" aria-label="63"></a>    <span class="ss">f"Polars   (</span><span class="sc">{</span>n_rows<span class="sc">:,}</span><span class="ss"> rows): </span><span class="sc">{</span>polars_ms<span class="sc">:5.1f}</span><span class="ss"> ms "</span></span>
+<span id="cb14-64"><a href="#cb14-64" aria-label="64"></a>    <span class="ss">f"(</span><span class="sc">{</span>polars_ms <span class="op">*</span> <span class="dv">1000</span> <span class="op">/</span> n_rows<span class="sc">:.2f}</span><span class="ss"> us/row) | "</span></span>
+<span id="cb14-65"><a href="#cb14-65" aria-label="65"></a>    <span class="ss">f"Resting Arrow buffers: </span><span class="sc">{</span>df<span class="sc">.</span>estimated_size(<span class="st">'mb'</span>)<span class="sc">:4.1f}</span><span class="ss"> MB | "</span></span>
+<span id="cb14-66"><a href="#cb14-66" aria-label="66"></a>    <span class="ss">f"MV: </span><span class="sc">{</span>polars_mv<span class="sc">}</span><span class="ss">"</span></span>
+<span id="cb14-67"><a href="#cb14-67" aria-label="67"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>Pydantic (100,000 rows): 211.6 ms (2.12 us/row) | Peak Python heap: 56.6 MB | MV: $2,155,000,000
+Polars   (100,000 rows):  20.4 ms (0.20 us/row) | Resting Arrow buffers:  2.3 MB | MV: [{'currency': 'USD', 'mv': 2155000000.0}]</code></pre>
+</div>
+</div>
+<p>Treat these numbers with healthy skepticism: Polars reads multi-threaded NDJSON without running Pydantic’s regex or ISO 4217 checks, <code>tracemalloc</code> tracks peak <em>Python</em> heap only (not Rust allocations), <code>df.estimated_size('mb')</code> reports <em>resting</em> Arrow buffers only (not parse peak), and repeating one identical row maximizes cache locality. Even with those caveats, the order-of-magnitude gap is real:</p>
+<ul>
+<li><strong>Under a few thousand nested contracts</strong> (OTC tickets, API requests, vendor SDK responses): a couple of microseconds per flat row—or tens of microseconds for deeply nested options—is negligible next to the validation bugs Pydantic catches.</li>
+<li><strong>100,000+ flat, homogeneous positions</strong> sharing <code>(ticker, shares, price, currency)</code>: allocating a Python object per row wastes an order of magnitude in CPU time and memory compared with contiguous Arrow buffers.</li>
+<li><strong>Hybrid systems</strong>: use Pydantic for the portfolio envelope, metadata, and ragged OTC legs, and hand uniform equity or time-series tables to Polars / Arrow IPC.</li>
+</ul>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Download the complete standalone schema module from <a href="pydantic_options_portfolio.py"><code>pydantic_options_portfolio.py</code></a>.</p>
+</div>
+</div>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const path = window.location.pathname;
+
+  // 1. Top reading progress bar on article & lesson pages
+  const isArticle =
+    path.includes("/posts/") || /\/2025-python-academy\/[^/]+\//.test(path);
+  const docContent = document.querySelector("#quarto-document-content");
+
+  if (isArticle && docContent && !document.querySelector(".quarto-reading-progress-bar")) {
+    const bar = document.createElement("div");
+    bar.className = "quarto-reading-progress-bar";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.prepend(bar);
+
+    let ticking = false;
+    const updateProgress = function () {
+      ticking = false;
+      const rect = docContent.getBoundingClientRect();
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const start = rect.top + scrollTop;
+      const total = Math.max(1, docContent.offsetHeight - window.innerHeight * 0.6);
+      const pct = Math.min(100, Math.max(0, ((scrollTop - start + 120) / total) * 100));
+      bar.style.width = (scrollTop <= 10 ? 0 : pct).toFixed(1) + "%";
+    };
+    const onScroll = function () {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateProgress);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateProgress();
+  }
+
+  // 2. Active navbar route state + external indicator on dropdown items
+  document.querySelectorAll(".navbar-nav .nav-link").forEach(function (link) {
+    if (link.classList.contains("dropdown-toggle")) return;
+    const href = link.getAttribute("href");
+    if (!href || href === "#") return;
+    try {
+      const parsed = new URL(href, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      const target = parsed.pathname;
+      const isHome =
+        target === "/" ||
+        (target.endsWith("/index.html") &&
+          !/\/(resume|teaching|hobbies|posts)\//.test(target));
+      if (isHome) {
+        if (path === "/" || path === "/index.html" || path.startsWith("/posts/")) {
+          link.classList.add("is-active");
+        }
+      } else {
+        const section = target.replace(/index\.html$/, "");
+        if (section && path.startsWith(section)) {
+          link.classList.add("is-active");
+        }
+      }
+    } catch (_err) {
+      // Ignore unparsable links
+    }
+  });
+
+  document.querySelectorAll(".navbar .dropdown-item").forEach(function (item) {
+    const href = item.getAttribute("href") || "";
+    if (href.startsWith("http")) {
+      item.classList.add("is-external");
+      item.setAttribute("target", "_blank");
+      item.setAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  // 3. Cmd/Ctrl+K search shortcut + subtle "/" keycap badge in navbar search
+  const openSearch = function () {
+    const trigger = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (trigger) trigger.click();
+  };
+
+  document.addEventListener("keydown", function (event) {
+    const tag = (event.target && event.target.tagName) || "";
+    const editable =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      (event.target && event.target.isContentEditable);
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !editable) {
+      event.preventDefault();
+      openSearch();
+    }
+  });
+
+  document.querySelectorAll("[data-open-search]").forEach(function (btn) {
+    btn.addEventListener("click", openSearch);
+  });
+
+  const attachSearchBadge = function () {
+    const btn = document.querySelector("#quarto-search .aa-DetachedSearchButton");
+    if (btn && !btn.querySelector(".search-kbd")) {
+      const kbd = document.createElement("kbd");
+      kbd.className = "search-kbd";
+      kbd.textContent = "/";
+      kbd.title = "Press / or Cmd+K to search";
+      btn.appendChild(kbd);
+    }
+  };
+  attachSearchBadge();
+  setTimeout(attachSearchBadge, 300);
+
+  // 4. Language badges on static & executable code fences (skip Termynal)
+  const LANG_IGNORE = new Set([
+    "sourcecode",
+    "numbersource",
+    "numberlines",
+    "number-lines",
+    "code-annotation-code",
+    "code-with-copy",
+    "code-annotated",
+    "cell-code",
+    "has-line-numbers",
+  ]);
+  document.querySelectorAll("div.sourceCode").forEach(function (wrapper) {
+    if (wrapper.closest(".termy") || wrapper.querySelector(".code-lang-badge")) return;
+    const pre = wrapper.querySelector("pre.sourceCode");
+    if (!pre) return;
+    let lang = "";
+    for (const cls of wrapper.classList) {
+      if (!LANG_IGNORE.has(cls.toLowerCase())) {
+        lang = cls;
+        break;
+      }
+    }
+    if (!lang) {
+      for (const cls of pre.classList) {
+        if (!LANG_IGNORE.has(cls.toLowerCase())) {
+          lang = cls;
+          break;
+        }
+      }
+    }
+    if (lang) {
+      const badge = document.createElement("span");
+      badge.className = "code-lang-badge";
+      badge.textContent = lang;
+      wrapper.appendChild(badge);
+    }
+  });
+
+  // 5. Resume technology token pills (progressive enhancement over clean Markdown)
+  document.querySelectorAll(".resume-tech p").forEach(function (p) {
+    const strong = p.querySelector("strong");
+    if (!strong || !/technologies/i.test(strong.textContent || "")) return;
+    const fullText = (p.textContent || "").replace(/^\s*Technologies:\s*/i, "").replace(/\.\s*$/, "");
+    const tokens = fullText
+      .split(",")
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "resume-tech-pills";
+    const label = document.createElement("span");
+    label.className = "resume-tech-label";
+    label.textContent = "Technologies";
+    wrap.appendChild(label);
+    tokens.forEach(function (tok) {
+      const pill = document.createElement("span");
+      pill.className = "tech-pill";
+      pill.textContent = tok;
+      wrap.appendChild(pill);
+    });
+    p.replaceWith(wrap);
+  });
+
+  // 6. Heading anchor link copy toast (event delegation so it catches anchors added by Quarto after-body)
+  document.addEventListener("click", function (event) {
+    const anchor = event.target && event.target.closest && event.target.closest("a.anchorjs-link");
+    if (!anchor) return;
+    const url = anchor.href;
+    if (navigator.clipboard && url) {
+      navigator.clipboard.writeText(url).catch(function () {});
+    }
+    if (window.tippy) {
+      const instance = anchor._tippy || window.tippy(anchor, {
+        content: "Link copied",
+        trigger: "manual",
+        placement: "top",
+      });
+      instance.setContent("Link copied");
+      instance.show();
+      setTimeout(function () {
+        instance.hide();
+      }, 1200);
+    }
+  });
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const header = document.querySelector("#title-block-header");
+  const meta = header && header.querySelector(".quarto-title-meta");
+  const categories = header && header.querySelector(".quarto-categories");
+  if (meta && categories) {
+    meta.appendChild(categories);
+  }
+
+  const path = window.location.pathname;
+  const isPolishPage = path.endsWith("-pl.html");
+  const docContent = document.querySelector("#quarto-document-content");
+  const isAcademyLesson = /\/2025-python-academy\/[^/]+\//.test(path);
+  const isArticle = path.includes("/posts/") || isAcademyLesson;
+
+  // 0. Calm course kicker & clean module header on Python Academy lessons
+  if (isAcademyLesson) {
+    document.body.classList.add("academy-lesson-page");
+    const moduleSlugs = [
+      "25-10-12-python-academy-fibonacci",
+      "25-10-23-python-academy-functions-closures-decorators",
+      "25-11-05-python-academy-iteration",
+      "25-11-27-python-academy-environment-management",
+      "25-12-04-python-academy-class-anatomy",
+      "25-12-12-python-academy-data-model",
+      "25-12-18-python-academy-oop-basics",
+    ];
+    let modNum = moduleSlugs.findIndex(function (slug) {
+      return path.includes(slug);
+    }) + 1;
+    if (modNum <= 0) {
+      const activeSidebar = document.querySelector(".sidebar-item-text.active");
+      const m = activeSidebar && (activeSidebar.textContent || "").match(/\b0?([1-9])\b/);
+      if (m) modNum = Number(m[1]);
+    }
+    const overviewHref = new URL("../index.html", window.location.href).pathname;
+    const label = modNum > 0 ? "Module " + modNum + " of " + moduleSlugs.length : "Module";
+    const kickerHtml =
+      '<ol class="breadcrumb">' +
+      '<li class="breadcrumb-item"><a href="' + overviewHref + '">Python Academy</a></li>' +
+      '<li class="breadcrumb-item">' + label + "</li>" +
+      "</ol>";
+    const existingBreadcrumbs = document.querySelectorAll(".quarto-page-breadcrumbs");
+    existingBreadcrumbs.forEach(function (nav) {
+      nav.innerHTML = kickerHtml;
+    });
+    if (header && !header.querySelector(".quarto-title-breadcrumbs")) {
+      const titleEl = header.querySelector(".title");
+      const kicker = document.createElement("nav");
+      kicker.className = "quarto-page-breadcrumbs quarto-title-breadcrumbs academy-kicker";
+      kicker.setAttribute("aria-label", "Breadcrumbs");
+      kicker.innerHTML = kickerHtml;
+      if (titleEl && titleEl.parentNode) {
+        titleEl.parentNode.insertBefore(kicker, titleEl);
+      }
+    }
+  }
+
+  // 1. Reading time indicator on article pages
+  if (meta && docContent && isArticle && !meta.querySelector(".reading-time-meta")) {
+    const text = (docContent.innerText || "").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const minutes = Math.max(1, Math.round(words / 220));
+    const block = document.createElement("div");
+    block.className = "reading-time-meta";
+    const heading = document.createElement("div");
+    heading.className = "quarto-title-meta-heading";
+    heading.textContent = "Reading time";
+    const contents = document.createElement("div");
+    contents.className = "quarto-title-meta-contents";
+    const p = document.createElement("p");
+    p.textContent = isPolishPage ? minutes + " min czytania" : minutes + " min read";
+    contents.appendChild(p);
+    block.append(heading, contents);
+    if (categories) {
+      meta.insertBefore(block, categories);
+    } else {
+      meta.appendChild(block);
+    }
+  }
+
+  // 2. Promote inline bilingual link into header .lang-switcher (EN | PL) pill
+  if (header && docContent && isArticle && !header.querySelector(".lang-switcher")) {
+    const currentDir = path.replace(/\/[^/]*$/, "");
+    const candidates = Array.from(docContent.querySelectorAll("p a"));
+    const langLink = candidates.find(function (a) {
+      try {
+        const targetPath = new URL(a.href, window.location.href).pathname;
+        if (isPolishPage) {
+          return targetPath === currentDir + "/" || targetPath === currentDir + "/index.html";
+        }
+        return targetPath === currentDir + "/index-pl.html";
+      } catch (_err) {
+        return false;
+      }
+    });
+
+    if (langLink) {
+      const parentP = langLink.closest("p");
+      const text = parentP ? (parentP.textContent || "").trim() : "";
+      if (parentP && text.length < 80) {
+        const switcher = document.createElement("div");
+        switcher.className = "lang-switcher";
+
+        const makeLangItem = function (label, active, href) {
+          if (active) {
+            const span = document.createElement("span");
+            span.className = "lang-btn active";
+            span.setAttribute("aria-current", "page");
+            span.textContent = label;
+            return span;
+          }
+          const a = document.createElement("a");
+          a.className = "lang-btn";
+          a.href = href;
+          a.textContent = label;
+          return a;
+        };
+
+        const siblingHref = langLink.getAttribute("href") || "";
+        switcher.append(
+          makeLangItem("EN", !isPolishPage, siblingHref),
+          makeLangItem("PL", isPolishPage, siblingHref)
+        );
+        header.appendChild(switcher);
+        parentP.hidden = true;
+      }
+    }
+  }
+
+  // 3. Conditional "Expand / Collapse all code" button when >= 2 folded blocks exist
+  const folds = Array.from(document.querySelectorAll("details.code-fold"));
+  if (meta && folds.length >= 2) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-fold-all-btn";
+    const syncLabel = function () {
+      const allOpen = folds.every(function (d) { return d.open; });
+      btn.textContent = allOpen ? "Collapse all code" : "Expand all code";
+    };
+    syncLabel();
+    btn.addEventListener("click", function () {
+      const shouldOpen = !folds.every(function (d) { return d.open; });
+      folds.forEach(function (d) { d.open = shouldOpen; });
+      syncLabel();
+    });
+    if (categories) {
+      meta.insertBefore(btn, categories);
+    } else {
+      meta.appendChild(btn);
+    }
+  }
+
+  // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
+  if (docContent && path.startsWith("/posts/") && !isPolishPage) {
+    fetch("/post-nav.json")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (entries) {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const posts = entries.filter(function (e) { return e.kind === "post"; });
+        const idx = posts.findIndex(function (e) {
+          return path === e.href || path + "index.html" === e.href;
+        });
+        if (idx === -1) return;
+
+        const current = posts[idx];
+        const newer = idx > 0 ? posts[idx - 1] : null;
+        const older = idx < posts.length - 1 ? posts[idx + 1] : null;
+        const related = posts
+          .filter(function (e, i) {
+            return i !== idx && e.category && e.category === current.category;
+          })
+          .slice(0, 3);
+
+        const nav = document.createElement("nav");
+        nav.className = "post-nav-footer";
+        nav.setAttribute("aria-label", "Article navigation");
+
+        const grid = document.createElement("div");
+        grid.className = "post-nav-grid";
+
+        const makeCard = function (entry, label, extraClass) {
+          const a = document.createElement("a");
+          a.className = "post-nav-card" + (extraClass ? " " + extraClass : "");
+          a.href = entry.href;
+          const lbl = document.createElement("span");
+          lbl.className = "post-nav-label";
+          lbl.textContent = label;
+          const ttl = document.createElement("span");
+          ttl.className = "post-nav-title";
+          ttl.textContent = entry.title;
+          a.append(lbl, ttl);
+          return a;
+        };
+
+        if (older) {
+          grid.appendChild(makeCard(older, "← Previous post", "is-prev"));
+        } else {
+          grid.appendChild(document.createElement("div"));
+        }
+        if (newer) {
+          grid.appendChild(makeCard(newer, "Next post →", "is-next"));
+        }
+        nav.appendChild(grid);
+
+        if (related.length > 0) {
+          const relWrap = document.createElement("div");
+          relWrap.className = "post-related";
+          const h = document.createElement("p");
+          h.className = "post-related-heading";
+          h.textContent = "More in " + current.category;
+          const ul = document.createElement("ul");
+          ul.className = "post-related-list";
+          related.forEach(function (entry) {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = entry.href;
+            const spanT = document.createElement("span");
+            spanT.textContent = entry.title;
+            const spanD = document.createElement("span");
+            spanD.className = "post-related-date";
+            spanD.textContent = entry.reading_time
+              ? entry.date + " · " + entry.reading_time
+              : entry.date;
+            a.append(spanT, spanD);
+            li.appendChild(a);
+            ul.appendChild(li);
+          });
+          relWrap.append(h, ul);
+          nav.appendChild(relWrap);
+        }
+
+        docContent.appendChild(nav);
+      })
+      .catch(function () {
+        // Offline or single-page preview without post-nav.json
+      });
+  }
+});
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/bwrob\.dev\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<input type="hidden" id="giscus-base-theme" value="dark">
+<input type="hidden" id="giscus-alt-theme" value="light">
+<script>
+  function loadGiscus() {
+    // Function to get the theme based on body class
+    const getTheme = () => {
+      let baseTheme = document.getElementById('giscus-base-theme').value;
+      let altTheme = document.getElementById('giscus-alt-theme').value;
+      if (authorPrefersDark) {
+          [baseTheme, altTheme] = [altTheme, baseTheme];
+      }
+      return document.body.classList.contains('quarto-dark') ? altTheme : baseTheme;
+    };
+    const script = document.createElement("script");
+    script.src = "https://giscus.app/client.js";
+    script.async = true;
+    script.dataset.repo = "bwrob/bwrob.github.io";
+    script.dataset.repoId = "R_kgDOLzf1hw";
+    script.dataset.category = "General";
+    script.dataset.categoryId = "";
+    script.dataset.mapping = "pathname";
+    script.dataset.reactionsEnabled = "0";
+    script.dataset.emitMetadata = "0";
+    script.dataset.inputPosition = "top";
+    script.dataset.theme = getTheme();
+    script.dataset.lang = "en";
+    script.crossOrigin = "anonymous";
+    // Append the script to the desired div instead of at the end of the body
+    document.getElementById("quarto-content").appendChild(script);
+  }
+  loadGiscus();
+</script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+      &nbsp;
+    </div>   
+    <div class="nav-footer-center">
+<p>bwrob.dev · Terminal Theme · 2026. Built with Quarto.</p>
+</div>
+    <div class="nav-footer-right">
+      &nbsp;
+    </div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

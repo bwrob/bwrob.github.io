@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "numpy>=2.3.3",
+# ]
+# ///
 """A script to simulate Out of Memory (OOM) errors in pure Python and NumPy."""
 
 import os

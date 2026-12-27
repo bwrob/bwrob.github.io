@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Efficient iteration and generator patterns in Python.
 
 This module demonstrates various techniques for efficient data processing,

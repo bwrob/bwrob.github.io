@@ -1,3 +1,11 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "marimo",
+#     "numpy>=2.3.3",
+#     "polars>=1.39.3",
+# ]
+# ///
 """Example of a serverless Marimo dashboard.
 
 This module demonstrates a simple interactive dashboard using the Marimo library,
@@ -32,7 +40,10 @@ def _() -> tuple[marimo._runtime.packages.loader.LazyPackage, Any]:
 @app.cell
 def _(mo: Any) -> tuple[Any]:
     """Display the project logo."""
-    img = mo.image(src="https://bwrob.github.io/assets/logo/python_mug.webp", width=100)
+    img = mo.image(
+        src="https://bwrob.dev/posts/26-04-24-serverless-marimo-dashboard/python_mug.webp",
+        width=100,
+    )
     return (img,)
 
 

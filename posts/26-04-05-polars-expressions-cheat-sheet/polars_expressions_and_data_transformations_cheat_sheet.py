@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "polars>=1.39.3",
+# ]
+# ///
 """Cheat sheet for Polars expressions in Finance.
 
 This module demonstrates financial metrics and transformations using Polars,
@@ -13,7 +19,7 @@ import polars.selectors as cs
 def main() -> None:
     """Run Polars finance demonstration examples."""
     # 0. Load Data
-    data_path = pathlib.Path(__file__).parent.parent / "data" / "ticker_data.arrow"
+    data_path = pathlib.Path(__file__).parent / "ticker_data.arrow"
     if not data_path.exists():
         print(f"Data not found at {data_path}.")
         return

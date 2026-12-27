@@ -74,7 +74,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="quarto:offset" content="../../../">
 <link href="../../../teaching/2025-python-academy/25-11-05-python-academy-iteration/index.html" rel="next">
 <link href="../../../teaching/2025-python-academy/25-10-12-python-academy-fibonacci/index.html" rel="prev">
-<link href="../../../assets/logo/favicon.webp" rel="icon">
+<link href="../../../branding/favicon.webp" rel="icon">
 <script src="../../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
@@ -337,8 +337,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo light-content">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo dark-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo light-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../../../index.html">
     <span class="navbar-title">bwrob.dev</span>
@@ -555,7 +555,7 @@ window.Quarto = {
 <p>In the <a href="../25-10-12-python-academy-fibonacci/">previous module</a>, one <code>@cache</code> line turned a 300-million-call stall into linear time. That works because functions in Python are full-fledged objects: you can assign them to variables, store them in lists, pass them into other functions, and return them from outer scopes.</p>
 <p>Combine first-class functions with closures and decorators, and you can add caching, logging, or retries without touching any call site. Let’s build our own caching and repetition wrappers from scratch to see what <code>@decorator</code> does under the hood.</p>
 <p>We’ll start with <code>fibonacci_iterative</code> from the previous module.</p>
-<div id="e94fd97f" class="cell" data-execution_count="1">
+<div id="01f99f4c" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">def</span> fibonacci_iterative(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -572,7 +572,7 @@ window.Quarto = {
 </details>
 </div>
 <p>Because functions are objects, they have attributes like <code>__doc__</code> and <code>__name__</code>:</p>
-<div id="26ba5dc6" class="cell" data-execution_count="2">
+<div id="6bffea89" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="bu">print</span>(fibonacci_iterative.__doc__)</span>
@@ -584,7 +584,7 @@ fibonacci_iterative</code></pre>
 </div>
 </div>
 <p>And just like other objects, functions inherit from the <code>object</code> base class.</p>
-<div id="34de4697" class="cell" data-execution_count="3">
+<div id="0b4522bd" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="bu">isinstance</span>(fibonacci_iterative, <span class="bu">object</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -597,7 +597,7 @@ fibonacci_iterative</code></pre>
 <section id="benchmarking-fibonacci-implementations" class="level2">
 <h2 class="anchored" data-anchor-id="benchmarking-fibonacci-implementations">Benchmarking Fibonacci Implementations</h2>
 <p>Since functions are ordinary values, we can drop three Fibonacci implementations into a list and hand them to a benchmarking function:</p>
-<div id="f3152b4e" class="cell" data-execution_count="4">
+<div id="e9d22210" class="cell" data-execution_count="4">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">def</span> fibonacci_recursive(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -630,7 +630,7 @@ fibonacci_iterative</code></pre>
 <span id="cb6-28"><a href="#cb6-28" aria-label="28"></a>    <span class="cf">return</span> result</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<div id="2ac82469" class="cell" data-execution_count="5">
+<div id="3b3a8b96" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="im">import</span> time</span>
@@ -654,9 +654,9 @@ fibonacci_iterative</code></pre>
 <span id="cb7-19"><a href="#cb7-19" aria-label="19"></a>benchmark(fib_functions, <span class="dv">30</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
-<pre><code>Function fibonacci_recursive took 0.134816 seconds.
-Function fibonacci_recursive_cached took 0.000015 seconds.
-Function fibonacci_iterative took 0.000005 seconds.</code></pre>
+<pre><code>Function fibonacci_recursive took 0.099181 seconds.
+Function fibonacci_recursive_cached took 0.000014 seconds.
+Function fibonacci_iterative took 0.000004 seconds.</code></pre>
 </div>
 </div>
 </section>
@@ -664,7 +664,7 @@ Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 <h2 class="anchored" data-anchor-id="closures-the-scope-persistence-puzzle">Closures: the Scope Persistence Puzzle</h2>
 <p>Here is a puzzle: when a Python function finishes executing, all its local variables and execution frames are popped off the call stack and garbage collected.</p>
 <p>Now look at <code>get_greeter</code>:</p>
-<div id="a519f8aa" class="cell" data-execution_count="6">
+<div id="4f4c3d47" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="kw">def</span> get_greeter(greeting: <span class="bu">str</span>) <span class="op">-&gt;</span> Callable[[<span class="bu">str</span>], <span class="bu">str</span>]:</span>
@@ -687,7 +687,7 @@ Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 <p>How does the inner function hold onto a variable whose enclosing scope was already destroyed?</p>
 <p>It does that through a <strong>closure</strong>: Python attaches a hidden tuple of <code>cell</code> objects to the returned function object (<code>__closure__</code>). Those cells keep the outer variables it relies on alive. Note: a cell stores a reference to the <em>variable</em> itself (not a snapshot of its value), so closures created in a loop all see the loop variable’s last value, the classic late-binding gotcha.</p>
 <p>We can inspect this directly:</p>
-<div id="9146360a" class="cell" data-execution_count="7">
+<div id="d70a8446" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a>good_morning_greeter.__closure__[<span class="dv">0</span>].cell_contents</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -700,7 +700,7 @@ Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 <p>Closures are a key ingredient for decorators, which we’ll get to next. They also let us create “function factories” that can produce specialized functions.</p>
 <p>For a more mathematical example, let’s create a function factory that builds a polynomial function from a tuple of coefficients.</p>
 <p>A polynomial is defined as <span class="math inline">\(P(x) = \sum_{i=0}^{n} a_i x^i = a_n x^n + a_{n-1} x^{n-1} + \dots + a_1 x + a_0\)</span>.</p>
-<div id="3a3090ee" class="cell" data-execution_count="8">
+<div id="65291a9e" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-8"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-8-1"><a href="#annotated-cell-8-1" aria-label="1"></a><span class="kw">def</span> polynomial_factory(</span>
@@ -744,7 +744,7 @@ Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 <section id="decorators" class="level2">
 <h2 class="anchored" data-anchor-id="decorators">Decorators</h2>
 <p>A decorator wraps a function in another callable and returns the replacement. Remember <code>@cache</code> from Module 1? Here is the core mechanism written out by hand. Before reading the callout below, guess what <code>fibonacci_cached_by_me.__name__</code> would print if we left out <code>@wraps(func)</code>:</p>
-<div id="bd790cbb" class="cell" data-execution_count="9">
+<div id="9fec6b4b" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-9"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-9-1"><a href="#annotated-cell-9-1" aria-label="1"></a><span class="im">from</span> functools <span class="im">import</span> wraps</span>
@@ -792,7 +792,7 @@ Function fibonacci_iterative took 0.000005 seconds.</code></pre>
 </div>
 </div>
 <p>To pass arguments to a decorator, add one more outer layer—a decorator factory that returns the decorator itself:</p>
-<div id="124ce7ca" class="cell" data-execution_count="10">
+<div id="b2cf9d3a" class="cell" data-execution_count="10">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-10"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-10-1"><a href="#annotated-cell-10-1" aria-label="1"></a><span class="kw">def</span> repeat(</span>
@@ -845,7 +845,7 @@ Note
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>Download the full script from <a href="../../../assets/python/python_functions_closures_and_decorators_explained.py"><code>python_functions_closures_and_decorators_explained.py</code></a>.</p>
+<p>Download the full script from <a href="python_functions_closures_and_decorators_explained.py"><code>python_functions_closures_and_decorators_explained.py</code></a>.</p>
 </div>
 </div>
 
@@ -1205,7 +1205,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
   if (docContent && path.startsWith("/posts/") && !isPolishPage) {
-    fetch("/assets/data/post-nav.json")
+    fetch("/post-nav.json")
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (entries) {
         if (!Array.isArray(entries) || entries.length === 0) return;

@@ -73,7 +73,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../../../">
 <link href="../../../teaching/2025-python-academy/25-12-12-python-academy-data-model/index.html" rel="prev">
-<link href="../../../assets/logo/favicon.webp" rel="icon">
+<link href="../../../branding/favicon.webp" rel="icon">
 <script src="../../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
@@ -336,8 +336,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo light-content">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo dark-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo light-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../../../index.html">
     <span class="navbar-title">bwrob.dev</span>
@@ -572,7 +572,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="abstract-base-classes-abcs">Abstract Base Classes (ABCs)</h2>
 <p>To enforce consistency, we need rules. We need a contract that says: “If you want to be a Yield Curve, you <em>must</em> provide a discount factor.”</p>
 <p>Python handles this with <strong>Abstract Base Classes (ABCs)</strong>.</p>
-<div id="233c6246" class="cell" data-execution_count="1">
+<div id="054f9117" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="im">from</span> abc <span class="im">import</span> ABC, abstractmethod</span>
@@ -606,7 +606,7 @@ window.Quarto = {
 <section id="concrete-implementations" class="level2">
 <h2 class="anchored" data-anchor-id="concrete-implementations">Concrete Implementations</h2>
 <p>With the ground rules established, let’s build something real. The simplest case is a <strong>Flat Forward Curve</strong>, where the rate is constant forever.</p>
-<div id="4539a09b" class="cell" data-execution_count="2">
+<div id="d4c51402" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="kw">class</span> FlatForwardCurve(YieldCurve):</span>
@@ -622,7 +622,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="multiple-inheritance-and-layering-behavior">Multiple Inheritance and Layering Behavior</h2>
 <p>Unlike Java or C#, Python allows a class to inherit from more than one parent. Multiple inheritance turns messy fast when hierarchies share state, yet it works cleanly for <strong>Mixins</strong>—small classes focused on layering one piece of behavior onto another.</p>
 <p>Suppose we want to take <code>FlatForwardCurve</code> (or any curve) and shift it by a constant credit spread. Instead of rewriting the curve, we create a <code>SpreadMixin</code>:</p>
-<div id="8508aa78" class="cell" data-execution_count="3">
+<div id="34dafc19" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-3"><pre class="sourceCode numberSource python code-annotation-code number-lines code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-3-1"><a href="#annotated-cell-3-1" aria-label="1"></a><span class="kw">class</span> SpreadMixin:</span>
@@ -656,7 +656,7 @@ window.Quarto = {
 </div>
 </div>
 <p>When we define <code>class ShiftedFlatCurve(SpreadMixin, FlatForwardCurve)</code>, Python builds a <strong>Method Resolution Order (MRO)</strong> chain using C3 linearization. Because <code>SpreadMixin</code> is listed first, its <code>super().discount_factor</code> call hops over to <code>FlatForwardCurve</code>. If you reversed the order (<code>FlatForwardCurve, SpreadMixin</code>), Python would call <code>FlatForwardCurve</code> directly and completely bypass the spread adjustment!</p>
-<div id="3b8bba5a" class="cell" data-execution_count="4">
+<div id="3e855687" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-label="1"></a>shifted <span class="op">=</span> ShiftedFlatCurve(rate<span class="op">=</span><span class="fl">0.05</span>, spread<span class="op">=</span><span class="fl">0.02</span>)</span>
@@ -676,7 +676,7 @@ window.Quarto = {
 <section id="approach-a-composition-the-strategy-pattern" class="level3">
 <h3 class="anchored" data-anchor-id="approach-a-composition-the-strategy-pattern">Approach A: Composition (The Strategy Pattern)</h3>
 <p>Here, we treat interpolation as a tool the curve <em>uses</em>. We define an <code>Interpolator</code> protocol and pass a concrete implementation (like <code>LinearInterpolator</code>) to the curve.</p>
-<div id="bfc5315e" class="cell" data-execution_count="5">
+<div id="da2ee979" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> Protocol</span>
@@ -731,7 +731,7 @@ window.Quarto = {
 <section id="approach-b-inheritance-mixins" class="level3">
 <h3 class="anchored" data-anchor-id="approach-b-inheritance-mixins">Approach B: Inheritance (Mixins)</h3>
 <p>Alternatively, we can “mix in” the ability to interpolate, just like we mixed in the spread logic.</p>
-<div id="6b786050" class="cell" data-execution_count="6">
+<div id="c95947a7" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a><span class="kw">class</span> LinearInterpolationMixin:</span>
@@ -773,7 +773,7 @@ window.Quarto = {
 <section id="the-payoff-polymorphism" class="level2">
 <h2 class="anchored" data-anchor-id="the-payoff-polymorphism">The Payoff: Polymorphism</h2>
 <p>Because we stuck to the <code>YieldCurve</code> contract, the pricing function doesn’t need to know about any of the complexity above.</p>
-<div id="7a21921b" class="cell" data-execution_count="7">
+<div id="2140e7bb" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
@@ -795,7 +795,7 @@ window.Quarto = {
 </details>
 </div>
 <p>Let’s test it:</p>
-<div id="d93cadaa" class="cell" data-execution_count="8">
+<div id="a4737876" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-label="1"></a><span class="co"># Define a bond: coupon of 5 at t=1, principal 105 at t=2</span></span>
@@ -826,7 +826,7 @@ Price (Mixin): 97.90</code></pre>
 <h2 class="anchored" data-anchor-id="protocols-when-inheritance-feels-heavy">Protocols: When Inheritance Feels Heavy</h2>
 <p>Inheritance locks you into a class hierarchy, which gets in the way when a third-party class <em>looks</em> like a yield curve but doesn’t inherit from your <code>YieldCurve</code> ABC.</p>
 <p>We already saw Python do this at runtime in Module 6: <code>len()</code> and <code>for</code> never ask what base class <code>Portfolio</code> inherits from, only whether <code>__len__</code> or <code>__iter__</code> exists. <strong>Protocols</strong> (structural subtyping) bring that same contract to domain methods like <code>discount_factor</code>, letting static type checkers verify it before your code runs:</p>
-<div id="5be62be7" class="cell" data-execution_count="9">
+<div id="0264f5a7" class="cell" data-execution_count="9">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="im">from</span> typing <span class="im">import</span> runtime_checkable</span>
@@ -885,7 +885,7 @@ Note
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>Download the complete script with all the examples: <a href="../../../assets/python/inheritance_polymorphism_and_protocols_in_python_oop.py"><code>inheritance_polymorphism_and_protocols_in_python_oop.py</code></a>.</p>
+<p>Download the complete script with all the examples: <a href="inheritance_polymorphism_and_protocols_in_python_oop.py"><code>inheritance_polymorphism_and_protocols_in_python_oop.py</code></a>.</p>
 </div>
 </div>
 
@@ -1245,7 +1245,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
   if (docContent && path.startsWith("/posts/") && !isPolishPage) {
-    fetch("/assets/data/post-nav.json")
+    fetch("/post-nav.json")
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (entries) {
         if (!Array.isArray(entries) || entries.length === 0) return;

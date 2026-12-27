@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Utilities for working with iterables."""
 
 from __future__ import annotations

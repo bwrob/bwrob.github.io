@@ -74,7 +74,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="quarto:offset" content="../../../">
 <link href="../../../teaching/2025-python-academy/25-10-23-python-academy-functions-closures-decorators/index.html" rel="next">
 <link href="../../../teaching/2025-python-academy/index.html" rel="prev">
-<link href="../../../assets/logo/favicon.webp" rel="icon">
+<link href="../../../branding/favicon.webp" rel="icon">
 <script src="../../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="../../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
@@ -343,8 +343,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo light-content">
-    <img src="../../../assets/logo/logo_full.webp" alt="" class="navbar-logo dark-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo light-content">
+    <img src="../../../branding/logo_full.webp" alt="" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../../../index.html">
     <span class="navbar-title">bwrob.dev</span>
@@ -566,7 +566,7 @@ window.Quarto = {
 <section id="naive-recursive-approach" class="level2">
 <h2 class="anchored" data-anchor-id="naive-recursive-approach">Naive Recursive Approach</h2>
 <p>Start with the textbook recurrence <span class="math inline">\(F_n = F_{n-1} + F_{n-2}\)</span> and seed values <span class="math inline">\(F_0 = 0\)</span>, <span class="math inline">\(F_1 = 1\)</span>. Translating the formula line for line into Python gives:</p>
-<div id="85bf32b2" class="cell" data-execution_count="1">
+<div id="dede1341" class="cell" data-execution_count="1">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-label="1"></a><span class="kw">def</span> fibonacci_recursive(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -579,7 +579,7 @@ window.Quarto = {
 </details>
 </div>
 <p>It reads exactly like the math, and it’s painfully slow: by <code>n=40</code> you’ll wait long enough to wonder whether it hung. The function calls itself twice for each <code>n</code>. That leads to an exponential explosion of stack frames (<span class="math inline">\(O(2^n)\)</span>).</p>
-<div id="48f274d2" class="cell" data-execution_count="2">
+<div id="116075ce" class="cell" data-execution_count="2">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-label="1"></a><span class="im">from</span> time <span class="im">import</span> perf_counter</span>
@@ -591,14 +591,14 @@ window.Quarto = {
 <span id="cb2-7"><a href="#cb2-7" aria-label="7"></a><span class="bu">print</span>(<span class="ss">f"Execution took </span><span class="sc">{</span>end <span class="op">-</span> start<span class="sc">:.2f}</span><span class="ss"> seconds"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
-<pre><code>Execution took 16.25 seconds</code></pre>
+<pre><code>Execution took 11.14 seconds</code></pre>
 </div>
 </div>
 </section>
 <section id="visualizing-the-call-stack" class="level2">
 <h2 class="anchored" data-anchor-id="visualizing-the-call-stack">Visualizing the Call Stack</h2>
 <p>Let’s print the call tree instead of guessing why it stalls. Here is a “talkative” version that logs every call using <code>rich</code>. Notice the nested <code>worker</code> helper reaches out to <code>tree</code> in the enclosing function—a preview of closures, which we’ll unpack in Module 2.</p>
-<div id="e919f6f9" class="cell" data-execution_count="3">
+<div id="8b075615" class="cell" data-execution_count="3">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-label="1"></a><span class="im">from</span> rich.console <span class="im">import</span> Console</span>
@@ -624,7 +624,7 @@ window.Quarto = {
 </details>
 </div>
 <p>For <code>n=6</code>, the call tree looks like this:</p>
-<div id="aa551118" class="cell" data-execution_count="4">
+<div id="8e576cc0" class="cell" data-execution_count="4">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-label="1"></a>_ <span class="op">=</span> fibonacci_recursive_talkative(<span class="dv">6</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -665,7 +665,7 @@ window.Quarto = {
 <section id="memoization" class="level2">
 <h2 class="anchored" data-anchor-id="memoization">Memoization</h2>
 <p>Storing intermediate results in a dictionary cache transforms this exponential nightmare into linear execution (<span class="math inline">\(O(n)\)</span>). This technique is called memoization:</p>
-<div id="a6f1a6ce" class="cell" data-execution_count="5">
+<div id="0c4f8a61" class="cell" data-execution_count="5">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-label="1"></a>FIBONACCI_CACHE: <span class="bu">dict</span>[<span class="bu">int</span>, <span class="bu">int</span>] <span class="op">=</span> {}</span>
@@ -690,7 +690,7 @@ window.Quarto = {
 </details>
 </div>
 <p>Caching makes this orders of magnitude faster. Still, push <code>n</code> to <code>8_000</code> and it hits CPython’s default 1,000-frame call-stack guard (<code>sys.getrecursionlimit()</code>), raising a <code>RecursionError</code>:</p>
-<div id="021ecfb2" class="cell" data-execution_count="6">
+<div id="c8325837" class="cell" data-execution_count="6">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-label="1"></a><span class="cf">try</span>:</span>
@@ -706,7 +706,7 @@ window.Quarto = {
 <section id="decorators-for-caching" class="level2">
 <h2 class="anchored" data-anchor-id="decorators-for-caching">Decorators for Caching</h2>
 <p>A more elegant way to implement memoization is by using a decorator. A decorator is a function that takes another function and extends its behavior without explicitly modifying it. Python’s <code>functools</code> module provides <code>cache</code> (an unbounded <code>lru_cache</code>), which does exactly what we need.</p>
-<div id="11c14d3e" class="cell" data-execution_count="7">
+<div id="c1ae902d" class="cell" data-execution_count="7">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-label="1"></a><span class="im">from</span> functools <span class="im">import</span> cache</span>
@@ -729,7 +729,7 @@ window.Quarto = {
 <section id="iterative-approach" class="level2">
 <h2 class="anchored" data-anchor-id="iterative-approach">Iterative Approach</h2>
 <p>Another way to solve the problem is to drop recursion entirely and keep only the last two values. That’s what tail-call optimization would do for us, except CPython doesn’t do tail-call optimization, so we write the loop by hand.</p>
-<div id="f3685c38" class="cell" data-execution_count="8">
+<div id="5dc264f4" class="cell" data-execution_count="8">
 <details open="" class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-label="1"></a><span class="kw">def</span> fibonacci_iterative(n: <span class="bu">int</span>) <span class="op">-&gt;</span> <span class="bu">int</span>:</span>
@@ -750,7 +750,7 @@ window.Quarto = {
 <section id="performance-comparison" class="level2">
 <h2 class="anchored" data-anchor-id="performance-comparison">Performance Comparison</h2>
 <p>To compare all three implementations across input sizes, we can use <code>perfplot</code>. Note why <code>fibonacci_internal_cached_decorator</code> wraps an inner <code>@cache</code> helper: without a fresh local cache per run, <code>perfplot</code> would measure <span class="math inline">\(O(1)\)</span> hits against a pre-warmed global dictionary instead of cold-cache linear work for each <code>n</code>.</p>
-<div id="37e6d269" class="cell" data-execution_count="9">
+<div id="ab647b3b" class="cell" data-execution_count="9">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-label="1"></a><span class="im">import</span> perfplot</span>
@@ -775,7 +775,7 @@ window.Quarto = {
 <span id="cb11-20"><a href="#cb11-20" aria-label="20"></a>    <span class="cf">return</span> helper(n)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<div id="109a2d4c" class="cell" data-execution_count="10">
+<div id="9bea36a3" class="cell" data-execution_count="10">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode numberSource python number-lines code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-label="1"></a>perfplot.show(</span>
@@ -828,7 +828,7 @@ Note
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>Download the full script from the <a href="../../../assets/python/fibonacci_optimization_and_memoization_case_study.py">Fibonacci optimization case study</a>.</p>
+<p>Download the full script from the <a href="fibonacci_optimization_and_memoization_case_study.py">Fibonacci optimization case study</a>.</p>
 </div>
 </div>
 
@@ -1188,7 +1188,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 4. Smart post footer: Prev/Next + "More in Category" from post-nav.json
   if (docContent && path.startsWith("/posts/") && !isPolishPage) {
-    fetch("/assets/data/post-nav.json")
+    fetch("/post-nav.json")
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (entries) {
         if (!Array.isArray(entries) || entries.length === 0) return;
