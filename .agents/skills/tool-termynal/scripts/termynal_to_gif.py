@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 r"""Export a rendered Quarto Termynal widget as an animated GIF.
 
 Run with Playwright available via uv:

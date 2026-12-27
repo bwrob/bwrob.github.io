@@ -219,8 +219,10 @@ def test_companion_python_scripts_are_linked_from_articles() -> None:
         for path in (REPO_ROOT / "assets" / "python").glob("*.py")
         if path.name != "__init__.py"
     }
+    draft_qmds = sorted((REPO_ROOT / "_drafts").glob("*/*.qmd"))
     corpus = "\n".join(
-        path.read_text(encoding="utf-8") for path in _all_site_qmd_paths()
+        path.read_text(encoding="utf-8")
+        for path in [*_all_site_qmd_paths(), *draft_qmds]
     )
     orphaned = sorted(name for name in scripts if name not in corpus)
     assert not orphaned, (

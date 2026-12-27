@@ -1,0 +1,1041 @@
+---
+categories: [Python Recipes]
+date: "2026-12-27"
+date-modified: "2026-12-27"
+description: "Practical Pydantic patterns for validating, normalizing, and serializing a nested portfolio of equity option instruments."
+draft: false
+format-links: [html]
+image: cover.webp
+title: "Pydantic Patterns for Options Portfolio"
+toc-depth: 2
+---
+
+![Schema gateway routing options into European, American, and Bermudan cards](cover.webp){width="98%"
+fig-align="center" .nolightbox}
+
+Tabular tools like Polars shine when every row shares the same columns, but real domain
+payloads—like an equity options book mixing European expiries, American windows, and
+variable-length Bermudan schedules—refuse to sit flat. Here is a set of practical
+Pydantic patterns for keeping deeply nested schemas strict, readable, and
+self-documenting.
+
+These patterns grew out of two opposite ends of my own work with financial APIs.
+Booking OTC instruments as a client through the `axioma-py` SDK meant wrestling with
+plain `dict` payloads and responses—every script turned into constant lookups in the
+Swagger docs to check which nested keys existed or what date format an endpoint
+expected. Later, designing the public API for an internal risk engine handling hundreds
+of thousands of bonds and derivatives put me on the producer side of the same problem:
+callers needed strict contracts, clear validation errors, and schemas that documented
+themselves from code.
+
+## Pydantic Briefing
+
+Syntactically, a Pydantic model looks like a standard Python `@dataclass` with runtime
+validation attached. You declare fields using type annotations, and the class wires up
+initialization, representation, and equality without boilerplate.
+
+The difference is what happens at runtime. In the `OptionData` dataclass from
+[Class Mechanics & Anatomy](../../teaching/2025-python-academy/25-12-04-python-academy-class-anatomy/#modern-python-data-classes),
+type hints are passive notes for your editor and static type checker—Python itself never
+enforces them:
+
+```{python}
+#| label: dataclass-vs-pydantic
+import datetime as dt
+from dataclasses import dataclass
+
+from pydantic import BaseModel, PositiveFloat, ValidationError
+
+
+@dataclass
+class OptionData:
+    strike: float
+    expiry: dt.date
+
+
+bad_dataclass = OptionData(strike=-100.0, expiry="not-a-date")  # <1>
+print(f"Dataclass accepted invalid state: {bad_dataclass}")
+
+
+class OptionModel(BaseModel):
+    strike: PositiveFloat
+    expiry: dt.date
+
+
+valid_option = OptionModel(strike=150.0, expiry="2027-06-18")  # <2>
+print(f"Parsed Pydantic model: {valid_option!r}")
+
+try:
+    OptionModel(strike=-100.0, expiry="not-a-date")  # <3>
+except ValidationError as exc:
+    print(exc)
+```
+
+1. `@dataclass` stores `-100.0` and `"not-a-date"` verbatim without raising an error,
+   pushing the failure downstream into pricing or serialization code.
+2. `BaseModel` parses compatible wire formats—converting the ISO string `"2027-06-18"`
+   into a native `datetime.date`—while checking `PositiveFloat`.
+3. Invalid inputs fail at the boundary with a structured `ValidationError` listing
+   every offending field in one pass.
+
+## Base Model
+
+Inheriting directly from `BaseModel` across a domain codebase leaves too many doors
+open. Out of the box, Pydantic models are mutable, ignore unexpected payload keys,
+accept empty strings, and allow `NaN` or `inf` inside `float` fields.
+
+A better habit is defining one project-wide `Model` base class that locks down
+strict defaults once:
+
+```{python}
+#| label: custom-base-model
+from pydantic import ConfigDict
+
+
+class Model(BaseModel):
+    """Base Pydantic model with strict shared validation defaults."""
+
+    model_config = ConfigDict(
+        frozen=True,  # <1>
+        str_strip_whitespace=True,  # <2>
+        str_min_length=1,  # <3>
+        extra="forbid",  # <4>
+        allow_inf_nan=False,  # <5>
+        use_attribute_docstrings=True,  # <6>
+    )
+```
+
+1. Freezes instances after construction so callers cannot mutate an attribute and
+   bypass validators.
+2. Strips leading and trailing whitespace before length or pattern checks run, turning
+   `"   "` into `""`.
+3. Rejects empty strings globally; blank strings in financial payloads almost always
+   signal missing upstream data, and the rare model that allows them can opt out
+   locally.
+4. Fails fast on unmapped input keys—catching misspelled field names like `stirke`
+   instead of silently dropping them.
+5. Rejects `float("nan")` and `float("inf")`, which break JSON compliance and poison
+   downstream risk aggregations.
+6. Pulls PEP 257 attribute docstrings straight into each field's JSON Schema
+   `description`, keeping code comments and OpenAPI docs in sync.
+
+::: {.callout-tip title="Bridging camelCase Wire Payloads"}
+
+Most Java and .NET risk engines exchange `camelCase` JSON (`underlyingAmount`), while
+Python code expects `snake_case` (`underlying_amount`). Adding `alias_generator` and
+`validate_by_name=True` on your boundary base model accepts both naming styles on input
+and serializes back to `camelCase` on request:
+
+```{python}
+#| label: camel-case-alias-demo
+from pydantic import PositiveInt
+from pydantic.alias_generators import to_camel
+
+
+class WireModel(Model):
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        validate_by_name=True,
+    )
+
+
+class TradeTicket(WireModel):
+    underlying_amount: PositiveInt
+
+
+from_wire = TradeTicket.model_validate({"underlyingAmount": 100})
+from_python = TradeTicket(underlying_amount=100)
+print(from_wire == from_python, from_wire.model_dump_json(by_alias=True))
+```
+
+:::
+
+## Exercise
+
+Options differ first in *when* the holder can exercise them. A European contract locks
+exercise to one expiry date, while an American contract opens a continuous window
+between two dates.
+
+Instead of cramming `expiry`, `window_start`, and `window_end` onto one class full of
+nullable `date | None` fields, model each style explicitly and join them in a
+**discriminated union**:
+
+```{python}
+#| label: exercise-union
+from enum import StrEnum, auto
+from typing import Annotated, Literal
+
+from pydantic import Field, TypeAdapter
+
+
+class ExerciseType(StrEnum):
+    """Supported option exercise styles."""
+
+    european = auto()
+    american = auto()
+
+
+class EuropeanExercise(Model):
+    """European exercise terms: exercisable only on `expiry` at `strike`."""
+
+    exercise_type: Literal[ExerciseType.european] = (
+        ExerciseType.european
+    )  # <1>
+    """Exercise style discriminator."""
+    strike: PositiveFloat
+    """Strike price in the option's currency."""
+    expiry: dt.date
+    """Single date on which the option may be exercised."""
+
+
+class AmericanExercise(Model):
+    """American exercise terms: exercisable on any date in the window."""
+
+    exercise_type: Literal[ExerciseType.american] = ExerciseType.american
+    """Exercise style discriminator."""
+    strike: PositiveFloat
+    """Strike price in the option's currency."""
+    window_start: dt.date
+    """First permitted exercise date (inclusive)."""
+    window_end: dt.date
+    """Last permitted exercise date (inclusive)."""
+
+
+type Exercise = Annotated[
+    EuropeanExercise | AmericanExercise,
+    Field(discriminator="exercise_type"),  # <2>
+]
+```
+
+1. Pinning `exercise_type` to a `Literal[...]` member with a matching default gives each
+   variant a constant tag in both Python and JSON.
+2. `Field(discriminator="exercise_type")` tells Pydantic to dispatch directly on that
+   tag rather than trying `EuropeanExercise` and `AmericanExercise` one after another.
+
+Compared with a plain `EuropeanExercise | AmericanExercise` union, the discriminator
+buys three practical wins:
+
+- **Faster validation**: `pydantic-core` jumps straight to the matching schema via a
+  tag lookup instead of attempting—and discarding—failed parses on every other branch.
+- **Self-describing JSON**: serialized payloads include `"exercise_type": "american"`,
+  so downstream services and generated OpenAPI clients never have to guess variants by
+  inspecting which keys happen to be present.
+- **Targeted validation errors**: if an American payload omits `window_end`, Pydantic
+  reports only the missing field on `AmericanExercise` instead of noisy errors for
+  `EuropeanExercise.expiry` as well:
+
+```{python}
+#| label: exercise-error-demo
+exercise_adapter = TypeAdapter(Exercise)
+
+try:
+    exercise_adapter.validate_python(
+        {
+            "exercise_type": "american",
+            "strike": 105.0,
+            "window_start": "2027-01-15",
+        }
+    )
+except ValidationError as exc:
+    print(exc)
+```
+
+## Base Option Model
+
+Before splitting instruments by exercise style, notice how much every equity option
+shares: a payoff direction (`call` or `put`), a contract identifier, a settlement
+currency, an underlying equity identifier, a share multiplier, and the underlying's
+quoting currency.
+
+Notice too that `instrument_identifier` and `underlying_identifier` obey the same
+identifier rules. Rather than duplicating `Field(pattern=...)` on every identifier
+attribute across the codebase, package the constraint once using `typing.Annotated`:
+
+```{python}
+#| label: base-option-initial
+from pydantic_extra_types.currency_code import Currency
+
+
+class OptionRight(StrEnum):
+    """Option payoff direction."""
+
+    call = auto()
+    put = auto()
+
+
+type SecurityId = Annotated[
+    str,
+    Field(pattern=r"^[A-Za-z0-9._-]+$"),  # <1>
+]
+
+
+class _BaseOption(Model):
+    """Common schema shared by all equity option instruments."""
+
+    option_right: OptionRight
+    """Option payoff direction (`call` or `put`)."""
+    instrument_identifier: SecurityId
+    """Option contract identifier (ISIN, FIGI, OCC symbol, or internal ID)."""
+    instrument_currency: Currency  # <2>
+    """Option settlement/payoff currency (ISO 4217)."""
+    underlying_identifier: SecurityId
+    """Underlying equity identifier (ISIN, SEDOL, FIGI, or internal ID)."""
+    underlying_amount: PositiveInt
+    """Number of underlying shares covered by the option."""
+    underlying_currency: Currency
+    """Quoting currency of the underlying equity (ISO 4217)."""
+```
+
+1. `SecurityId` centralizes the character-set rule for security identifiers so every ID
+   field validates uniformly; when an exchange symbol format changes, one alias updates
+   the whole schema.
+2. `Currency` from `pydantic-extra-types` validates ISO 4217 three-letter currency codes
+   (`"USD"`, `"EUR"`) without maintaining a custom enum.
+
+Keeping `_BaseOption` private (leading underscore) signals that callers should never
+instantiate a bare "option" directly—it exists solely to hold the economic fields and
+invariants common to concrete option types. We intentionally leave out the instrument
+discriminator and `exercise` field here so we can type them cleanly with generics next.
+
+## Concrete Option Types
+
+Now consider how concrete options differ across a portfolio:
+
+- A `EuropeanOption` wraps one `EuropeanExercise`.
+- An `AmericanOption` wraps one `AmericanExercise`.
+- An OTC `BermudanOption` contains a *schedule* of discrete exercise dates or windows:
+  `tuple[Exercise, ...]`.
+
+That creates a two-level dispatch tree: a `Portfolio` dispatches each position on
+`instrument_type`, while a `BermudanOption` dispatches each schedule entry on
+`exercise_type`:
+
+```{mermaid}
+%%| fig-width: 6.5
+flowchart TD
+    P["Portfolio<br/>(instruments: tuple[Instrument, ...])"]
+    EO["EuropeanOption"]
+    AO["AmericanOption"]
+    BO["BermudanOption<br/>(exercise: tuple[Exercise, ...])"]
+    EE["EuropeanExercise"]
+    AE["AmericanExercise"]
+
+    P -->|"instrument_type = 'european_option'"| EO
+    P -->|"instrument_type = 'american_option'"| AO
+    P -->|"instrument_type = 'bermudan_option'"| BO
+    EO --> EE
+    AO --> AE
+    BO -->|"exercise_type = 'european'"| EE
+    BO -->|"exercise_type = 'american'"| AE
+```
+
+If `_BaseOption` declared `exercise: Exercise | tuple[Exercise, ...]`, every subclass
+would inherit that wide union unless it narrowed the field, and shared methods on
+`_BaseOption` would lose track of how `instrument_type` and `exercise` pair up. Python
+3.12's PEP 695 generic class syntax lets `_BaseOption` parameterize both slots cleanly:
+
+```{python}
+#| label: concrete-options
+class InstrumentType(StrEnum):
+    """Supported equity option types used as discriminated-union tags."""
+
+    european_option = auto()
+    american_option = auto()
+    bermudan_option = auto()
+
+
+class _BaseOption[
+    T: InstrumentType,
+    E: Exercise | tuple[Exercise, ...],
+](  # <1>
+    Model
+):
+    """Common schema shared by all equity option instruments."""
+
+    instrument_type: T
+    """Option type discriminator tag."""
+    option_right: OptionRight
+    """Option payoff direction (`call` or `put`)."""
+    exercise: E
+    """Exercise terms or schedule for the option."""
+    instrument_identifier: SecurityId
+    """Option contract identifier (ISIN, FIGI, OCC symbol, or internal ID)."""
+    instrument_currency: Currency
+    """Option settlement/payoff currency (ISO 4217)."""
+    underlying_identifier: SecurityId
+    """Underlying equity identifier (ISIN, SEDOL, FIGI, or internal ID)."""
+    underlying_amount: PositiveInt
+    """Number of underlying shares covered by the option."""
+    underlying_currency: Currency
+    """Quoting currency of the underlying equity (ISO 4217)."""
+
+
+class EuropeanOption(
+    _BaseOption[
+        Literal[InstrumentType.european_option], EuropeanExercise
+    ]  # <2>
+):
+    """Equity option exercisable only on a single expiry date."""
+
+    instrument_type: Literal[InstrumentType.european_option] = (
+        InstrumentType.european_option
+    )
+    exercise: EuropeanExercise
+
+
+class AmericanOption(
+    _BaseOption[Literal[InstrumentType.american_option], AmericanExercise]
+):
+    """Equity option exercisable on any date within a continuous window."""
+
+    instrument_type: Literal[InstrumentType.american_option] = (
+        InstrumentType.american_option
+    )
+    exercise: AmericanExercise
+
+
+class BermudanOption(
+    _BaseOption[Literal[InstrumentType.bermudan_option], tuple[Exercise, ...]]
+):
+    """Equity option exercisable on discrete dates or windows (OTC)."""
+
+    instrument_type: Literal[InstrumentType.bermudan_option] = (
+        InstrumentType.bermudan_option
+    )
+    exercise: tuple[Exercise, ...] = Field(min_length=1)  # <3>
+
+
+type Instrument = Annotated[
+    EuropeanOption | AmericanOption | BermudanOption,
+    Field(discriminator="instrument_type"),  # <4>
+]
+```
+
+1. Type parameters `T` and `E` are bounded to `InstrumentType` and
+   `Exercise | tuple[Exercise, ...]`, giving static type checkers and Pydantic exact
+   types on `_BaseOption`.
+2. Each concrete class binds `T` to its `Literal` tag and `E` to its exact exercise
+   shape, setting a default on `instrument_type` so Python callers do not have to pass
+   the tag manually.
+3. Using an immutable `tuple[Exercise, ...]` with `Field(min_length=1)` matches
+   `frozen=True` (unlike a mutable `list`) and forbids empty Bermudan schedules.
+4. A second discriminated union at the instrument level lets containers parse mixed
+   option books by `instrument_type`, while nested Bermudan entries still dispatch on
+   `exercise_type`.
+
+## Validators
+
+Type annotations and `Field` constraints verify individual shapes, but market data has
+quirks and multi-field business rules that structural types alone cannot express.
+Pydantic splits custom validators by *timing*—whether logic runs **before** or **after**
+Pydantic's inner type parser—and by *scope* (a reusable `Annotated` type, one field, or
+an entire model).
+
+### Before and After Validators on Reusable Types
+
+Market feeds often send compact `YYYYMMDD` dates as integers (`20270618`) or flat
+strings (`"20270618"`), while security identifiers arrive in inconsistent casing
+(`"us0378331005"`). Both belong on `Annotated` aliases, but on opposite sides of
+Pydantic's core parser:
+
+```{python}
+#| label: before-and-after-validators
+from pydantic import AfterValidator, BeforeValidator
+
+_COMPACT_DATE_LEN = 8
+
+
+def _parse_compact_date(value: object) -> object:
+    """Accept compact YYYYMMDD strings or ints alongside ISO dates."""
+    if isinstance(value, int) and not isinstance(value, bool):  # <1>
+        value = str(value)
+    if (
+        isinstance(value, str)
+        and len(value) == _COMPACT_DATE_LEN
+        and value.isdigit()
+    ):
+        return dt.date.fromisoformat(value)
+    return value  # <2>
+
+
+type MarketDate = Annotated[
+    dt.date,
+    BeforeValidator(_parse_compact_date),  # <3>
+]
+
+type SecurityId = Annotated[
+    str,
+    Field(pattern=r"^[A-Za-z0-9._-]+$"),
+    AfterValidator(str.upper),  # <4>
+]
+
+print(TypeAdapter(MarketDate).validate_python(20270618))
+print(TypeAdapter(SecurityId).validate_python("us0378331005"))
+```
+
+1. In Python, `bool` subclasses `int`; excluding `bool` ensures `_parse_compact_date`
+   does not turn `True` into `"True"` before Pydantic's date parser rejects it.
+2. Anything that does not look like an 8-digit compact date passes through untouched so
+   Pydantic's native `dt.date` validator parses standard ISO strings (`"2027-06-18"`),
+   `dt.date` instances, and malformed inputs.
+3. `BeforeValidator` *must* run first here because `dt.date` would otherwise reject an
+   8-digit integer like `20270618` (or interpret a small integer as a Unix timestamp).
+4. `AfterValidator(str.upper)` runs *after* `Model` strips whitespace and verifies the
+   regex pattern, guaranteeing `str.upper` receives a validated `str`.
+
+### Field and Model Validators for Domain Rules
+
+Cross-field rules run in `mode="after"`, once every attribute on the model contains its
+validated Python type:
+
+- **Exercise window ordering**: `AmericanExercise` requires `window_end > window_start`
+  (a single-day exercise right belongs on `EuropeanExercise`).
+- **Desk currency policy**: `_BaseOption` forbids cross-currency (quanto or composite)
+  options where `instrument_currency != underlying_currency`.
+- **Bermudan schedule integrity**: `BermudanOption` sorts exercise entries
+  chronologically and rejects duplicate or overlapping dates across mixed European
+  points and American windows.
+
+```{python}
+#| label: model-and-field-validators
+from itertools import pairwise
+from typing import Self
+
+from pydantic import field_validator, model_validator
+
+
+class EuropeanExercise(Model):
+    """European exercise terms: exercisable only on `expiry` at `strike`."""
+
+    exercise_type: Literal[ExerciseType.european] = ExerciseType.european
+    strike: PositiveFloat
+    expiry: MarketDate
+
+
+class AmericanExercise(Model):
+    """American exercise terms: exercisable on any date in the window."""
+
+    exercise_type: Literal[ExerciseType.american] = ExerciseType.american
+    strike: PositiveFloat
+    window_start: MarketDate
+    window_end: MarketDate
+
+    @model_validator(mode="after")  # <1>
+    def validate_window(self) -> Self:
+        """Ensure the American exercise window spans more than one day."""
+        if self.window_end <= self.window_start:
+            msg = f"Invalid window {self.window_start}-{self.window_end}."
+            raise ValueError(msg)
+        return self
+
+
+type Exercise = Annotated[
+    EuropeanExercise | AmericanExercise,
+    Field(discriminator="exercise_type"),
+]
+
+
+def _exercise_span(exercise: Exercise) -> tuple[dt.date, dt.date]:
+    """Return inclusive `(start, end)` dates for an exercise entry."""
+    match exercise:
+        case EuropeanExercise(expiry=expiry):
+            return (expiry, expiry)
+        case AmericanExercise(window_start=start, window_end=end):
+            return (start, end)
+
+
+class _BaseOption[T: InstrumentType, E: Exercise | tuple[Exercise, ...]](
+    Model
+):
+    """Common schema shared by all equity option instruments."""
+
+    instrument_type: T
+    option_right: OptionRight
+    exercise: E
+    instrument_identifier: SecurityId
+    instrument_currency: Currency
+    underlying_identifier: SecurityId
+    underlying_amount: PositiveInt
+    underlying_currency: Currency
+
+    @model_validator(mode="after")
+    def is_not_quanto(self) -> Self:  # <2>
+        """Reject cross-currency (quanto or composite) options."""
+        if self.instrument_currency != self.underlying_currency:
+            msg = (
+                "Cross-currency (quanto/composite) options are forbidden by "
+                f"policy. Policy violation for {self.instrument_identifier}."
+            )
+            raise ValueError(msg)
+        return self
+
+
+class EuropeanOption(
+    _BaseOption[Literal[InstrumentType.european_option], EuropeanExercise]
+):
+    """Equity option exercisable only on a single expiry date."""
+
+    instrument_type: Literal[InstrumentType.european_option] = (
+        InstrumentType.european_option
+    )
+    exercise: EuropeanExercise
+
+
+class BermudanOption(
+    _BaseOption[Literal[InstrumentType.bermudan_option], tuple[Exercise, ...]]
+):
+    """Equity option exercisable on discrete dates or windows (OTC)."""
+
+    instrument_type: Literal[InstrumentType.bermudan_option] = (
+        InstrumentType.bermudan_option
+    )
+    exercise: tuple[Exercise, ...] = Field(min_length=1)
+
+    @field_validator("exercise", mode="after")  # <3>
+    @classmethod
+    def validate_schedule(
+        cls, value: tuple[Exercise, ...]
+    ) -> tuple[Exercise, ...]:
+        """Sort exercise entries chronologically and reject overlaps."""
+        ordered = tuple(sorted(value, key=_exercise_span))
+        for prev, curr in pairwise(ordered):
+            _, prev_end = _exercise_span(prev)
+            curr_start, _ = _exercise_span(curr)
+            if curr_start <= prev_end:
+                msg = (
+                    "Overlapping or duplicate exercise dates in Bermudan "
+                    f"schedule: {prev_end} and {curr_start}."
+                )
+                raise ValueError(msg)
+        return ordered
+```
+
+1. `@model_validator(mode="after")` receives the constructed `self` instance with
+   `window_start` and `window_end` already parsed into `dt.date` objects.
+2. Putting `is_not_quanto` on `_BaseOption` enforces the currency policy across
+   `EuropeanOption`, `AmericanOption`, and `BermudanOption` automatically; notice
+   `self.instrument_identifier` is already uppercased by `SecurityId` when the error
+   message formats.
+3. `@field_validator("exercise", mode="after")` both validates and canonicalizes the
+   schedule: callers can submit Bermudan dates out of order, get back a sorted tuple,
+   and still fail immediately if an American window touches or overlaps another date.
+
+Booking malformed OTC tickets now fails with clear domain diagnostics:
+
+```{python}
+#| label: domain-validator-failures
+try:
+    EuropeanOption(
+        option_right="call",
+        instrument_identifier="sap-20270618-c210",
+        instrument_currency="USD",
+        underlying_identifier="de0007164600",
+        underlying_amount=100,
+        underlying_currency="EUR",
+        exercise={"strike": 210.0, "expiry": 20270618},
+    )
+except ValidationError as exc:
+    print(exc)
+
+try:
+    BermudanOption(
+        option_right="put",
+        instrument_identifier="otc-sap-berm-bad",
+        instrument_currency="EUR",
+        underlying_identifier="de0007164600",
+        underlying_amount=500,
+        underlying_currency="EUR",
+        exercise=(
+            {
+                "exercise_type": "european",
+                "strike": 210.0,
+                "expiry": "20270910",  # <1>
+            },
+            {
+                "exercise_type": "american",
+                "strike": 215.0,
+                "window_start": "2027-09-01",
+                "window_end": "2027-09-15",
+            },
+        ),
+    )
+except ValidationError as exc:
+    print(exc)
+```
+
+1. Even though the caller listed `"20270910"` before the September window, sorting by
+   `_exercise_span` places the window first and catches that `2027-09-10 <= 2027-09-15`.
+
+## Computed Fields
+
+Downstream risk reports and API consumers frequently ask for derived attributes—such as
+an option's `final_expiry`, regardless of whether the contract has one European
+date, an American window, or a multi-leg Bermudan schedule.
+
+A plain Python `@property` works in memory, but vanishes whenever you dump the model to
+a `dict`, serialize it to JSON, or export its JSON Schema. Stacking `@computed_field`
+above `@property` includes the derived value in serialization and schema generation.
+Because `_BaseOption` already constrains `self.exercise` via its generic parameter `E`,
+we can write `final_expiry` once on the base class instead of overriding it on all three
+concrete option classes:
+
+```{python}
+#| label: computed-fields
+from pydantic import computed_field
+
+
+class _BaseOption[T: InstrumentType, E: Exercise | tuple[Exercise, ...]](
+    Model
+):
+    """Common schema shared by all equity option instruments."""
+
+    instrument_type: T
+    option_right: OptionRight
+    exercise: E
+    instrument_identifier: SecurityId
+    instrument_currency: Currency
+    underlying_identifier: SecurityId
+    underlying_amount: PositiveInt
+    underlying_currency: Currency
+
+    @computed_field  # <1>
+    @property
+    def final_expiry(self) -> dt.date:
+        """Latest date on which the option can be exercised."""
+        match self.exercise:  # <2>
+            case tuple() as schedule:
+                return max(_exercise_span(ex)[1] for ex in schedule)
+            case exercise:
+                return _exercise_span(exercise)[1]
+
+    @model_validator(mode="after")
+    def is_not_quanto(self) -> Self:
+        """Reject cross-currency (quanto or composite) options."""
+        if self.instrument_currency != self.underlying_currency:
+            msg = (
+                "Cross-currency (quanto/composite) options are forbidden by "
+                f"policy. Policy violation for {self.instrument_identifier}."
+            )
+            raise ValueError(msg)
+        return self
+```
+
+1. `@computed_field` registers the read-only `@property` with Pydantic's serializer and
+   JSON Schema generator while keeping normal attribute access (`option.final_expiry`).
+2. Structural pattern matching handles both `tuple[Exercise, ...]` schedules and single
+   `Exercise` objects through `_exercise_span`.
+
+```{python}
+#| label: rebind-concrete-options
+#| echo: false
+import sys
+from pathlib import Path
+
+_assets_dir = Path("../../assets/python")
+if not _assets_dir.exists():
+    _assets_dir = Path("assets/python")
+sys.path.insert(0, str(_assets_dir.resolve()))
+
+
+class EuropeanOption(
+    _BaseOption[Literal[InstrumentType.european_option], EuropeanExercise]
+):
+    """Equity option exercisable only on a single expiry date."""
+
+    instrument_type: Literal[InstrumentType.european_option] = (
+        InstrumentType.european_option
+    )
+    exercise: EuropeanExercise
+
+
+class AmericanOption(
+    _BaseOption[Literal[InstrumentType.american_option], AmericanExercise]
+):
+    """Equity option exercisable on any date within a continuous window."""
+
+    instrument_type: Literal[InstrumentType.american_option] = (
+        InstrumentType.american_option
+    )
+    exercise: AmericanExercise
+
+
+class BermudanOption(
+    _BaseOption[Literal[InstrumentType.bermudan_option], tuple[Exercise, ...]]
+):
+    """Equity option exercisable on discrete dates or windows (OTC)."""
+
+    instrument_type: Literal[InstrumentType.bermudan_option] = (
+        InstrumentType.bermudan_option
+    )
+    exercise: tuple[Exercise, ...] = Field(min_length=1)
+
+    @field_validator("exercise", mode="after")
+    @classmethod
+    def validate_schedule(
+        cls, value: tuple[Exercise, ...]
+    ) -> tuple[Exercise, ...]:
+        """Sort exercise entries chronologically and reject overlaps."""
+        ordered = tuple(sorted(value, key=_exercise_span))
+        for prev, curr in pairwise(ordered):
+            _, prev_end = _exercise_span(prev)
+            curr_start, _ = _exercise_span(curr)
+            if curr_start <= prev_end:
+                msg = (
+                    "Overlapping or duplicate exercise dates in Bermudan "
+                    f"schedule: {prev_end} and {curr_start}."
+                )
+                raise ValueError(msg)
+        return ordered
+
+
+type Instrument = Annotated[
+    EuropeanOption | AmericanOption | BermudanOption,
+    Field(discriminator="instrument_type"),
+]
+```
+
+## Portfolio
+
+We can now assemble the top-level `Portfolio` container, holding book metadata, a tuple
+of polymorphic `Instrument` entries, and a computed `currencies` summary:
+
+```{python}
+#| label: portfolio-model
+class Portfolio(Model):
+    """Options trading portfolio."""
+
+    name: str
+    """Portfolio or trading book name."""
+    manager: str
+    """Portfolio manager or book owner."""
+    accounting_currency: Currency
+    """Portfolio base/reporting currency (ISO 4217)."""
+    instruments: tuple[Instrument, ...]
+    """Option instruments held in the portfolio."""
+
+    @computed_field
+    @property
+    def currencies(self) -> tuple[Currency, ...]:
+        """Sorted unique settlement currencies across portfolio instruments."""
+        return tuple(
+            sorted({inst.instrument_currency for inst in self.instruments})
+        )
+```
+
+Let's feed `Portfolio` a raw JSON payload combining all three exercise styles—complete
+with padded whitespace, lowercase security identifiers, compact `YYYYMMDD` integers, and
+an out-of-order Bermudan schedule mixing an American window with a European date:
+
+```{python}
+#| label: portfolio-load-and-dump
+raw_payload = """
+{
+  "name": "  EU-US Equity Vol Book  ",
+  "manager": "Jane Doe",
+  "accounting_currency": "USD",
+  "instruments": [
+    {
+      "instrument_type": "european_option",
+      "option_right": "call",
+      "instrument_identifier": "aapl-20270618-c200",
+      "instrument_currency": "USD",
+      "underlying_identifier": "us0378331005",
+      "underlying_amount": 100,
+      "underlying_currency": "USD",
+      "exercise": {
+        "exercise_type": "european",
+        "strike": 200.0,
+        "expiry": 20270618
+      }
+    },
+    {
+      "instrument_type": "american_option",
+      "option_right": "put",
+      "instrument_identifier": "msft-2027q1-p400",
+      "instrument_currency": "USD",
+      "underlying_identifier": "us5949181045",
+      "underlying_amount": 100,
+      "underlying_currency": "USD",
+      "exercise": {
+        "exercise_type": "american",
+        "strike": 400.0,
+        "window_start": "2027-01-04",
+        "window_end": "2027-03-31"
+      }
+    },
+    {
+      "instrument_type": "bermudan_option",
+      "option_right": "call",
+      "instrument_identifier": "otc-sap-berm-01",
+      "instrument_currency": "EUR",
+      "underlying_identifier": "de0007164600",
+      "underlying_amount": 500,
+      "underlying_currency": "EUR",
+      "exercise": [
+        {
+          "exercise_type": "american",
+          "strike": 215.0,
+          "window_start": "2027-09-01",
+          "window_end": "2027-09-15"
+        },
+        {
+          "exercise_type": "european",
+          "strike": 210.0,
+          "expiry": "20270615"
+        }
+      ]
+    }
+  ]
+}
+"""
+
+portfolio = Portfolio.model_validate_json(raw_payload)  # <1>
+```
+
+1. When your input is a JSON string or `bytes`, prefer `model_validate_json()` over
+   `Portfolio.model_validate(json.loads(...))`: `pydantic-core` parses JSON and
+   validates the schema in one Rust pass without materializing intermediate Python
+   dicts. Use `Portfolio.model_validate(data)` when `data` is already an in-memory
+   Python `dict` (such as a decoded vendor SDK response).
+
+On the way out, Pydantic separates Python-native dictionary conversion from wire JSON
+serialization:
+
+```{python}
+#| label: portfolio-serialization
+as_python_dict = portfolio.model_dump()  # <1>
+print(
+    "Python dict expiry type:",
+    type(as_python_dict["instruments"][0]["final_expiry"]),
+)
+
+as_json_dict = portfolio.model_dump(mode="json")  # <2>
+print(
+    "JSON-mode expiry value:", as_json_dict["instruments"][0]["final_expiry"]
+)
+
+print(portfolio.model_dump_json(indent=2))  # <3>
+```
+
+1. `model_dump()` returns a Python `dict` preserving rich native types (`datetime.date`,
+   `StrEnum` members, tuples) alongside `@computed_field` values.
+2. `model_dump(mode="json")` converts values into JSON-compatible primitives (`str`,
+   `list`, `float`, `int`)—useful when passing a validated payload to a legacy SDK that
+   expects plain JSON dicts.
+3. `model_dump_json()` serializes straight to a UTF-8 JSON string in Rust, reflecting
+   trimmed strings, uppercased `SecurityId` values, sorted Bermudan schedules, each
+   instrument's `final_expiry`, and the portfolio's `currencies` tuple.
+
+### Self-Documenting JSON Schema
+
+Remember `use_attribute_docstrings=True` on `Model`? Exporting JSON Schema from our
+module turns every class docstring, attribute docstring, numeric bound, and union
+discriminator into OpenAPI metadata automatically:
+
+```{python}
+#| label: json-schema-export
+import json
+
+from pydantic_options_portfolio import (
+    EuropeanExercise as ModuleEuropeanExercise,  # <1>
+)
+
+print(json.dumps(ModuleEuropeanExercise.model_json_schema(), indent=2))
+print(
+    json.dumps(
+        TypeAdapter(Instrument).json_schema()["discriminator"], indent=2
+    )
+)
+```
+
+1. Python discards attribute docstrings at runtime, so Pydantic extracts them by
+   parsing the `.py` module's AST via `inspect.getsource()`—import models from a
+   `.py` file rather than an interactive REPL when generating schemas.
+
+Notice `"additionalProperties": false` (from `extra="forbid"`),
+`"exclusiveMinimum": 0` (from `PositiveFloat`), field `"description"` strings lifted
+from docstrings, and the explicit OpenAPI `discriminator` mapping across all three
+option variants.
+
+## Conclusion
+
+Combining a strict base `Model`, `Annotated` domain aliases, nested discriminated
+unions, generic base models, and `@computed_field` turns deeply nested payloads from a
+source of Swagger guesswork into an explicit, self-documenting boundary. You validate
+untrusted inputs once at the edge, work with immutable typed objects inside your core
+logic, and export accurate OpenAPI / JSON Schemas straight from the classes and
+docstrings you already wrote.
+
+Know where to stop, though. Even with `pydantic-core` executing validation and JSON
+parsing in Rust, Pydantic still allocates one Python object per model instance. Compare
+parsing and valuing 100,000 flat cash-equity rows through a Pydantic `Model` against
+loading the same rows into a typed Polars `DataFrame`:
+
+```{python}
+#| label: pydantic-vs-polars-benchmark
+import io
+import time
+import tracemalloc
+
+import polars as pl
+
+
+class StockPosition(Model):
+    ticker: SecurityId
+    shares: PositiveInt
+    price: PositiveFloat
+    currency: Currency
+
+
+n_rows = 100_000
+one_row = b'{"ticker":"AAPL","shares":100,"price":215.5,"currency":"USD"}'
+json_array = b"[" + b",".join([one_row] * n_rows) + b"]"
+ndjson_bytes = (one_row + b"\n") * n_rows
+
+stock_adapter = TypeAdapter(tuple[StockPosition, ...])
+tracemalloc.start()
+t0 = time.perf_counter()
+positions = stock_adapter.validate_json(json_array)
+pydantic_mv = sum(pos.shares * pos.price for pos in positions)
+pydantic_ms = (time.perf_counter() - t0) * 1000
+_, pydantic_peak_bytes = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+
+t0 = time.perf_counter()
+df = pl.read_ndjson(
+    io.BytesIO(ndjson_bytes),
+    schema={
+        "ticker": pl.String,
+        "shares": pl.Int64,
+        "price": pl.Float64,
+        "currency": pl.String,
+    },
+)
+polars_mv = df.select((pl.col("shares") * pl.col("price")).sum()).item()
+polars_ms = (time.perf_counter() - t0) * 1000
+
+print(
+    f"Pydantic ({n_rows:,} rows): {pydantic_ms:5.1f} ms | "
+    f"Python heap: {pydantic_peak_bytes / 1024**2:4.1f} MB | "
+    f"MV: ${pydantic_mv:,.0f}"
+)
+print(
+    f"Polars   ({n_rows:,} rows): {polars_ms:5.1f} ms | "
+    f"Arrow size:  {df.estimated_size('mb'):4.1f} MB | "
+    f"MV: ${polars_mv:,.0f}"
+)
+```
+
+For a ragged book of OTC derivatives, REST API requests, or vendor SDK responses, a few
+hundred microseconds per contract is trivial next to the bugs it prevents. For a flat,
+homogeneous universe of 500,000 stock positions sharing `(ticker, shares, price,
+currency)`, allocating half a million Python models burns an order of magnitude more
+time and over 20× the memory of contiguous Arrow buffers. Keep uniform tabular data in a
+Polars `DataFrame`, and reach for Pydantic when the domain tree refuses to sit flat.
+
+::: {.callout-note}
+
+Download the complete standalone schema module from
+[`pydantic_options_portfolio.py`](../../assets/python/pydantic_options_portfolio.py).
+
+:::
