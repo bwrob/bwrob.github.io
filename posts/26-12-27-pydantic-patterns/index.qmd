@@ -20,21 +20,20 @@ everything from plain cash equities to bespoke over-the-counter (OTC) derivative
 privately negotiated contracts whose payoffs and exercise schedules do not fit standard
 exchange templates.
 
-That flexibility makes their APIs painful to talk to with raw dictionaries. The
-[`axioma-py`](https://github.com/Qontigo/axioma-py) README promises that the SDK
-*"helps reduce dependence on other REST API documentation, such as Swagger."* Anyone who
-has booked OTC derivatives through it knows the punchline: endpoint wrappers like
-`BulkAPI` and `PortfoliosAPI` accept raw `payload: dict` blobs, `EntitiesAPI` routes
-wildcard string paths like `/entities/{typeName1}/{typeName2}`, and responses come back
-as thin wrappers around `.json()` dictionaries. With zero autocomplete and zero
-client-side checks, misspelling one nested `camelCase` key meant finding out from an
-HTTP 400—with the instance's Swagger UI permanently open on my second monitor.
+That flexibility creates a familiar integration trade-off. Thin Python wrappers like
+[`axioma-py`](https://github.com/Qontigo/axioma-py) keep a huge REST surface easy to
+maintain, so endpoints such as `BulkAPI`, `PortfoliosAPI`, and `EntitiesAPI` naturally
+pass `dict` payloads and return `.json()` responses (routing generic paths like
+`/entities/{typeName1}/{typeName2}`). In day-to-day scripts booking OTC derivatives,
+though, untyped dicts mean no autocomplete and no client-side checks—a misspelled nested
+`camelCase` key shows up only as an HTTP 400, so I kept the instance's Swagger UI open
+on my second monitor.
 
 Later I ended up on the other side of the counter, designing the public API for an
-internal risk engine that priced hundreds of thousands of bonds and derivatives. I did
-not want our callers playing `dict` roulette. When payloads are flat and uniform, a
-Polars `DataFrame` is hard to beat, but a mixed derivatives book refuses to sit in neat
-rows and columns.
+internal risk engine that priced hundreds of thousands of bonds and derivatives. I
+wanted callers to get autocomplete, local validation, and clear error messages without
+constantly checking docs. When payloads are flat and uniform, a Polars `DataFrame` is
+hard to beat, but a mixed derivatives book refuses to sit in neat rows and columns.
 
 To see how Pydantic keeps ragged trees strict and self-documenting, we will build an
 equity options `Portfolio` step by step—routing European expiries, American windows,
@@ -520,6 +519,11 @@ print(TypeAdapter(SecurityId).validate_python("us0378331005"))
    when used as a field on `Model`, `str_strip_whitespace=True` also trims padding
    first (standalone `TypeAdapter(SecurityId)` does not inherit `Model`'s config).
 
+Notice `MarketDate` deliberately avoids checking `>= date.today()`: keeping date
+validation pure lets historical backtests and T+1 risk replays deserialize expired
+trades deterministically. Similarly, `PositiveFloat` strikes fit equities (limited
+liability), whereas rates or commodity schemas must allow zero or negative strikes.
+
 ### Field and Model Validators
 
 Cross-field rules run in `mode="after"`, once every attribute contains its validated
@@ -844,7 +848,9 @@ The `Portfolio` schema above stays compact to highlight Pydantic patterns. Befor
 using it for a real trading book, plan for:
 
 - **Position size and direction**: separate contract `multiplier` from signed
-  `quantity` (long/short lots) instead of overloading `underlying_amount`.
+  `quantity` (long/short lots) instead of overloading `underlying_amount`, and in larger
+  books split a security master (`instrument_id` to terms) from dated (`as_of_date`)
+  portfolio holdings.
 - **Settlement and symbology**: add `settlement_type` (`physical` vs. `cash`), an
   explicit `id_type` tag (so ISIN/FIGI/OCC rules do not collide), and a holiday calendar
   layer for valid business-day expiries.
