@@ -1,3 +1,11 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "pycountry>=26.2.16",
+#     "pydantic>=2.11.7,<3",
+#     "pydantic-extra-types>=2.11.1",
+# ]
+# ///
 """Patterns for representing nested, non-tabular data with Pydantic.
 
 Demonstrated with an equity options portfolio across exercise styles.
@@ -6,7 +14,7 @@ Demonstrated with an equity options portfolio across exercise styles.
 import datetime as dt
 from enum import StrEnum, auto
 from itertools import pairwise
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import (
     AfterValidator,
@@ -63,9 +71,20 @@ _COMPACT_DATE_LEN = 8
 def _parse_compact_date(value: object) -> object:
     """Accept compact YYYYMMDD strings or ints alongside standard ISO dates."""
     if isinstance(value, int) and not isinstance(value, bool):
-        value = str(value)
-    if isinstance(value, str) and len(value) == _COMPACT_DATE_LEN and value.isdigit():
-        return dt.date.fromisoformat(value)
+        text = str(value)
+        if len(text) != _COMPACT_DATE_LEN:
+            msg = f"Expected an 8-digit YYYYMMDD date integer, got {value!r}."
+            raise ValueError(msg)
+        return dt.date.fromisoformat(text)
+    if isinstance(value, str):
+        stripped = value.strip()
+        if (
+            len(stripped) == _COMPACT_DATE_LEN
+            and stripped.isascii()
+            and stripped.isdigit()
+        ):
+            return dt.date.fromisoformat(stripped)
+        return stripped
     return value
 
 
@@ -113,13 +132,20 @@ type Exercise = Annotated[
 ]
 
 
-def _exercise_span(exercise: Exercise) -> tuple[dt.date, dt.date]:
+class ExerciseSpan(NamedTuple):
+    """Inclusive date bounds for an exercise entry."""
+
+    start: dt.date
+    end: dt.date
+
+
+def _exercise_span(exercise: Exercise) -> ExerciseSpan:
     """Return inclusive `(start, end)` dates for an exercise entry."""
     match exercise:
         case EuropeanExercise(expiry=expiry):
-            return (expiry, expiry)
+            return ExerciseSpan(expiry, expiry)
         case AmericanExercise(window_start=start, window_end=end):
-            return (start, end)
+            return ExerciseSpan(start, end)
 
 
 type SecurityId = Annotated[
@@ -147,7 +173,7 @@ class _BaseOption[T: InstrumentType, E: Exercise | tuple[Exercise, ...]](Model):
     exercise: E
     """Exercise terms or schedule for the option."""
     instrument_identifier: SecurityId
-    """Option contract identifier (e.g., ISIN, FIGI, OCC symbol, or internal ID)."""
+    """Option contract identifier (ISIN, FIGI, collapsed OCC symbol, or internal ID)."""
     instrument_currency: Currency
     """Option settlement/payoff currency (ISO 4217)."""
     underlying_identifier: SecurityId
@@ -163,9 +189,9 @@ class _BaseOption[T: InstrumentType, E: Exercise | tuple[Exercise, ...]](Model):
         """Latest date on which the option can be exercised."""
         match self.exercise:
             case tuple() as schedule:
-                return max(_exercise_span(ex)[1] for ex in schedule)
+                return max(_exercise_span(ex).end for ex in schedule)
             case exercise:
-                return _exercise_span(exercise)[1]
+                return _exercise_span(exercise).end
 
     @model_validator(mode="after")
     def is_not_quanto(self) -> Self:
@@ -214,6 +240,7 @@ class BermudanOption(
         InstrumentType.bermudan_option
     )
     """Discriminator tag for Bermudan options."""
+    # Allow a 1-leg schedule for OTC wrappers that book a single Bermudan date.
     exercise: tuple[Exercise, ...] = Field(min_length=1)
     """Non-empty schedule of European dates or American exercise windows."""
 
@@ -223,8 +250,8 @@ class BermudanOption(
         """Sort exercise entries chronologically and reject overlapping dates."""
         ordered = tuple(sorted(value, key=_exercise_span))
         for prev, curr in pairwise(ordered):
-            _, prev_end = _exercise_span(prev)
-            curr_start, _ = _exercise_span(curr)
+            prev_end = _exercise_span(prev).end
+            curr_start = _exercise_span(curr).start
             if curr_start <= prev_end:
                 msg = (
                     "Overlapping or duplicate exercise dates in Bermudan schedule: "

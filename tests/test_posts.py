@@ -213,10 +213,11 @@ def test_qmd_internal_relative_links_resolve(qmd_path: Path) -> None:
 
 
 def test_companion_python_scripts_are_linked_from_articles() -> None:
-    """Every downloadable script in assets/python/ is linked by at least one page."""
+    """Every co-located companion script in posts/ or teaching/ is linked by a page."""
     scripts = {
         path.name
-        for path in (REPO_ROOT / "assets" / "python").glob("*.py")
+        for pattern in ("posts/*/*.py", "teaching/*/*/*.py")
+        for path in REPO_ROOT.glob(pattern)
         if path.name != "__init__.py"
     }
     draft_qmds = sorted((REPO_ROOT / "_drafts").glob("*/*.qmd"))
@@ -226,8 +227,8 @@ def test_companion_python_scripts_are_linked_from_articles() -> None:
     )
     orphaned = sorted(name for name in scripts if name not in corpus)
     assert not orphaned, (
-        "Unreferenced scripts in assets/python/ (link from a post or remove): "
-        f"{orphaned}"
+        "Unreferenced companion scripts in posts/ or teaching/ "
+        f"(link from the article or remove): {orphaned}"
     )
 
 

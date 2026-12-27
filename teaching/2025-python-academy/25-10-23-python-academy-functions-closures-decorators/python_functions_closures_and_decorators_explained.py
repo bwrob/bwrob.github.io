@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Examples and explanations of Python functions, closures, and decorators.
 
 This module demonstrates how to use functions as first-class objects, how closures

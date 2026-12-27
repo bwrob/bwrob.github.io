@@ -44,8 +44,8 @@ Read `posts/<post-slug>/index.qmd`:
   frontmatter so readers can scan and copy commands cleanly.
 - Run an editorial pass with the `editorial-review` skill and inspect
   `uv run poe vale-review`.
-- If the post provides a standalone companion script in `assets/python/`, link it from
-  a `::: {.callout-note}` in the post and run `uv run pyrefly check`.
+- If the post provides a standalone companion script (`posts/<post-slug>/*.py`),
+  link it from a `::: {.callout-note}` in the post and run `uv run pyrefly check`.
 
 ### 2. Undraft and Update Timestamp
 

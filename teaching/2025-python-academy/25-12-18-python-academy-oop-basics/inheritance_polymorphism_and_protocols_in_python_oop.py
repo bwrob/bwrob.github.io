@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Demonstration of inheritance, polymorphism, and protocols in Python.
 
 This module covers Abstract Base Classes (ABCs), multiple inheritance,

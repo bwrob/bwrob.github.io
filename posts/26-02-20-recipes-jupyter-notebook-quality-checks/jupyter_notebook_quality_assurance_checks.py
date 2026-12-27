@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Check Jupyter notebooks for quality criteria."""
 
 import json

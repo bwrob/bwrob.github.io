@@ -50,7 +50,7 @@ Always include descriptive alt text on the cover image embed right below frontma
 `rumdl.toml` and `ruff.toml` enforce two different widths depending on context:
 
 - **88 columns**: Markdown prose paragraphs and standalone `.py` files (`scripts/`,
-  `assets/python/`, `tests/`).
+  `posts/`, `teaching/`, `tests/`).
 - **79 columns**: All fenced code blocks inside `.qmd` and `.md` files (`MD013`
   `code-block-line-length = 79`, formatted automatically by `uv run rumdl fmt` via
   `ruff format --line-length=79`). Keep comments, strings, and shell commands inside
@@ -107,12 +107,14 @@ Always include descriptive alt text on the cover image embed right below frontma
 
 ## 5. Companion Scripts, Bilingual Posts & PDF Exports
 
-- **Companion Python Scripts (`assets/python/`)**:
-  - Standalone downloadable scripts live in `assets/python/<descriptive_snake_case>.py`.
+- **Companion Python Scripts (co-located `*.py`)**:
+  - Standalone downloadable scripts live alongside their article
+    (`posts/<slug>/<descriptive_snake_case>.py` or `teaching/.../<file>.py`) with PEP
+    723 `# /// script` metadata. `posts/_metadata.yml` and `teaching/_metadata.yml`
+    publish them via `resources: ["*.py"]`.
   - `pyrefly` type-checks them strictly and `ruff` lints them.
-  - **Link every script in `assets/python/` from at least one `.qmd` page**
-    (`tests/test_posts.py` enforces this). Place a relative link
-    (`../../assets/python/<file>.py` or `../../../assets/python/<file>.py`) in a closing
+  - **Link every companion script from its `.qmd` page** (`tests/test_posts.py` enforces
+    this). Place a direct relative link (`<file>.py`) in a closing
     `::: {.callout-note}`.
 - **Bilingual Editions (`index-pl.qmd`)**:
   - Co-locate `index-pl.qmd` next to `index.qmd`. Cross-link at the top using either

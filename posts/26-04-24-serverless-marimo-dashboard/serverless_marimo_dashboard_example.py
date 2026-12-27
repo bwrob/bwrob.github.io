@@ -1,3 +1,11 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "marimo",
+#     "numpy>=2.3.3",
+#     "polars>=1.39.3",
+# ]
+# ///
 """Example of a serverless Marimo dashboard.
 
 This module demonstrates a simple interactive dashboard using the Marimo library,

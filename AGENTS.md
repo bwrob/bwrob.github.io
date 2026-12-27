@@ -84,7 +84,7 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - **Zed**: `.zed/settings.json` and `.zed/tasks.json`.
 - **Automatic Skill Activation by Domain**: Activate the matching skill automatically
   when working in these domains, even without explicit prompt triggers:
-  - **Python scripts, companion modules & tests (`scripts/`, `assets/python/`,
+  - **Python scripts, companion modules & tests (`scripts/`, `posts/`, `teaching/`,
     `tests/`)**: `guide-python`.
   - **Site theme, layout, navigation & landing pages (`css/`, `js/`, `_quarto.yml`,
     `scripts/build_post_nav.py`, `index.qmd`, `resume/`, `teaching/index.qmd`,
@@ -96,7 +96,8 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - **Quant Jobs Watch (`dashboards/jobs_panel/`)**:
     `quant-jobs-adapter` (or `quant-jobs-triage` for CI failures).
   - **Manual only**: Never self-activate skills marked `disable-model-invocation: true`
-    (`workflow-setup`); run them only on explicit user request.
+    (`workflow-setup`, `workflow-reader-review`); run them only on explicit user
+    request.
 
 ## 2. Content Standards & Conventions
 
@@ -115,9 +116,10 @@ All technical blog posts reside in `posts/`, and course curricula reside in
   localized Polish category tag.
 - **Cover art**: `cover.webp` (exact 900×600 px WebP, ~20–60 KB, `< 200 KB`) co-located
   directly in the post folder.
-- **Companion scripts**: Standalone downloadable Python modules live in `assets/python/`
-  and must be linked from at least one `.qmd` page (typically in a closing
-  `::: {.callout-note}`).
+- **Companion scripts**: Standalone downloadable Python modules live alongside their
+  article (`posts/<YY-MM-DD>-<slug>/<name>.py` or `teaching/.../<name>.py`) with PEP 723
+  `# /// script` metadata, published via `resources: ["*.py"]`, and must be linked from
+  the article (typically in a closing `::: {.callout-note}`).
 - **Freeze cache (`_freeze/`)**: Executed `{python}` cells use `freeze: auto`.
   `_freeze/` is gitignored on `quarto-main` and persisted exclusively on `gh-pages`
   (restored and re-published by `deploy.yml`). Never delete `_freeze/`, and keep
@@ -209,7 +211,7 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    with the placeholder cover and template.
 2. **Quarto Authoring & Visuals**: `quarto-authoring` covers executable `{python}`
    chunks, `_freeze/` rules, 79-col code fences, Plotly/Mermaid dark-mode compatibility,
-   `assets/python/` companion scripts, bilingual posts, and Typst PDF exports.
+   co-located companion scripts, bilingual posts, and Typst PDF exports.
 3. **Animated Terminal Demos**: `tool-termynal` (backed by `_extensions/termynal/`)
    embeds animated CLI/REPL recordings in `.qmd` posts and teaching pages. Keep
    `.termynal` opening fence lines `<= 79` chars, omit `# <1>` annotations, and use
@@ -218,8 +220,10 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    Pyodide/WebAssembly Marimo dashboards under `assets/`.
 5. **Quality & Formatting**: `check-quality` runs `poe fix`, `poe code-quality`, and
    `prek` hooks.
-6. **Editorial Review**: `editorial-review` audits tone, technical clarity, AI-speech
-   eradication, and Socratic teaching flow.
+6. **Editorial & Reader Review**: `editorial-review` audits tone, technical clarity,
+   AI-speech eradication, and Socratic teaching flow; `workflow-reader-review`
+   (manual-only) dispatches parallel simulated reader subagents across five reader
+   archetypes.
 7. **Finalize & Publish**: `finalize-post` undrafts, updates dates, generates bespoke
    cover art via `generate-post-image`, and verifies rendering.
 8. **Quant Jobs Watch Engineering**: `quant-jobs-adapter` guides onboarding employer

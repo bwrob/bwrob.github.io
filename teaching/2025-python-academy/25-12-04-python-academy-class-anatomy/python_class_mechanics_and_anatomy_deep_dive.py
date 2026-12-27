@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Deep dive into Python class mechanics and anatomy.
 
 This module demonstrates various aspects of Python classes, including basic

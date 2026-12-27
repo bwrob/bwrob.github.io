@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "polars>=1.39.3",
+# ]
+# ///
 """ExitStack mock script."""
 
 from collections.abc import Generator

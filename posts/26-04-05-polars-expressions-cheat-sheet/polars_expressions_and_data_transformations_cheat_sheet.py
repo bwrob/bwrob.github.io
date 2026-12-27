@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "polars>=1.39.3",
+# ]
+# ///
 """Cheat sheet for Polars expressions in Finance.
 
 This module demonstrates financial metrics and transformations using Polars,

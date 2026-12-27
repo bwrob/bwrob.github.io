@@ -134,8 +134,8 @@ uv run rumdl check "posts/<post-slug>/index.qmd"
 #### Format Standalone Python Scripts
 
 ```bash
-uv run ruff format "assets/python/" "posts/<post-slug>/"
-uv run ruff check --fix "assets/python/" "posts/<post-slug>/"
+uv run ruff format "posts/<post-slug>/"
+uv run ruff check --fix "posts/<post-slug>/"
 ```
 
 ## Review the Diff After Scripted Edits

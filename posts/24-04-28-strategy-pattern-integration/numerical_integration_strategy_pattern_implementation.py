@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "numpy>=2.3.3",
+# ]
+# ///
 """Integrate using different schemes.
 
 This module provides an integrator class that allows to perform integration
