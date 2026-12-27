@@ -18,7 +18,7 @@ project conventions.
 | :------------- | :-------------------- | :----------------------------------------------------------- | :------------------------------------ |
 | **`rumdl`**    | Markdown & Quarto     | `flavor = "quarto"`, 88/79 cols, `MD044`/`MD063` unfixable   | `uv run poe format-md` / `check-md`   |
 | **`ruff`**     | Python files & blocks | `line-length = 88`, py313, docstring formatting              | `uv run poe format` / `lint`          |
-| **`pyrefly`**  | Static Type Checker   | `pyrefly.toml` (`assets/`, `scripts/`, `tests/`, skills)     | `uv run poe type-check`               |
+| **`pyrefly`**  | Static Type Checker   | `pyrefly.toml` (`posts/`, `teaching/`, `scripts/`, `tests/`) | `uv run poe type-check`               |
 | **`taplo`**    | TOML files            | Configured via `.taplo.toml`                                 | `uv run poe format-toml`              |
 | **`prettier`** | CSS, SCSS, and YAML   | Scoped hooks in `prek.toml`                                  | `uv run poe format-css` / `check-css` |
 | **`typos`**    | English prose & code  | `typos.toml` (skips Polish and `[type.py.extend-words]`)     | `uv run poe typos`                    |
@@ -51,7 +51,7 @@ uv run poe code-quality
 
 This quality pipeline runs:
 
-1. WebP-only image format check across `posts/`, `teaching/`, and `assets/images/`.
+1. WebP-only image format check across `posts/`, `teaching/`, `hobbies/`, and `branding/`.
 
 2. `ruff format --check .` and `ruff check .` on Python files.
 
@@ -71,8 +71,8 @@ This quality pipeline runs:
    off or lower its level in `.vale.ini` and give the reason in a comment there. Do not
    reword valid prose to please the linter.
 
-7. Strict static type checking with `pyrefly check` across `assets/`, `scripts/`,
-   `tests/`, and skill scripts.
+7. Strict static type checking with `pyrefly check` across `posts/`, `teaching/`,
+   `scripts/`, `tests/`, and skill scripts.
 
 8. GitHub Actions security audit with `zizmor` (run `uv run poe audit` separately to
    check `uv.lock` against security advisories).

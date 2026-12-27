@@ -40,7 +40,10 @@ def _() -> tuple[marimo._runtime.packages.loader.LazyPackage, Any]:
 @app.cell
 def _(mo: Any) -> tuple[Any]:
     """Display the project logo."""
-    img = mo.image(src="https://bwrob.github.io/assets/logo/python_mug.webp", width=100)
+    img = mo.image(
+        src="https://bwrob.dev/posts/26-04-24-serverless-marimo-dashboard/python_mug.webp",
+        width=100,
+    )
     return (img,)
 
 

@@ -21,20 +21,17 @@ in Polars you describe *what* a column is with an expression, then hand it to a 
 ## 1. Loading Financial Data
 
 ```{python}
+from pathlib import Path
+
 import polars as pl
 import polars.selectors as cs
-from pathlib import Path
-import os
 
-root = Path(os.path.abspath("")).parent.parent  # <1>
-
-df = pl.read_ipc(root / "assets" / "data" / "ticker_data.arrow")  # <2>
-df = df.sort(["ticker", "date"])  # <3>
+df = pl.read_ipc(Path("ticker_data.arrow"))  # <1>
+df = df.sort(["ticker", "date"])  # <2>
 
 df.head(5)
 ```
 
-1. Set root path to project directory.
 1. Load ticker data from an Arrow file.
 1. Sort by ticker and date (required for shifts and rolling windows).
 

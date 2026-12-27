@@ -2,7 +2,7 @@
 
 Runs automatically via Quarto's `project.post-render` hook after a full site
 render. Reads `_site/listings.json`, extracts title/date/category/reading-time
-from each rendered HTML page, and writes `_site/assets/data/post-nav.json`.
+from each rendered HTML page, and writes `_site/post-nav.json`.
 Skips cleanly when `_site/listings.json` does not exist (e.g. single-page
 renders).
 """
@@ -19,7 +19,7 @@ import typer
 
 app = typer.Typer(
     add_completion=False,
-    help="Generate _site/assets/data/post-nav.json from rendered HTML output.",
+    help="Generate _site/post-nav.json from rendered HTML output.",
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -127,12 +127,12 @@ def main(
         typer.Option("--site-dir", help="Rendered Quarto output directory."),
     ] = REPO_ROOT / "_site",
 ) -> None:
-    """Write `<site-dir>/assets/data/post-nav.json` from rendered site files."""
+    """Write `<site-dir>/post-nav.json` from rendered site files."""
     entries = build_nav_entries(site_dir)
     if not entries:
         return
 
-    output_path = site_dir / "assets" / "data" / "post-nav.json"
+    output_path = site_dir / "post-nav.json"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
         json.dumps(entries, ensure_ascii=False, indent=2) + "\n",

@@ -5,7 +5,7 @@ Run with Playwright available via uv:
     uv run --with playwright==1.65.2 python \
         .agents/skills/tool-termynal/scripts/termynal_to_gif.py \
         posts/26-07-02-oom-python/index.html \
-        --output assets/gif/memray-oom-termynal.gif
+        --output .temp/memray-oom-termynal.gif
 """
 
 from __future__ import annotations
@@ -260,7 +260,7 @@ def main(  # noqa: PLR0913
         typer.Option(
             "--output",
             "-o",
-            help="Destination .gif file path (store repo GIFs under assets/gif/).",
+            help="Destination .gif file path (store scratch GIFs under .temp/).",
         ),
     ],
     index: Annotated[

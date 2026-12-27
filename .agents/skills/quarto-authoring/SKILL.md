@@ -10,7 +10,7 @@ name: quarto-authoring
 # Quarto Authoring & Content Mechanics
 
 This skill captures the non-obvious Quarto conventions, execution rules, and CSS/lint
-couplings across `posts/`, `teaching/`, and `assets/`.
+couplings across `posts/`, `teaching/`, and `branding/`.
 
 ## 1. Frontmatter, Cover Art & Taxonomy Traps
 
@@ -124,14 +124,14 @@ Always include descriptive alt text on the cover image embed right below frontma
     and `typos.toml` excludes `*-pl.qmd` and `*_pl.json` from English spell-checking.
   - Give `index-pl.qmd` a single localized Polish category tag (for example
     `[Rynki Finansowe]`).
-- **PDF Exports (`assets/pdf/`)**:
+- **PDF Exports (co-located `<slug>.pdf`)**:
   - Render any post or lesson to PDF via Quarto Typst:
 
     ```bash
     uv run poe render-pdf posts/<YY-MM-DD-slug>
     ```
 
-    This outputs `assets/pdf/<slug>.pdf` and cleans up intermediate Typst artifacts.
+    This outputs `<post-dir>/<slug>.pdf` and cleans up intermediate Typst artifacts.
 
 ## 6. Reference Pages, Metadata Inheritance & Site UI
 

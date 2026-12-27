@@ -178,11 +178,12 @@ def render_post_to_pdf(  # noqa: PLR0913
             output_file if output_file.is_absolute() else (repo_root / output_file)
         )
     else:
-        dest_dir = (
-            output_dir
-            if output_dir and output_dir.is_absolute()
-            else (repo_root / (output_dir or Path("assets/pdf")))
-        )
+        if output_dir is None:
+            dest_dir = post_dir
+        elif output_dir.is_absolute():
+            dest_dir = output_dir
+        else:
+            dest_dir = repo_root / output_dir
         dest_dir.mkdir(parents=True, exist_ok=True)
         slug = extract_slug(post_dir)
         suffix = f"-{post_qmd.stem}" if post_qmd.stem != "index" else ""
@@ -212,12 +213,12 @@ def main(  # noqa: PLR0913
     ],
     *,
     output_dir: Annotated[
-        Path,
+        Path | None,
         typer.Option(
             "--output-dir",
-            help="Destination directory for rendered PDF (default: assets/pdf).",
+            help="Destination directory for rendered PDF (default: alongside post).",
         ),
-    ] = Path("assets/pdf"),
+    ] = None,
     output: Annotated[
         Path | None,
         typer.Option(
@@ -248,7 +249,7 @@ def main(  # noqa: PLR0913
         ),
     ] = True,
 ) -> None:
-    """Render a post's index.qmd to PDF in the assets directory."""
+    """Render a post's index.qmd to PDF alongside the article."""
     repo_root = Path(__file__).resolve().parent.parent
 
     try:

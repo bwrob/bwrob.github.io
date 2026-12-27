@@ -36,11 +36,11 @@ component styling.
 | :-------------------------- | :------------------------------------------------------------------------------------------- |
 | `js/portal-ui.html`         | Top reading progress bar, active navbar state, external link icons, `Cmd/Ctrl+K` search      |
 | `js/post-meta.html`         | Reading time, `.lang-switcher` promotion, Python Academy breadcrumbs, Prev/Next/Related nav  |
-| `scripts/build_post_nav.py` | Quarto `project.post-render` hook building `_site/assets/data/post-nav.json` from listings   |
+| `scripts/build_post_nav.py` | Quarto `project.post-render` hook building `_site/post-nav.json` from listings               |
 
 - `scripts/build_post_nav.py` skips cleanly during single-page renders when
   `_site/listings.json` does not exist.
-- `js/post-meta.html` reads `assets/data/post-nav.json` at runtime to render
+- `js/post-meta.html` reads `/post-nav.json` at runtime to render
   Prev/Next and Related post cards at the bottom of articles.
 
 ## 3. Landing Pages and Shared Layout Classes

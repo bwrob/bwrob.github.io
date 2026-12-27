@@ -40,8 +40,8 @@ python -m http.server 8000 --directory dist/dashboard
 ```
 
 Open `http://localhost:8000/`. Keep `index.html`, `assets/`, and any other generated
-files together. To integrate with Quarto, place the verified directory beneath a
-configured project resource path such as `assets/` and link to its `index.html`.
+files together. To integrate with Quarto, co-locate the verified directory inside its
+post folder, list it under `resources:`, and link to its `index.html`.
 
 The default export fetches its Python runtime and packages over the network. For a
 single HTML attachment, inspect `export html-wasm --help` for `--single-file`. That

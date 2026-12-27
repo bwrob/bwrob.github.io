@@ -97,7 +97,7 @@ uv run quarto render "posts/<post-slug>/index.qmd"
 uv run poe render-changed
 ```
 
-To export a downloadable PDF version in `assets/pdf/`, render it via Quarto Typst:
+To export a downloadable PDF version alongside the post, render it via Quarto Typst:
 
 ```bash
 uv run poe render-pdf "posts/<post-slug>"

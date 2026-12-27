@@ -148,7 +148,7 @@ or slides without embedding GIFs inside blog posts), use
 uv run --with playwright==1.65.2 python \
   .agents/skills/tool-termynal/scripts/termynal_to_gif.py \
   posts/26-07-02-oom-python/index.html \
-  --output assets/gif/memray-oom-termynal.gif
+  --output .temp/memray-oom-termynal.gif
 ```
 
 ### Key Options
@@ -162,8 +162,8 @@ uv run --with playwright==1.65.2 python \
 
 ### Storage & Lint Rules
 
-- Save repo GIFs under `assets/gif/` (never under `posts/`, `teaching/`, or
-  `assets/images/`, which enforce WebP-only via `poe code-quality` and `prek`).
+- Save exported GIFs under `.temp/` (never under `posts/`, `teaching/`, `hobbies/`,
+  or `branding/`, which enforce WebP-only via `poe code-quality` and `prek`).
 - The script serves `_site/` over localhost and hides `fast →` / `restart ↻`
   buttons without shifting layout. It deduplicates unchanged frames to preserve
   typing timings and encodes a looping palette-optimized GIF.

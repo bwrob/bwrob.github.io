@@ -22,8 +22,8 @@ mkdir -p -- "$build_dir/panel"
 # Reuse the shared Quarto palette and stylesheet.
 cp css/palette.css "$build_dir/panel/palette.css"
 cp "$source_dir/panel.css" "$source_dir/panel.js" "$build_dir/panel/"
-cp assets/logo/logo_full.webp "$build_dir/panel/logo.webp"
-cp assets/logo/favicon.webp "$build_dir/panel/favicon.webp"
+cp branding/logo_full.webp "$build_dir/panel/logo.webp"
+cp branding/favicon.webp "$build_dir/panel/favicon.webp"
 cp "$source_dir/social.png" "$build_dir/panel/social.png"
 mkdir -p -- "$build_dir/panel/public"
 # Description verdicts carry over between runs, rebuilds included, so each

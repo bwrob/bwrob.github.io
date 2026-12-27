@@ -120,7 +120,7 @@ fail_fast                  = false
 
 [[repos]]
     hooks = [
-        { id = "check-webp-only", name = "🖼️ images · Ensure post and asset images are WebP", entry = "sh -c '! find posts teaching assets/images -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'", language = "system", pass_filenames = false, priority = "checks" },
+        { id = "check-webp-only", name = "🖼️ images · Ensure site images are WebP", entry = "sh -c '! find posts teaching hobbies branding -not -path \"*/dashboard/*\" -type f \\( -name \"*.jpg\" -o -name \"*.jpeg\" -o -name \"*.png\" -o -name \"*.gif\" \\) | grep .'", language = "system", pass_filenames = false, priority = "checks" },
         { id = "taplo-format", name = "⚙️ taplo · Format TOML files", entry = "sh -c 'uv run taplo format \"$@\" 2>/dev/null || uvx --from taplo taplo format \"$@\"' --", language = "system", files = '\.toml$', priority = "independent_formatters" },
         { id = "check-skills", name = "🧩 skills · Validate agent skill invariants", entry = "uv run python scripts/check_skills.py .agents/skills", language = "system", pass_filenames = false, files = '(^\.agents/skills/|^scripts/check_skills\.py$)', priority = "checks" },
         { id = "lint-ste", name = "📐 ste · Lint agent skills against ASD-STE100", entry = "uv run python .agents/skills/guide-ste100/scripts/ste-lint.py .agents/skills", language = "system", pass_filenames = false, files = '^\.agents/skills/', priority = "checks" },

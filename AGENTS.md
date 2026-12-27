@@ -35,7 +35,7 @@ engineering, data systems, and quantitative computing blog built with Quarto.
   - `poe optimize-image`: Converts/resizes images to WebP (`--cover` for 900×600).
   - `poe preview`: Launches local Quarto preview on port 3333 via `hap`.
   - `poe render`: Renders the full Quarto site with `QUARTO_PYTHON=.venv/bin/python`.
-  - `poe render-pdf`: Renders blog posts or curricula to PDF in `assets/pdf/`.
+  - `poe render-pdf`: Renders blog posts or curricula to PDF alongside the article.
   - `poe render-changed`: Renders every `.qmd` changed vs `origin/quarto-main`
     (`--dry-run` lists them). Also runs as a `pre-push` hook.
 - **Publishing**: Pushing to `quarto-main` triggers `.github/workflows/deploy.yml`,
@@ -56,8 +56,8 @@ engineering, data systems, and quantitative computing blog built with Quarto.
     `poe fix` never rewrites words. Fix by hand or extend `MD063` `ignore-words`.
   - **`ruff`**: Python linter and formatter (`target-version = "py313"`, line-length 88,
     docstring formatting enabled).
-  - **`pyrefly`**: Strict static type checker (`pyrefly.toml`; covers `assets/`,
-    `scripts/`, `tests/`, and skill scripts).
+  - **`pyrefly`**: Strict static type checker (`pyrefly.toml`; covers `posts/`,
+    `teaching/`, `scripts/`, `tests/`, and skill scripts).
   - **`typos`**: Spell checker (`typos.toml`; ignores Polish posts/courses and has
     scoped per-file overrides).
   - **`vale`**: Prose linter (`.vale.ini`) for English `posts/`, `teaching/`,
@@ -217,7 +217,7 @@ The repository includes specialized on-demand skills in `.agents/skills/`:
    `.termynal` opening fence lines `<= 79` chars, omit `# <1>` annotations, and use
    static `.console .termynal` (never executable `{python}` or `{bash}`).
 4. **Interactive Browser Notebooks**: `marimo-wasm-dashboard` exports and verifies
-   Pyodide/WebAssembly Marimo dashboards under `assets/`.
+   Pyodide/WebAssembly Marimo dashboards co-located inside their post folder.
 5. **Quality & Formatting**: `check-quality` runs `poe fix`, `poe code-quality`, and
    `prek` hooks.
 6. **Editorial & Reader Review**: `editorial-review` audits tone, technical clarity,

@@ -93,7 +93,7 @@ def generate_logo(
     logo_text: str = ASCII_LOGO,
     font_size: int = 100,
     font_path: str | None = None,
-    output_path: str = "assets/logo/logo_full.webp",
+    output_path: str = "branding/logo_full.webp",
     fill_color: tuple[int, ...] = MAGENTA,
     line_height_factor: float = 0.85,
     padding: int = 50,
@@ -133,7 +133,7 @@ def generate_favicon(
     side: int = 512,
     font_size: int = 300,
     font_path: str | None = None,
-    output_path: str = "assets/logo/favicon.webp",
+    output_path: str = "branding/favicon.webp",
     radius: int = 80,
     bg_color: tuple[int, ...] = PAPER,
     fill_color: tuple[int, ...] = MAGENTA,
@@ -208,7 +208,7 @@ def main(
     ] = None,
 ) -> None:
     """Generate workstation aesthetic logos and favicon assets."""
-    Path("assets/logo").mkdir(parents=True, exist_ok=True)
+    Path("branding").mkdir(parents=True, exist_ok=True)
 
     if text == "bwrob":
         generate_logo(
@@ -217,7 +217,7 @@ def main(
             font_path=font_path,
             line_height_factor=line_height_factor,
             padding=padding,
-            output_path="assets/logo/logo_bwrob.webp",
+            output_path="branding/logo_bwrob.webp",
         )
     elif text == "full":
         generate_logo(
@@ -226,7 +226,7 @@ def main(
             font_path=font_path,
             line_height_factor=line_height_factor,
             padding=padding,
-            output_path="assets/logo/logo_full.webp",
+            output_path="branding/logo_full.webp",
         )
     else:
         generate_logo(
@@ -235,15 +235,7 @@ def main(
             font_path=font_path,
             line_height_factor=line_height_factor,
             padding=padding,
-            output_path="assets/logo/logo_full.webp",
-        )
-        generate_logo(
-            logo_text=ASCII_BWROB,
-            font_size=font_size,
-            font_path=font_path,
-            line_height_factor=line_height_factor,
-            padding=padding,
-            output_path="assets/logo/logo_bwrob.webp",
+            output_path="branding/logo_full.webp",
         )
         generate_favicon(
             side=favicon_size,
