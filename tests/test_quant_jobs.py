@@ -68,9 +68,10 @@ def _source(jobs: list[Job], *, checked: str = "", stale: bool = False) -> Sourc
 
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Record waits instead of sleeping, and start each test with no pacing."""
+    """Record waits instead of sleeping, and start each test with clean state."""
     waits: list[float] = []
     monkeypatch.setattr(http.time, "sleep", waits.append)
+    monkeypatch.setattr(heuristics, "UNFILTERED", False)
     http._next_start.clear()
     return waits
 
@@ -1626,3 +1627,187 @@ def test_api_schema_and_manifest_match_api_json() -> None:
     assert manifest["endpoints"]["schema"]["url"] == render.JOBS_SCHEMA_URL
     assert manifest["endpoints"]["manifest"]["url"] == render.API_INDEX_URL
     assert manifest["endpoints"]["feed"]["url"] == render.FEED_URL
+
+
+def _ld_json_page(posting: dict[str, object], extra_html: str = "") -> str:
+    return (
+        f'<script type="application/ld+json">{json.dumps(posting)}</script>{extra_html}'
+    )
+
+
+def test_jobhunt_filters_tracked_justjoin_expired_and_non_polish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep unique Polish offers and skip tracked, JustJoin-covered, or expired ads."""
+    root = consulting_boards.JOBHUNT
+    sitemap_index = (
+        f"<sitemapindex><sitemap><loc>{root}/sitemap/2.xml</loc>"
+        "</sitemap></sitemapindex>"
+    )
+    urls = {
+        "keep_pl": f"{root}/oferta/credit-risk-model-analyst-us-bank",
+        "keep_remote": f"{root}/oferta/calypso-developer-upvanta",
+        "skip_tracked": f"{root}/oferta/actuarial-consultant-ergo",
+        "skip_justjoin": f"{root}/oferta/quant-developer-link-group",
+        "skip_expired": f"{root}/oferta/quant-researcher-expired-firm",
+        "skip_foreign": f"{root}/oferta/quant-analyst-london-firm",
+        "skip_non_finance": f"{root}/oferta/sr-pm-quantitative-growth-kraken",
+    }
+    child_sitemap = (
+        "<urlset>"
+        + "".join(f"<url><loc>{url}</loc></url>" for url in urls.values())
+        + "</urlset>"
+    )
+    pages: dict[str, str] = {
+        f"{root}/sitemap.xml": sitemap_index,
+        f"{root}/sitemap/2.xml": child_sitemap,
+        urls["keep_pl"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Credit Risk Model Operations Analyst",
+                "hiringOrganization": {"name": "U.S. Bank"},
+                "jobLocation": {
+                    "address": {
+                        "addressLocality": "Warszawa, Śródmieście",
+                        "addressCountry": "PL",
+                    }
+                },
+                "datePosted": "2026-12-20T00:00:00.000Z",
+                "validThrough": "2099-01-01T00:00:00.000Z",
+                "description": "Maintain credit risk models.",
+            }
+        ),
+        urls["keep_remote"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Calypso Developer",
+                "hiringOrganization": {
+                    "name": "Upvanta Spółka z ograniczoną odpowiedzialnością"
+                },
+                "jobLocationType": "TELECOMMUTE",
+                "applicantLocationRequirements": {"name": "Poland"},
+                "datePosted": "2026-12-21T00:00:00.000Z",
+                "description": "Build Calypso trading workflows.",
+            },
+            # Embedded JustJoin link does not match JUSTJOIN_SLUGS -> must be kept.
+            extra_html='<a href="https://justjoin.it/offers/upvanta-calypso-developer-warszawa">jj</a>',
+        ),
+        urls["skip_tracked"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Actuarial Consultant",
+                "hiringOrganization": {"name": "ERGO"},
+                "jobLocation": {
+                    "address": {"addressLocality": "Warszawa", "addressCountry": "PL"}
+                },
+            }
+        ),
+        urls["skip_justjoin"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Quantitative Developer",
+                "hiringOrganization": {"name": "Link Group"},
+                "jobLocation": {
+                    "address": {"addressLocality": "Warszawa", "addressCountry": "PL"}
+                },
+            },
+            extra_html='<a href="https://justjoin.it/offers/link-group-quant-developer-warszawa">jj</a>',
+        ),
+        urls["skip_expired"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Quantitative Researcher",
+                "hiringOrganization": {"name": "Old Firm"},
+                "jobLocation": {
+                    "address": {"addressLocality": "Warszawa", "addressCountry": "PL"}
+                },
+                "validThrough": "2020-01-01T00:00:00.000Z",
+            }
+        ),
+        urls["skip_foreign"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Quantitative Analyst",
+                "hiringOrganization": {"name": "Foreign Firm"},
+                "jobLocation": {
+                    "address": {"addressLocality": "London", "addressCountry": "GB"}
+                },
+            }
+        ),
+        urls["skip_non_finance"]: _ld_json_page(
+            {
+                "@type": "JobPosting",
+                "title": "Sr Product Manager - Quantitative Growth",
+                "hiringOrganization": {"name": "Kraken"},
+                "jobLocationType": "TELECOMMUTE",
+            }
+        ),
+    }
+
+    def fake_get(url: str, *_args: object, **_kwargs: object) -> str:
+        return pages[url]
+
+    monkeypatch.setattr(http, "_get", fake_get)
+    result = {job["url"]: job for job in consulting_boards._jobhunt()}
+    assert set(result) == {urls["keep_pl"], urls["keep_remote"]}
+    assert result[urls["keep_pl"]]["employer"] == "U.S. Bank"
+    assert result[urls["keep_pl"]]["location"] == "Warsaw"
+    assert result[urls["keep_pl"]]["updated"] == "2026-12-20"
+    assert result[urls["keep_remote"]]["employer"] == "Upvanta"
+    assert result[urls["keep_remote"]]["location"] == "Poland"
+
+
+def test_jobhunt_fails_loudly_on_missing_sitemap_or_all_offer_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Broken sitemaps raise ValueError and total offer failure raises OSError."""
+    root = consulting_boards.JOBHUNT
+
+    def empty_index(_url: str) -> str:
+        return "<sitemapindex/>"
+
+    monkeypatch.setattr(http, "_get", empty_index)
+    with pytest.raises(ValueError, match="sitemap index missing"):
+        consulting_boards._jobhunt()
+
+    def empty_offers(url: str) -> str:
+        if url.endswith("/sitemap.xml"):
+            return (
+                f"<sitemapindex><sitemap><loc>{root}/sitemap/0.xml</loc>"
+                "</sitemap></sitemapindex>"
+            )
+        return "<urlset><url><loc>https://jobhunt.pl/praca/python</loc></url></urlset>"
+
+    monkeypatch.setattr(http, "_get", empty_offers)
+    with pytest.raises(ValueError, match="no job offers"):
+        consulting_boards._jobhunt()
+
+    def failing_offers(url: str) -> str:
+        if url.endswith("/sitemap.xml"):
+            return (
+                f"<sitemapindex><sitemap><loc>{root}/sitemap/2.xml</loc>"
+                "</sitemap></sitemapindex>"
+            )
+        if url.endswith("/sitemap/2.xml"):
+            return (
+                f"<urlset><url><loc>{root}/oferta/quant-analyst-acme</loc>"
+                "</url></urlset>"
+            )
+        msg = "down"
+        raise OSError(msg)
+
+    monkeypatch.setattr(http, "_get", failing_offers)
+    with pytest.raises(OSError, match="could not be read"):
+        consulting_boards._jobhunt()
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Sr Product Manager - Quantitative Growth",
+        "Senior Director, Clinical Data Science (R&D Data & Quantitative Sciences)",
+    ],
+)
+def test_non_finance_quantitative_titles_are_excluded(title: str) -> None:
+    """Growth PM and pharma clinical titles do not match quant finance roles."""
+    assert heuristics._heuristic_category(title) == ""

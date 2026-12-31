@@ -99,6 +99,7 @@ ADAPTERS: dict[str, Callable[[], list[Job]]] = {
     "Nationale-Nederlanden": banks._nn,
     "Warta": banks._warta,
     "JustJoin.it": consulting_boards._justjoin,
+    "JobHunt.pl": consulting_boards._jobhunt,
     "Bank Pekao": banks._pekao,
     "Bank Millennium": banks._millennium,
     "Alior Bank": lambda: ats._pracuj("Alior Bank", "alior bank", "alior"),

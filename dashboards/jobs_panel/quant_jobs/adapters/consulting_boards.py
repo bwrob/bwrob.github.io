@@ -23,14 +23,31 @@ from dashboards.jobs_panel.quant_jobs.models import Job
 
 JUSTJOIN = "https://justjoin.it"
 
+JOBHUNT = "https://jobhunt.pl"
+
 PWC_PORTAL = "https://kariera.pwc.pl/pl/pl"
 
 JUSTJOIN_MIN_KEY = 5
 
-JUSTJOIN_ALIASES = ("citigroup-", "jp-morgan", "jpmorgan")
+JUSTJOIN_ALIASES = ("citigroup-", "ergo-", "jp-morgan", "jpmorgan", "sni-")
 
 JUSTJOIN_SLUGS = re.compile(
     r"quant|actuar|risk|financ(?:ial)?-engineer|valuation|pricing|derivativ|xva|model|kwant"
+)
+
+JOBHUNT_SLUGS = re.compile(
+    r"quant|actuar|aktuar|risk|ryzyk|financ(?:ial)?-engineer|valuation|wycen|pricing|"
+    r"derivativ|xva|model|kwant|walidacj|murex|calypso|kondor|front-arena|trading"
+)
+
+_JOBHUNT_JUSTJOIN_LINK = re.compile(
+    r"https?://justjoin\.it/(?:offers|job-offer)/([^\"'<>\\\s]+)"
+)
+
+_LEGAL_SUFFIX = re.compile(
+    r"\s+(?:sp\.?\s*z\s*o\.?\s*o\.?|spółka\s+z\s+ograniczoną\s+odpowiedzialnością|"
+    r"s\.a\.)$",
+    re.IGNORECASE,
 )
 
 MICHAEL_PAGE_MAX_PAGES = 30
@@ -105,12 +122,7 @@ def _justjoin() -> list[Job]:
         if not posting:
             continue
         organization = cast("dict[str, str]", posting["hiringOrganization"])
-        employer = re.sub(
-            r"\s+(?:sp\.?\s*z\s*o\.?\s*o\.?|s\.a\.)$",
-            "",
-            organization["name"],
-            flags=re.IGNORECASE,
-        ).strip()
+        employer = _LEGAL_SUFFIX.sub("", organization["name"]).strip()
         if _justjoin_tracked(f"{employer.casefold().replace(' ', '-')}-"):
             continue
         places = posting["jobLocation"]
@@ -136,6 +148,127 @@ def _justjoin() -> list[Job]:
         )
     if candidates and failures == len(candidates):
         msg = "JustJoin.it offer pages could not be read"
+        raise OSError(msg)
+    return list(jobs.values())
+
+
+def _jobhunt_location(posting: dict[str, object]) -> str:
+    """Return normalized Polish location(s) for a JobHunt.pl JSON-LD posting."""
+    raw_places = posting.get("jobLocation")
+    places = (
+        raw_places
+        if isinstance(raw_places, list)
+        else ([raw_places] if isinstance(raw_places, dict) else [])
+    )
+    polish_countries = {"pl", "poland", "polska"}
+    cities: list[str] = []
+    has_polish_place = False
+    for place in places:
+        if not isinstance(place, dict):
+            continue
+        address = place.get("address")
+        if not isinstance(address, dict):
+            continue
+        country = str(address.get("addressCountry") or "").casefold()
+        if country in polish_countries:
+            has_polish_place = True
+            if city := http._polish_cities(str(address.get("addressLocality") or "")):
+                cities.append(city)
+    if has_polish_place:
+        return ", ".join(dict.fromkeys(cities)) or "Poland"
+    if posting.get("jobLocationType") == "TELECOMMUTE":
+        raw_reqs = posting.get("applicantLocationRequirements")
+        reqs = (
+            raw_reqs
+            if isinstance(raw_reqs, list)
+            else ([raw_reqs] if isinstance(raw_reqs, dict) else [])
+        )
+        if not reqs or any(
+            isinstance(req, dict)
+            and str(req.get("name") or "").casefold() in polish_countries
+            for req in reqs
+        ):
+            return "Poland"
+    return ""
+
+
+def _jobhunt_fetch(url: str) -> tuple[str, str]:
+    """Fetch one JobHunt.pl offer page, returning empty HTML on source errors."""
+    try:
+        return url, http._get(url)
+    except http.BudgetExceededError:
+        raise
+    except http.SOURCE_ERRORS as error:
+        http.LOGGER.warning("JobHunt.pl offer %s failed: %s", url, error)
+        return url, ""
+
+
+def _jobhunt_add_offer(
+    jobs: dict[str, Job], url: str, html: str, now: datetime
+) -> None:
+    """Parse one JobHunt.pl offer page and add it when eligible."""
+    if any(
+        JUSTJOIN_SLUGS.search(slug) for slug in _JOBHUNT_JUSTJOIN_LINK.findall(html)
+    ):
+        return
+    posting = http._job_posting(html)
+    if not posting:
+        return
+    if (expiry := str(posting.get("validThrough") or "")) and (
+        datetime.fromisoformat(expiry) < now
+    ):
+        return
+    organization = posting.get("hiringOrganization")
+    if not isinstance(organization, dict):
+        return
+    employer = _LEGAL_SUFFIX.sub("", str(organization.get("name") or "")).strip()
+    if not employer or _justjoin_tracked(f"{employer.casefold().replace(' ', '-')}-"):
+        return
+    http._add_job(
+        jobs,
+        employer,
+        str(posting.get("title") or ""),
+        _jobhunt_location(posting),
+        url,
+        updated=str(posting.get("datePosted") or "")[:10],
+        description=str(posting.get("description") or ""),
+    )
+
+
+def _jobhunt() -> list[Job]:
+    """Find Polish quant and markets-tech offers through JobHunt.pl's public sitemap.
+
+    Skips companies with their own adapter and offers already covered by
+    JustJoin.it's sitemap filter.
+    """
+    index = http._get(f"{JOBHUNT}/sitemap.xml")
+    parts = re.findall(r"<loc>([^<]+)</loc>", index)
+    if not parts:
+        msg = "JobHunt.pl sitemap index missing"
+        raise ValueError(msg)
+    urls: list[str] = []
+    for part in parts:
+        urls += re.findall(r"<loc>([^<]+/oferta/[^<]+)</loc>", http._get(part))
+    if not urls:
+        msg = "JobHunt.pl sitemap returned no job offers"
+        raise ValueError(msg)
+    candidates = [
+        url
+        for url in dict.fromkeys(urls)
+        if JOBHUNT_SLUGS.search(url.rsplit("/", 1)[1])
+    ]
+    jobs: dict[str, Job] = {}
+    failures = 0
+    now = datetime.now(UTC)
+    with http.ContextPool(max_workers=4) as pool:
+        pages = list(pool.map(_jobhunt_fetch, candidates))
+    for url, html in pages:
+        if not html:
+            failures += 1
+            continue
+        _jobhunt_add_offer(jobs, url, html, now)
+    if candidates and failures == len(candidates):
+        msg = "JobHunt.pl offer pages could not be read"
         raise OSError(msg)
     return list(jobs.values())
 

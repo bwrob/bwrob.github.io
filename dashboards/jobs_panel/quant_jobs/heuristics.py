@@ -9,10 +9,11 @@ from typing import TypedDict, override
 
 from dashboards.jobs_panel.quant_jobs.models import Job
 
-# Corporate-finance and accounting roles that merely mention valuation.
+# Corporate-finance, accounting, and non-finance roles that match quant terms.
 _NOT_QUANT_TITLE = re.compile(
     r"fund accounting|\bM&A\b|deal advisory|real estate|nieruchomo\w+|"
-    r"rzeczoznawc\w+|appraisal|financial crime|\baml\b",
+    r"rzeczoznawc\w+|appraisal|financial crime|\baml\b|"
+    r"clinical data science|quantitative growth",
     re.IGNORECASE,
 )
 _CATEGORIES = {
