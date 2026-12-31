@@ -84,7 +84,10 @@ CURL_NETWORK_ERRORS = frozenset({6, 7, 28, 35, 52, 56})
 # Shared clusters answer 429 when concurrent boards or description workers burst.
 WORKDAY_GAP = 2.0
 
-WORKDAY_GAPS = {"wd1": 3.0, "wd3": 4.0, "wd5": 2.5}
+WORKDAY_GAPS = {"wd1": 4.0, "wd3": 6.0, "wd5": 3.0, "wd103": 4.0}
+
+# Minimum cluster-wide pause after a Workday 429 even when Retry-After is absent.
+WORKDAY_429_COOLDOWN = 15.0
 
 # Hosts that several boards share, and the gap between requests to each.
 # Pracuj.pl turns away bursts with 403 Forbidden.

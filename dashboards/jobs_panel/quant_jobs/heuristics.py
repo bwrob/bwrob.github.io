@@ -12,7 +12,7 @@ from dashboards.jobs_panel.quant_jobs.models import Job
 # Corporate-finance and accounting roles that merely mention valuation.
 _NOT_QUANT_TITLE = re.compile(
     r"fund accounting|\bM&A\b|deal advisory|real estate|nieruchomo\w+|"
-    r"rzeczoznawc\w+|appraisal",
+    r"rzeczoznawc\w+|appraisal|financial crime|\baml\b",
     re.IGNORECASE,
 )
 _CATEGORIES = {
@@ -20,6 +20,12 @@ _CATEGORIES = {
         r"model validat\w+|model risk|model review|model assurance|"
         r"model\w* governance and validation|"
         r"walidacj\w+\s+(?:\w+\s+)?model\w*|ryzyk\w*\s+model\w*",
+        re.IGNORECASE,
+    ),
+    "Actuarial & insurance pricing": re.compile(
+        r"\bactuar\w*|\baktuar\w*|\btaryfikacj\w*|reinsurance pricing|"
+        r"insurance pricing|head of pricing|wycen\w*\s+produkt\w*|"
+        r"wycen\w*\s+ryzyka\s+ubezpieczeniow\w*",
         re.IGNORECASE,
     ),
     "Valuation & pricing": re.compile(
@@ -52,12 +58,6 @@ _CATEGORIES = {
         r"microstructure researcher|kwantytatywn\w*|ilościow\w*.*ryzyk\w*",
         re.IGNORECASE,
     ),
-    "Actuarial & insurance pricing": re.compile(
-        r"\bactuar\w*|\baktuar\w*|\btaryfikacj\w*|reinsurance pricing|"
-        r"insurance pricing|head of pricing|wycen\w*\s+produkt\w*|"
-        r"wycen\w*\s+ryzyka\s+ubezpieczeniow\w*",
-        re.IGNORECASE,
-    ),
 }
 
 
@@ -66,8 +66,8 @@ _ENGINEERING_TITLE = re.compile(
     r"(?<!model )\bdeveloper\b|\b(?:programist\w*|software engineering|"
     r"financial engineer(?:ing)?|murex consultant)\b|"
     r"(?:\b(?:software|python|java|c\+\+|c#|quant(?:itative)?|"
-    r"backend|back-end|full[- ]stack|systems?|product|platform|data|devops|technology|"
-    r"machine learning|qa|techops)|\.net)"
+    r"backend|back-end|front[- ]?end|full[- ]stack|systems?|product|platform|data|"
+    r"devops|technology|machine learning|qa|techops)|\.net)"
     r"\s+engineer\b|\b(?:it analyst|engineer, (?:execution|trading)|"
     r"c\+\+(?:\s+\d+)? specialist)\b|"
     r"\binżynier\w*\s+oprogramowania\b",
@@ -77,7 +77,7 @@ _ENGINEERING_DOMAIN = (
     r"\b(?:quant(?:itative)? (?:risk )?"
     r"(?:developer|development|engineer\w*|research|finance)|"
     r"market (?:microstructure|data|making|risk)|capital markets\s*[-\u2013]?\s*risk|"
-    r"financial (?:risk|markets)|risk (?:developer|platform)|"
+    r"financial (?:risk|markets)|risk (?:developer|platform|technology)|"
     r"counterparty (?:credit )?risk|"
     r"(?:algo(?:rithmic)?|systematic|quantitative|electronic|high[- ]frequency|live|"
     r"active and ongoing|fixed[- ]income) trading|"
@@ -99,7 +99,7 @@ _ENGINEERING_DOMAIN_IN_TITLE = re.compile(_ENGINEERING_DOMAIN, re.IGNORECASE)
 # _ENGINEERING_DOMAIN (market data, trading systems, order gateways, OTC product
 # areas) is finance-specific software engineering, not quant work.
 _QUANT_TITLE_DOMAIN = re.compile(
-    r"\b(?:quant(?:itative)? (?:risk )?"
+    r"\b(?:quant(?:it)?ative\b|quant (?:risk )?"  # spellchecker:disable-line
     r"(?:developer|development|engineer\w*|research|finance)|"
     r"market microstructure|capital markets\s*[-\u2013]?\s*risk|financial risk|"
     r"market risk|"
@@ -154,7 +154,8 @@ _MARKETS_CONTEXT = re.compile(
     re.IGNORECASE,
 )
 _TRADING_PLATFORM = re.compile(
-    r"\b(?:calypso|front arena|kondor|murex)\b", re.IGNORECASE
+    r"\b(?:aladdin|calypso|front arena|kondor|murex|simcorp dimension)\b",
+    re.IGNORECASE,
 )
 _RESEARCH_TITLE = re.compile(
     r"\b(?:research (?:analyst|specialist)|(?:power|gas|energy) trader)\b",
@@ -322,12 +323,12 @@ def _category(title: str, *, description: str = "") -> str:
 def _heuristic_category(title: str, *, description: str = "") -> str:
     if _NOT_QUANT_TITLE.search(title):
         return ""
+    if _TRADING_PLATFORM.search(title):
+        return "Markets technology"
     engineering = bool(_ENGINEERING_TITLE.search(title))
     if engineering and _QUANT_TITLE_DOMAIN.search(title):
         return "Quant engineering"
-    if (engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title)) or (
-        _TRADING_PLATFORM.search(title)
-    ):
+    if engineering and _ENGINEERING_DOMAIN_IN_TITLE.search(title):
         return "Markets technology"
     details = _description_category(title, description, engineering=engineering)
     if details == "Quant engineering":

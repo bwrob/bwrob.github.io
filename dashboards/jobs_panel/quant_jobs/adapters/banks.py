@@ -334,7 +334,7 @@ def _nasdaq() -> list[Job]:
 
 
 def _universal_investment() -> list[Job]:
-    return ats._workday_sitemap(
+    return ats._workday(
         "Universal Investment",
         "https://universalinvestment.wd3.myworkdayjobs.com/External",
         "universalinvestment",

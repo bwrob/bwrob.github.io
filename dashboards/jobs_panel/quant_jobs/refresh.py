@@ -43,10 +43,14 @@ CI_BLOCKED = frozenset({"Respect Energy"})
 # Staleness alerts stay quiet until that date, then re-arm automatically so a
 # permanent migration is never silently ignored. Listing-drop alerts still fire.
 KNOWN_OUTAGES: dict[str, tuple[str, str]] = {
-    "AXA XL": ("2026-12-31", "iCIMS/Jibe platform outage"),
-    "Aon": ("2026-12-31", "iCIMS/Jibe platform outage"),
-    "StoneX": ("2026-12-31", "iCIMS/Jibe platform outage"),
-    "GTS": ("2026-12-31", "iCIMS platform outage"),
+    "AXA XL": ("2027-01-14", "iCIMS/Jibe platform outage"),
+    "Aon": ("2027-01-14", "iCIMS/Jibe platform outage"),
+    "StoneX": ("2027-01-14", "iCIMS/Jibe platform outage"),
+    "GTS": ("2027-01-14", "iCIMS platform outage"),
+    "Management Solutions": (
+        "2027-01-07",
+        "recruiting.managementsolutions.com host outage",
+    ),
 }
 ZERO_DROP_MIN_PREVIOUS = 3
 DROP_MIN_PREVIOUS = 6

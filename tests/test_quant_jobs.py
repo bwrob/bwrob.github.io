@@ -674,8 +674,10 @@ def test_wd3_cluster_gets_a_longer_gap(no_sleep: list[float]) -> None:
     for _ in range(2):
         http._workday_pace("https://aviva.wd1.myworkdayjobs.com/x")
     for _ in range(2):
+        http._workday_pace("https://ig.wd103.myworkdayjobs.com/x")
+    for _ in range(2):
         http._workday_pace("https://oanda.wd10.myworkdayjobs.com/x")
-    assert [round(wait) for wait in no_sleep] == [0, 4, 0, 3, 0, 2]
+    assert [round(wait) for wait in no_sleep] == [0, 6, 0, 4, 0, 4, 0, 2]
 
 
 def test_workday_429_cools_down_shared_cluster(
@@ -697,6 +699,27 @@ def test_workday_429_cools_down_shared_cluster(
     http._workday_pace("https://statestreet.wd1.myworkdayjobs.com/wday/cxs/ss/y")
     assert no_sleep
     assert no_sleep[0] >= 19
+
+
+def test_workday_429_without_retry_after_enforces_minimum_cooldown(
+    monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]
+) -> None:
+    """A Workday 429 without Retry-After still cools down siblings for 15s+."""
+    limited = _Completed(22, "curl: (22) The requested URL returned error: 429")
+    limited.stdout = "\n"
+    success = _Completed(0)
+    success.stdout = '{"total": 0}\n'
+    responses = iter([limited, success])
+
+    def run(*_: object, **__: object) -> _Completed:
+        return next(responses)
+
+    monkeypatch.setattr(ats.subprocess, "run", run)
+    ats._workday_request("https://simcorp.wd3.myworkdayjobs.com/wday/cxs/simcorp/x")
+    no_sleep.clear()
+    http._workday_pace("https://lseg.wd3.myworkdayjobs.com/wday/cxs/lseg/y")
+    assert no_sleep
+    assert no_sleep[0] >= http.WORKDAY_429_COOLDOWN - 1
 
 
 class _Completed:
@@ -1323,6 +1346,31 @@ def test_sync_main_cleans_worktree_on_build_failure(
         ),
         ("Market Risk Senior Analyst", "Risk modelling"),
         ("Market Risk/Trading Risk Analyst", "Risk modelling"),
+        (
+            "Actuarial Consultant (Health Valuation) | f/m/d",
+            "Actuarial & insurance pricing",
+        ),
+        (
+            "Quantitative Enablement Platform Engineer - Global Banking & Markets",
+            "Quant engineering",
+        ),
+        (
+            "Kondor+ / Fusion Risk Developer / Technical Expert",
+            "Markets technology",
+        ),
+        ("Front End Engineer, Risk Technology", "Markets technology"),
+        (
+            "Senior Application Support Engineer (SimCorp Dimension)",
+            "Markets technology",
+        ),
+        (
+            "Senior Data & Interfaces Analyst (Aladdin Integration Specialist)",
+            "Markets technology",
+        ),
+        (
+            "Risk Model Management Specialist \u2013 Financial Crime Prevention (AML)",
+            "",
+        ),
         ("Data Warehouse Modeller", ""),
         ("Associate/Senior Associate | Real Estate Advisory", ""),
     ],

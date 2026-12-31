@@ -306,7 +306,9 @@ def _workday_request(url: str, *, payload: str = "") -> str:
         retry_after_header = retry_after.strip()
         if status_code == http.HTTP_TOO_MANY_REQUESTS:
             http._cool_down(
-                f"workday:{http._workday_cluster(url)}", delay, retry_after_header
+                f"workday:{http._workday_cluster(url)}",
+                max(delay, http.WORKDAY_429_COOLDOWN),
+                retry_after_header,
             )
         http._backoff(delay, retry_after_header)
     raise AssertionError  # pragma: no cover
